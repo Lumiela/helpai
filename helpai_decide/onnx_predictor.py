@@ -231,10 +231,40 @@ PROVIDER_NAMES = {
 }
 
 
-class OnnxPredictor:
-    """laya.ts Laya.systemOne 과 같은 답. providers 예: ["cuda", "cpu"] · ["tensorrt", "cuda", "cpu"]."""
+def trt_profile(max_len, batch=(1, 5, 8), seq_opt=320, opts=(2, 4, 16)):
+    """TensorRT 실행 제공자의 입력 모양 범위(min/opt/max). 범위를 주지 않으면 요청마다 길이가 달라 엔진을 다시 만든다.
+    batch = 질문 수(우리는 5), seq = 토큰 수(최대 max_len), opts = 선택지 칸 수(최소 2)."""
+    def shape(b, s, k):
+        return ("input_ids:%dx%d,attention_mask:%dx%d,marker_pos:%dx%d,marker_mask:%dx%d,qtype:%d"
+                % (b, s, b, s, b, k, b, k, b))
+    return {"trt_profile_min_shapes": shape(batch[0], 8, opts[0]),
+            "trt_profile_opt_shapes": shape(batch[1], min(seq_opt, max_len), opts[1]),
+            "trt_profile_max_shapes": shape(batch[2], max_len, opts[2])}
 
-    def __init__(self, model_dir, providers=("cuda", "cpu"), threads=None):
+
+def provider_entries(names, max_len=1024, trt_cache=None, trt_workspace_mb=1024):
+    """["tensorrt", "cuda", "cpu"] → onnxruntime providers 인자. TensorRT 는 FP16·엔진 캐시·모양 범위를 켠다."""
+    out = []
+    for n in names:
+        full = PROVIDER_NAMES.get(n, n)
+        if full == "TensorrtExecutionProvider":
+            opt = {"trt_fp16_enable": True, "trt_max_workspace_size": int(trt_workspace_mb) * 2 ** 20}
+            if trt_cache:
+                Path(trt_cache).mkdir(parents=True, exist_ok=True)
+                opt.update({"trt_engine_cache_enable": True, "trt_engine_cache_path": str(trt_cache),
+                            "trt_timing_cache_enable": True})
+            opt.update(trt_profile(max_len))
+            out.append((full, opt))
+        else:
+            out.append(full)
+    return out
+
+
+class OnnxPredictor:
+    """laya.ts Laya.systemOne 과 같은 답. providers 예: ["cuda", "cpu"] · ["tensorrt", "cuda", "cpu"].
+    trt_cache: TensorRT 엔진 캐시 폴더 (처음 한 번 엔진을 만드는 데 몇 분 — 다음부터는 캐시에서 바로)."""
+
+    def __init__(self, model_dir, providers=("cuda", "cpu"), threads=None, trt_cache=None, trt_workspace_mb=1024):
         import numpy as np
         import onnxruntime as ort
 
@@ -262,13 +292,15 @@ class OnnxPredictor:
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         if threads:
             so.intra_op_num_threads = int(threads)
-        want = [PROVIDER_NAMES.get(p, p) for p in providers]
+        entries = provider_entries(providers, max_len=self.config["max_len"], trt_cache=trt_cache,
+                                   trt_workspace_mb=trt_workspace_mb)
         avail = set(ort.get_available_providers())
-        use = [p for p in want if p in avail]
+        use = [e for e in entries if (e[0] if isinstance(e, tuple) else e) in avail]
         if not use:
-            raise RuntimeError("쓸 수 있는 실행 제공자가 없다: 요청 %s · 있음 %s" % (want, sorted(avail)))
+            raise RuntimeError("쓸 수 있는 실행 제공자가 없다: 요청 %s · 있음 %s" % (list(providers), sorted(avail)))
         self.session = ort.InferenceSession(str(d / "laya.onnx"), sess_options=so, providers=use)
         self.providers = self.session.get_providers()
+        self.requested = [e[0] if isinstance(e, tuple) else e for e in entries]
 
     def _encode(self, text):
         return self.tok.encode(text, add_special_tokens=False).ids

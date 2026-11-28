@@ -36,7 +36,7 @@ Convai Innovations 의 **Jev 호환 오픈 웨이트 결정 모델**. 글을 쓰
 | JetPack | 5.1.x 가 마지막 (CUDA 11.4 · TensorRT 8.5 · Ubuntu 20.04) | — |
 | Python | JetPack 5 의 NVIDIA 휠(PyTorch·onnxruntime-gpu)은 **Python 3.8** | `laya` 패키지(3.10+)는 못 쓴다 → **ONNX 로만 돌린다** |
 | 메모리 | 8 GB 를 CPU·GPU 가 나눠 씀. 서버 서비스가 클라우드로 옮겨 가 여유가 늘었을 것 — **지금 젯슨에 무엇이 도는지 확인 필요** | 그래도 fp32(약 1.7 GB) 대신 **INT8(약 0.45 GB)** 기본, 필요하면 FP16(약 0.85 GB) |
-| GPU | Volta 384 코어 | Jetson Zoo 의 onnxruntime-gpu(py3.8)로 CUDA·TensorRT 실행 **가능성 있음 — 실측 필요** |
+| GPU | Volta 384 코어 · 텐서 코어 48 (FP16·INT8) | Jetson Zoo 의 onnxruntime-gpu(py3.8)로 CUDA·TensorRT 실행 **가능성 있음 — 실측 필요**. 2026-11-29: r1 은 FP16 묶음으로 만들고 GPU 부터 잰다([manual/05](../manual/05_젯슨_GPU_실측.md)). 추정 CUDA 0.5~1.5 s / CPU INT8 15~30 s |
 | CPU | Carmel ARM 6 코어 | ONNX Runtime CPU 는 확실히 돈다. 질문당 수백 ms~수 초 예상 — **실측 필요** |
 
 ### 0-3. 설계 원칙
@@ -117,6 +117,9 @@ tick (10 s)
 | **B (A 가 느리면)** | Python 3.8 (L4T r35 기반 이미지) + Jetson Zoo `onnxruntime-gpu` + FP16 ONNX, **GPU** (실행 제공자 TensorRT → CUDA → CPU) | GPU 사용, 빠름 | 전·후처리를 직접 옮겨야 함(A 의 TS 코드를 참고, MIT). py3.8 용 `tokenizers` 등 판 고정 필요. ModernBERT 연산의 TensorRT 8.5 호환 미확인 |
 
 두 방식 모두 **같은 HTTP 계약**(`POST /v1/systemone`, `GET /health`, `GET /model`)을 연다 → rules 는 어느 쪽인지 모른다.
+
+**B 진행 (2026-11-29)**: 전·후처리 이식은 끝났다 — `helpai_decide/onnx_predictor.py` (Python 3.8 문법, numpy·tokenizers·onnxruntime 만). 집 PC 에서 A(Node, CPU)와 val 494 행 최상위 답 일치 1.000, FP16 GPU 로 test 2,086 행 fp32 와 일치 1.000.
+남은 것: ① 젯슨에서 onnxruntime-gpu 설치·실측([manual/05](../manual/05_젯슨_GPU_실측.md)) ② 되면 이 예측기를 감싼 HTTP 서버(같은 계약)와 L4T r35 이미지 ③ TensorRT 8.5 의 ModernBERT 연산 호환(실측 §8).
 
 ### 3-2. HTTP 계약
 

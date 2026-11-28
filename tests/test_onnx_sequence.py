@@ -98,6 +98,23 @@ class SequenceTest(unittest.TestCase):
                 op.check_choice_labels("q", {"type": "choice", "criteria": crit})
 
 
+class ProviderTest(unittest.TestCase):
+    def test_provider_entries(self):
+        with tempfile.TemporaryDirectory() as d:
+            e = op.provider_entries(["tensorrt", "cuda", "cpu"], max_len=1024, trt_cache=os.path.join(d, "c"))
+            self.assertEqual(e[1:], ["CUDAExecutionProvider", "CPUExecutionProvider"])
+            name, opt = e[0]
+            self.assertEqual(name, "TensorrtExecutionProvider")
+            self.assertTrue(opt["trt_fp16_enable"] and opt["trt_engine_cache_enable"])
+            self.assertTrue(os.path.isdir(os.path.join(d, "c")))
+            self.assertEqual(opt["trt_profile_max_shapes"],
+                             "input_ids:8x1024,attention_mask:8x1024,marker_pos:8x16,marker_mask:8x16,qtype:8")
+            self.assertIn("input_ids:5x320", opt["trt_profile_opt_shapes"])
+            self.assertIn("marker_pos:1x2", opt["trt_profile_min_shapes"])
+        self.assertNotIn("trt_engine_cache_enable", op.provider_entries(["tensorrt"], max_len=256)[0][1])
+        self.assertIn("input_ids:5x256", op.provider_entries(["tensorrt"], max_len=256)[0][1]["trt_profile_opt_shapes"])
+
+
 class TokenizerTest(unittest.TestCase):
     def test_truncation_in_tokenizer_json_is_ignored(self):
         try:

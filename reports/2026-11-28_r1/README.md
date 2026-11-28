@@ -250,10 +250,19 @@ tar -cf bundles\2026-11-28_r1.tar -C bundles 2026-11-28_r1
 ### 9-5. 다음 (순서대로)
 | # | 할 일 | 막히는 것 |
 |---|---|---|
-| 1 | **젯슨 GPU 실측**: `onnx_fp16_ort/` 폴더(또는 묶음)를 젯슨에 복사 → Jetson Zoo `onnxruntime-gpu`(cp38, JetPack 5.1.x) 설치 → `python3 -m helpai_decide predict --onnx-dir … --providers cuda,cpu --data <test 일부> --limit 50` 로 지연·NaN·메모리(`tegrastats`) | 젯슨 사용(Q3) |
+| 1 | **젯슨 GPU 실측 — [manual/05](../../manual/05_젯슨_GPU_실측.md)**: 묶음 tar + 실측 꾸러미(`scripts/jetson_check_kit.py`) → 측정용 venv + Jetson Zoo `onnxruntime-gpu`(cp38) → `edge/gpu_bench.py`(지연·메모리) + `predict`·`compare`(집 PC 와 같은 답인가) → 결과 `jetson/` | 젯슨 사용(Q3) · 시스템 변경 허락(Q13) |
 | 2 | 1 이 되면: `onnx_predictor.OnnxPredictor` 로 laya-edge 파이썬 서버(같은 HTTP 계약)와 L4T r35 이미지 | 1 |
 | 3 | 1 이 안 되면: CPU 로 — 질문·state 줄이기(FEATURE_VERSION 4) 다음 회차, 그 묶음을 INT8 로 | 1 |
 | 4 | 커밋(코드·문서·이 폴더의 작은 보고서), push 는 승인 뒤 | 사용자 |
 | 5 | 작은 인코더 검토: **ModernBERT-base 판 Laya 는 없다**(convaiinnovations/laya 는 영어·typed-decisions = ModernBERT-large, 다국어 = mmBERT-base 322M). 고를 것 — ① 다국어(mmBERT-base) 체크포인트로 미세조정 ② ModernBERT-base 에 새 머리를 붙여 처음부터(Laya 사전학습 없음) | 사용자/팀 |
+
+### 9-6. 젯슨 실측 준비물 (11-29 만듦, git 밖)
+| 파일 | 내용 |
+|---|---|
+| `bundles/2026-11-28_r1.tar` | FP16 묶음 810 MB · SHA256 `b345dc68644cf00b35a2a7a472b394d69c56dd7812e8e45b1161f0f808583d7e` |
+| `bundles/2026-11-28_r1_jetson_check.tar` | test 앞 200 행 + 집 PC 기준 예측(fp16·fp32) + `bench_pc_cuda.json` (1 MB) |
+| `runs/2026-11-28_r1/bench_pc_cuda.json` | 집 PC 기준: 묶음 폴더 그대로 CUDA — 적재 3.2 s · 첫 호출 289 ms · **p50 49 ms · p95 53 ms** (50 번, 호출당 약 1,270 토큰) |
+
+TensorRT 경로(`--providers tensorrt,…`)는 집 PC 에 TensorRT 라이브러리가 없어 CUDA 로 넘어갔다 — 옵션(FP16·캐시·모양 범위)은 **젯슨에서 처음 확인**한다.
 
 **주의**: 지금 Node laya-edge(`edge/server.mjs`)는 젯슨에서 CPU 로만 돈다. 이 FP16 묶음을 Node 서버에 올리면 CPU FP16 으로 돌아 더 느릴 수 있다 — 젯슨에서는 2 의 파이썬 GPU 서버로 쓴다.

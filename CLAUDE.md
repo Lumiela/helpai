@@ -21,12 +21,13 @@ git log --oneline -10
 
 ## 구조 한 줄씩
 - `helpai_decide/` 학습·추론 공용 패키지 (핵심은 pyyaml 만) — `python -m helpai_decide --help`
-- `edge/` 젯슨 laya-edge 추론 서버(Node, `/v1/systemone`) + 젯슨 compose
+- `edge/` 젯슨 laya-edge 추론 서버(Node, CPU, `/v1/systemone`) + 젯슨 compose · `edge/gpu_bench.py` GPU 실측
+- `helpai_decide/onnx_predictor.py` Node laya-edge 전·후처리의 파이썬 판(ONNX Runtime CUDA/TensorRT/CPU). **Python 3.8 문법만**(젯슨 JetPack 5). 바꾸면 `tests/test_onnx_sequence.py` 와 Node 판 대조(manual/05)
 - `helpai_decide/collector.py` shadow 수집기 — 서버 GET 만(values·status·auto·history), `ApiClient` 에 쓰기 경로를 더하지 말 것
-- `scripts/pipeline.sh` 집 PC 학습 전 과정
-- `docs/00~06`, `manual/01~04`
+- `scripts/pipeline.sh` 집 PC 학습 전 과정 · `scripts/jetson_check_kit.py` 젯슨 실측 꾸러미
+- `docs/00~06`, `manual/01~05`, 회차 기록 `reports/<rev>/README.md`
 
 ## 환경
 - 서버: 네이버 클라우드 `smartcubens.duckdns.org` (api·InfluxDB, 조회 창구 `/influx`)
-- 학습: 집 PC RTX 5060 Ti 16 GB, WSL2, PyTorch cu128, laya 0.5.5
-- 추론: 젯슨 Xavier NX 8 GB, JetPack 5, ONNX INT8 CPU, `@receptron/laya` 0.2.0
+- 학습: 집 PC RTX 5060 Ti 16 GB, PyTorch cu128, laya 0.5.5 — r1 은 WSL 대신 Windows `F:\helpai-train\.venv`(학습)·`.venv-gpu`(onnxruntime-gpu 평가)
+- 추론: 젯슨 Xavier NX 8 GB, JetPack 5. r1 묶음은 **FP16(GPU 용)** — GPU 실측(manual/05) 뒤 경로 확정. Node laya-edge(`@receptron/laya` 0.2.0)는 CPU 전용

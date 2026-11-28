@@ -6,7 +6,7 @@
 ONNX 묶음 → 젯슨 Xavier NX 에서 **추론만** 하는 `laya-edge` → 규칙 엔진(rules v2) 옆의 두 번째 판단 → 서버 api 로 큐브 제어.
 
 - 학습: 집 PC **RTX 5060 Ti 16 GB** (WSL2 Ubuntu, PyTorch cu128)
-- 추론: 젯슨 **Xavier NX 8 GB** (JetPack 5, ONNX INT8 · CPU)
+- 추론: 젯슨 **Xavier NX 8 GB** (JetPack 5). r1 부터 **ONNX FP16 · GPU(ONNX Runtime CUDA/TensorRT)** 를 먼저 잰다 — CPU INT8 은 한 번 호출 15~30 s 추정이라 대비책 ([manual/05](manual/05_젯슨_GPU_실측.md))
 - 서버(`backend` 브랜치: api·InfluxDB·nginx) 수정 0 건
 
 ### 다른 브랜치와의 관계 ([Lumiela/helpai](https://github.com/Lumiela/helpai))
@@ -32,6 +32,8 @@ ONNX 묶음 → 젯슨 Xavier NX 에서 **추론만** 하는 `laya-edge` → 규
 | | [manual/02_학습_실행_매뉴얼.md](manual/02_학습_실행_매뉴얼.md) | Influx 받기 → 데이터셋 → 학습 → ONNX → 평가 → 묶음 |
 | | [manual/03_젯슨_배포_매뉴얼.md](manual/03_젯슨_배포_매뉴얼.md) | shadow 수집기(계정·토큰·실행) · laya-edge 설치·묶음 올리기·실측·교체·되돌리기 |
 | | [manual/04_문제해결.md](manual/04_문제해결.md) | 증상별 해결 |
+| | [**manual/05_젯슨_GPU_실측.md**](manual/05_젯슨_GPU_실측.md) | **젯슨 GPU(FP16) 실측** — 집 PC 준비물 · onnxruntime-gpu(Jetson Zoo) · CUDA/TensorRT/CPU 측정 · 집 PC 와 답 비교 · 기록 양식 · 판정 |
+| 회차 | [reports/2026-11-28_r1/README.md](reports/2026-11-28_r1/README.md) | 학습 1회차 진행 기록 — 환경·학습·내보내기·GPU FP16 평가(§9)·다음 일 |
 
 ## 빠른 시작 (집 PC, 환경 설정 후)
 
@@ -48,10 +50,11 @@ REV=2026-12-05_r1 bash scripts/pipeline.sh        # → bundles/2026-12-05_r1.ta
 helpai_decide/     학습·추론 공용 파이썬 패키지 (핵심은 pyyaml 만)   python -m helpai_decide --help
 configs/           questions.yaml(질문) · dataset.yaml · training.yaml · replay.yaml(구역 매핑)
 profiles/          crops.json (서버 api 작물표 복사본 — autoctl 과 같은 값)
-edge/              laya-edge 추론 서버 (Node 20, @receptron/laya 0.2.0) · 젯슨 전용 docker-compose.yml (laya-edge + collector)
+edge/              laya-edge 추론 서버 (Node 20, @receptron/laya 0.2.0, CPU) · 젯슨 전용 docker-compose.yml (laya-edge + collector)
+                   gpu_bench.py — ONNX GPU 실측 (Python 3.8, manual/05)
 collector/         shadow 수집기 이미지 (helpai_decide collect — 서버 읽기만, 명령 없음)
-scripts/           pipeline.sh (집 PC 전 과정)
-tests/             시험 42 개 — python -m unittest discover -s tests -t .
+scripts/           pipeline.sh (집 PC 전 과정) · jetson_check_kit.py (젯슨 실측 꾸러미)
+tests/             시험 — python -m unittest discover -s tests -t .
 docs/ manual/      문서
 reports/<rev>/     회차별 작은 결과(JSON·YAML) — git 으로 공유
 data/ models/ runs/ bundles/   큰 파일 — git 에 넣지 않는다(.gitignore). 묶음은 scp/USB
@@ -63,8 +66,10 @@ data/ models/ runs/ bundles/   큰 파일 — git 에 넣지 않는다(.gitignor
 - 질문(`configs/questions.yaml`)·문장(`helpai_decide/features.py`)·교사(`labeler.py`)를 바꾸면 **데이터셋부터 다시** — 이전 묶음은 젯슨에서 자동 shadow.
 - 큐브 명령은 서버 api 제어 라우트로만(seq 는 api 가 관리). 이 키트(학습 도구)는 서버·큐브에 명령을 보내지 않는다 — InfluxDB 를 읽기만 한다.
 
-## 상태 (2026-11-27)
+## 상태 (2026-11-29) — 자세한 것은 [docs/06 §2](docs/06_작업_지침과_방향.md)
 
-- ✅ 키트·문서·매뉴얼, 시험 42 개 통과(모델 없이), laya-edge 를 가짜 모델로 확인(묶음 검사·인증·추론·변조 거부)
+- ✅ 키트·문서·매뉴얼, 시험 통과(모델 없이), laya-edge 를 가짜 모델로 확인(묶음 검사·인증·추론·변조 거부)
 - ✅ shadow 수집기(`collect`·`shadow-report`) — 가짜 서버로 읽기 전용·토큰 갱신·기록 확인
-- ⏳ 실제 Laya 학습·ONNX 내보내기(집 PC), 젯슨에서 수집기 첫 실행·실측, PolicyGate(팀 결정 뒤)
+- ✅ **학습 1회차 `2026-11-28_r1`** (집 PC): 합성 20,000 행 · 4에폭 177 분 → ONNX → **FP16** → GPU 평가 전체 합격(fp32↔FP16 일치 1.000, 위험 오답 0) → `bundles/2026-11-28_r1.tar`(fp16)
+- ✅ 파이썬 ONNX 예측기 `helpai_decide/onnx_predictor.py` (Node laya-edge 와 답 일치 1.000, Python 3.8 문법) — 젯슨 GPU 서버용
+- ⏳ **젯슨 GPU 실측** ([manual/05](manual/05_젯슨_GPU_실측.md)) → 되면 파이썬 GPU laya-edge, 젯슨에서 수집기 첫 실행, PolicyGate(팀 결정 뒤)

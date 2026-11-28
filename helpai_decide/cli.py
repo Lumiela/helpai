@@ -135,8 +135,11 @@ def cmd_predict(a):
     elif a.onnx_dir:
         from .onnx_predictor import OnnxPredictor
         p = OnnxPredictor(a.onnx_dir, providers=[x.strip() for x in a.providers.split(",") if x.strip()],
-                          threads=a.threads)
+                          threads=a.threads, trt_cache=a.trt_cache)
         print("ONNX %s · 실행 제공자 %s" % (a.onnx_dir, ", ".join(p.providers)))
+        missing = [x for x in p.requested if x not in p.providers]
+        if missing:
+            print("  ⚠ 요청했지만 못 쓰는 실행 제공자: %s (onnxruntime 판·CUDA/TensorRT 라이브러리 확인)" % ", ".join(missing))
     elif a.model_dir:
         p = pr.LayaPredictor(a.model_dir, device=a.device)
     else:
@@ -308,6 +311,7 @@ def main(argv=None):
     p.add_argument("--onnx-dir", help="ONNX 폴더 (laya.onnx·laya_config.json·tokenizer/) — onnxruntime(-gpu) 로 직접")
     p.add_argument("--providers", default="cuda,cpu", help="--onnx-dir 의 실행 제공자 순서: tensorrt,cuda,cpu")
     p.add_argument("--threads", type=int, default=None, help="--onnx-dir CPU 스레드 수")
+    p.add_argument("--trt-cache", default=None, help="--providers 에 tensorrt 가 있을 때 엔진 캐시 폴더")
     p.add_argument("--device", default="cuda")
     p.add_argument("--data", required=True)
     p.add_argument("--out", required=True)
