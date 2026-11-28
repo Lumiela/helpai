@@ -9,6 +9,5 @@ safetensors
 tokenizers
 onnx
 onnxscript
-onnxruntime
-onnxconverter-common      # FP16 변환(convert --precision fp16)에만
+onnxruntime               # FP16 변환도 여기 든 onnxruntime.transformers.float16 으로 (onnxconverter-common 은 형식 오류)
 influxdb-client           # export-influx 에만

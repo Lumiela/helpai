@@ -1,0 +1,84 @@
+{
+  "preds": "runs\\2026-11-28_r1\\pred_test_fp16.jsonl",
+  "thresholds": {
+    "accuracy_min": 0.9,
+    "ece_max": 0.1
+  },
+  "questions": {
+    "data_suspect": {
+      "n": 2086,
+      "temperature": 4.0587,
+      "accuracy": 0.9952,
+      "ece": 0.0012,
+      "brier": 0.0095,
+      "mean_confidence": 0.994,
+      "confusion": {
+        "false->false": 1594,
+        "false->true": 1,
+        "true->false": 9,
+        "true->true": 482
+      },
+      "pass": true
+    },
+    "fan_action": {
+      "n": 2086,
+      "temperature": 1.1448,
+      "accuracy": 1.0,
+      "ece": 0.0639,
+      "brier": 0.0181,
+      "mean_confidence": 0.9361,
+      "confusion": {
+        "down->down": 370,
+        "hold->hold": 611,
+        "off->off": 560,
+        "up->up": 545
+      },
+      "pass": true
+    },
+    "irrigate_now": {
+      "n": 2086,
+      "temperature": 1.0195,
+      "accuracy": 1.0,
+      "ece": 0.0141,
+      "brier": 0.0,
+      "mean_confidence": 0.9859,
+      "confusion": {
+        "false->false": 1834,
+        "true->true": 252
+      },
+      "pass": true
+    },
+    "light_action": {
+      "n": 2086,
+      "temperature": 0.793,
+      "accuracy": 1.0,
+      "ece": 0.0437,
+      "brier": 0.0039,
+      "mean_confidence": 0.9563,
+      "confusion": {
+        "decrease->decrease": 140,
+        "hold->hold": 715,
+        "increase->increase": 791,
+        "off->off": 440
+      },
+      "pass": true
+    },
+    "plant_stress": {
+      "n": 2086,
+      "temperature": 0.9022,
+      "accuracy": 0.9995,
+      "ece": 0.0715,
+      "brier": 0.0138,
+      "mean_confidence": 0.928,
+      "confusion": {
+        "mild->mild": 472,
+        "mild->none": 1,
+        "moderate->moderate": 592,
+        "none->none": 460,
+        "severe->severe": 561
+      },
+      "pass": true
+    }
+  },
+  "all_pass": true
+}

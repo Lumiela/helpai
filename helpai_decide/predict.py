@@ -99,13 +99,39 @@ def _meta_ids(rows_path):
     return None
 
 
-def run(predictor, rows_path, out_path, limit=None, log=print):
+def _done_ids(out_path):
+    """이어 쓰기: 이미 쓴 행의 id. 끊기며 반쯤 쓴 마지막 줄은 버리고 파일을 다시 쓴다."""
+    p = Path(out_path)
+    if not p.exists():
+        return set()
+    good = []
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(rec, dict) and "id" in rec and "pred" in rec:
+                good.append(rec)
+    with open(p, "w", encoding="utf-8") as f:
+        for rec in good:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return {r["id"] for r in good}
+
+
+def run(predictor, rows_path, out_path, limit=None, log=print, resume=False):
     ids = _meta_ids(rows_path)
+    done = _done_ids(out_path) if resume else set()
+    if done:
+        log("  이어 쓰기: 이미 %d 건" % len(done))
     n, fails = 0, 0
-    with open(out_path, "w", encoding="utf-8") as out:
+    with open(out_path, "a" if resume else "w", encoding="utf-8") as out:
         for i, row in enumerate(read_rows(rows_path)):
-            if limit and n >= limit:
+            if limit and n + len(done) >= limit:
                 break
+            rid = ids[i] if ids and i < len(ids) else i
+            if rid in done:
+                continue
             t0 = time.time()
             try:
                 resp = predictor.ask(row["state"], row["questions"])
@@ -118,8 +144,9 @@ def run(predictor, rows_path, out_path, limit=None, log=print):
                 continue
             ms = (time.time() - t0) * 1000.0
             gold = {q: g["probabilities"] for q, g in row["gold"].items()}
-            rec = {"id": ids[i] if ids and i < len(ids) else i, "pred": pred, "gold": gold, "latency_ms": round(ms, 1)}
+            rec = {"id": rid, "pred": pred, "gold": gold, "latency_ms": round(ms, 1)}
             out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            out.flush()
             n += 1
             if n % 200 == 0:
                 log("  %d 건" % n)

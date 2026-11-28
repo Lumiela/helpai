@@ -213,10 +213,13 @@ def convert(src_dir, out_dir, precision="int8"):
         if pre.exists():
             pre.unlink()
     elif precision == "fp16":
+        # onnxruntime 의 변환기를 쓴다. onnxconverter_common 판은 torch 의 .float() 가 만든 Cast(to=FLOAT) 출력을
+        # float16 으로 표시해 두어 ORT 가 "Type (tensor(float16)) ... does not match expected type (tensor(float))"
+        # 로 적재를 거부했다 (2026-11-29 r1). ORT 판은 그 Cast 를 맞게 남긴다.
         import onnx
-        from onnxconverter_common import float16
+        from onnxruntime.transformers.float16 import convert_float_to_float16
         m = onnx.load(str(inp))
-        m16 = float16.convert_float_to_float16(m, keep_io_types=True)
+        m16 = convert_float_to_float16(m, keep_io_types=True)
         onnx.save(m16, str(dst))
     else:
         raise SystemExit("precision 은 int8 | fp16")

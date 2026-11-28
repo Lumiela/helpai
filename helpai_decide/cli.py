@@ -132,11 +132,16 @@ def cmd_train(a):
 def cmd_predict(a):
     if a.endpoint:
         p = pr.HttpPredictor(a.endpoint, api_key=os.environ.get(a.key_env) if a.key_env else None)
+    elif a.onnx_dir:
+        from .onnx_predictor import OnnxPredictor
+        p = OnnxPredictor(a.onnx_dir, providers=[x.strip() for x in a.providers.split(",") if x.strip()],
+                          threads=a.threads)
+        print("ONNX %s · 실행 제공자 %s" % (a.onnx_dir, ", ".join(p.providers)))
     elif a.model_dir:
         p = pr.LayaPredictor(a.model_dir, device=a.device)
     else:
-        raise SystemExit("--endpoint 또는 --model-dir 중 하나")
-    n, fails = pr.run(p, a.data, a.out, limit=a.limit)
+        raise SystemExit("--endpoint · --onnx-dir · --model-dir 중 하나")
+    n, fails = pr.run(p, a.data, a.out, limit=a.limit, resume=a.resume)
     preds = pr.load_preds(a.out)
     lat = sorted(r["latency_ms"] for r in preds)
     if lat:
@@ -300,10 +305,14 @@ def main(argv=None):
     p.add_argument("--endpoint", help="http://127.0.0.1:8000 (edge/server.mjs · laya-serve)")
     p.add_argument("--key-env", default="LAYA_API_KEY", help="Bearer 키를 담은 환경변수 이름")
     p.add_argument("--model-dir", help="PyTorch 체크포인트 폴더 (laya 패키지로 직접)")
+    p.add_argument("--onnx-dir", help="ONNX 폴더 (laya.onnx·laya_config.json·tokenizer/) — onnxruntime(-gpu) 로 직접")
+    p.add_argument("--providers", default="cuda,cpu", help="--onnx-dir 의 실행 제공자 순서: tensorrt,cuda,cpu")
+    p.add_argument("--threads", type=int, default=None, help="--onnx-dir CPU 스레드 수")
     p.add_argument("--device", default="cuda")
     p.add_argument("--data", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--limit", type=int, default=None)
+    p.add_argument("--resume", action="store_true", help="--out 에 이미 쓴 행은 건너뛰고 이어 쓴다")
     p.set_defaults(fn=cmd_predict)
 
     p = sub.add_parser("calibrate")
