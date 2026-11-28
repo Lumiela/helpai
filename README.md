@@ -33,6 +33,7 @@ ONNX 묶음 → 젯슨 Xavier NX 에서 **추론만** 하는 `laya-edge` → 규
 | | [manual/03_젯슨_배포_매뉴얼.md](manual/03_젯슨_배포_매뉴얼.md) | shadow 수집기(계정·토큰·실행) · laya-edge 설치·묶음 올리기·실측·교체·되돌리기 |
 | | [manual/04_문제해결.md](manual/04_문제해결.md) | 증상별 해결 |
 | | [**manual/05_젯슨_GPU_실측.md**](manual/05_젯슨_GPU_실측.md) | **젯슨 GPU(FP16) 실측** — 집 PC 준비물 · onnxruntime-gpu(Jetson Zoo) · CUDA/TensorRT/CPU 측정 · 집 PC 와 답 비교 · 기록 양식 · 판정 |
+| | [manual/05_젯슨_GPU_실측_체크리스트.md](manual/05_젯슨_GPU_실측_체크리스트.md) | 위 실측의 **한 장 체크리스트** (현장용) |
 | 회차 | [reports/2026-11-28_r1/README.md](reports/2026-11-28_r1/README.md) | 학습 1회차 진행 기록 — 환경·학습·내보내기·GPU FP16 평가(§9)·다음 일 |
 
 ## 빠른 시작 (집 PC, 환경 설정 후)
