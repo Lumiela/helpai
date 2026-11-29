@@ -54,6 +54,10 @@ def no_response(S, t, look=30, settle=10, eps=0.05):
 DET = {"spike": lambda S, t: spike(S, t), "drift": lambda S, t: drift(S, t),
        "drift_dH0": lambda S, t: drift(S, t, dH=0.0), "drift90": lambda S, t: drift(S, t, w=90, dT=3.5),
        "drift_5min": lambda S, t: all(drift(S, t - k * m) for k in range(5)),
+       "d60_2.5": lambda S, t: drift(S, t, w=60, dT=2.5), "d90_3.0": lambda S, t: drift(S, t, w=90, dT=3.0),
+       "d120_4.0": lambda S, t: drift(S, t, w=120, dT=4.0), "d120_4.5": lambda S, t: drift(S, t, w=120, dT=4.5),
+       "d60_3|d120_4.5": lambda S, t: drift(S, t) or drift(S, t, w=120, dT=4.5),
+       "d60_3|d90_3.5": lambda S, t: drift(S, t) or drift(S, t, w=90, dT=3.5),
        "no_response": lambda S, t: no_response(S, t)}
 
 def inject(S, kind, onset, dur):
@@ -80,7 +84,7 @@ def run(name, rows):
     fa = {k: sum(1 for t in ts if f(S, t)) for k, f in DET.items()}
     print("실데이터 헛경보 분:", fa)
     days = sorted(set(t.date() for t in ts))
-    for kind, dur, dets in (("spike", 3, ["spike"]), ("drift", 120, ["drift", "drift_dH0", "drift90", "drift_5min"]),
+    for kind, dur, dets in (("spike", 3, ["spike"]), ("drift", 120, ["drift", "drift_dH0", "drift90", "drift_5min", "d60_2.5", "d90_3.0", "d120_4.0", "d120_4.5", "d60_3|d120_4.5", "d60_3|d90_3.5"]),
                             ("stuck_temp_only", 90, ["no_response"]), ("stuck_sht45", 90, ["no_response"])):
         res = {d: [] for d in dets}; n = 0
         for day in days:
@@ -91,7 +95,7 @@ def run(name, rows):
                 n += 1
                 I = inject(S, kind, on, dur)
                 for d in dets:
-                    hit = next((k for k in range(dur + 1) if on + k * m in I and DET[d](I, on + k * m)), None)
+                    hit = next((k for k in range(dur) if on + k * m in I and DET[d](I, on + k * m)), None)
                     res[d].append(hit)
         for d, hs in res.items():
             ok = sorted(h for h in hs if h is not None)

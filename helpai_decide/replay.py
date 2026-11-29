@@ -10,7 +10,7 @@ CSV 형식 (influx_export.py 가 만든다):
   · 토양 보정 여부는 autoctl 과 같이 status 의 air·water 가 공장 기본값(22520·11100)인지로 본다
     (zone.soil_calibration: {air: CUBE.air, water: CUBE.water}). 없으면 '모름'(→ 급수 정답 false).
 
-급수 횟수·경과 분·급수 후 수분 변화·30 분 추세·고착 여부·규칙 밖 온도 이상 맥락(61 분, features.temp_context)은 이력에서 계산한다. 데이터 나이는
+급수 횟수·경과 분·급수 후 수분 변화·30 분 추세·고착 여부·규칙 밖 온도 이상 맥락(121 분, features.temp_context)은 이력에서 계산한다. 데이터 나이는
 "어느 열이든 마지막으로 값이 들어온 분"과의 차이(초)로 근사한다(1분 해상도, autoctl values_age 와 같은 뜻 — FEATURE_VERSION 4 부터).
 """
 import csv
@@ -68,7 +68,7 @@ def replay(rows, zone, tz=KST, window_min=30):
     ok_col = zone.get("soil_sensor_ok")
 
     hist = deque()                      # (utc, temperature, humidity, soil)
-    ctx = deque()                       # (utc, temperature, humidity, led, fan) — 규칙 밖 온도 이상용 61 분 (features.temp_context)
+    ctx = deque()                       # (utc, temperature, humidity, led, fan) — 규칙 밖 온도 이상용 121 분 (features.temp_context)
     last_seen = {}                      # 열 → 마지막으로 값이 있던 utc
     last_val = {}
     day, count, last_pulse, pump_prev = None, 0, None, False

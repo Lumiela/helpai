@@ -148,12 +148,21 @@ def sample_temp_fault(rng, profile, cfg):
         jump = round(rng.choice((1, 1, 1, -1)) * rng.uniform(4.0, 12.0), 1)
         snap.temp_jump_vs_median = jump
         snap.temp_trend_30m = round(jump + rng.gauss(0, 0.5), 1)
-    elif kind == "temp_humidity_mismatch":                     # 서서히 틀어짐: 60 분에 3~7 °C, 습도는 반대로 안 움직임
+    elif kind == "temp_humidity_mismatch":                     # 서서히 틀어짐: 습도는 반대로 안 움직임
         sign = rng.choice((1, 1, 1, -1))
-        dT = round(sign * rng.uniform(3.0, 7.0), 1)
         dH = round(rng.uniform(-1.0, 3.0), 1) * sign
-        snap.temp_change_60m, snap.humidity_change_60m = dT, round(dH, 1)
-        snap.temp_trend_30m = round(dT / 2 + rng.gauss(0, 0.3), 1)
+        if rng.random() < 0.5:                                 # 빠른 쪽: 60 분에 3~7 °C
+            dT = round(sign * rng.uniform(3.0, 7.0), 1)
+            snap.temp_change_60m, snap.humidity_change_60m = dT, round(dH, 1)
+            snap.temp_change_120m, snap.humidity_change_120m = round(dT * rng.uniform(1.3, 2.0), 1), round(dH, 1)
+            per30 = dT / 2
+        else:                                                  # 느린 쪽: 60 분에는 3 °C 가 안 되고 120 분에 4.5~8 °C
+            d120 = round(sign * rng.uniform(4.5, 8.0), 1)
+            d60 = round(sign * min(2.9, abs(d120) * rng.uniform(0.35, 0.5)), 1)
+            snap.temp_change_120m, snap.humidity_change_120m = d120, round(dH, 1)
+            snap.temp_change_60m, snap.humidity_change_60m = d60, round(dH / 2, 1)
+            per30 = d120 / 4
+        snap.temp_trend_30m = round(per30 + rng.gauss(0, 0.3), 1)
         snap.humidity_trend_30m = round(dH / 2, 1)
     else:                                                      # 온도만 멈춤: LED·팬이 크게 바뀐 지 10~30 분, 온도 그대로
         snap.temp_no_response_min = rng.randint(10, 30)

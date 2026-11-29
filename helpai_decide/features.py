@@ -47,11 +47,13 @@ SPIKE_FROM_MIN, SPIKE_TO_MIN, SPIKE_MIN_POINTS = 4, 18, 10
 MISMATCH_MIN = 60               # 이 창에서 온도가 MISMATCH_TEMP_C 이상 변했는데
 MISMATCH_TEMP_C = 3.0
 MISMATCH_HUM_PCT = 1.0          # 상대습도가 반대쪽으로 이보다 더 움직이지 않으면 '반응 없음'
+MISMATCH_LONG_MIN = 120         # 또는 이 창에서 MISMATCH_LONG_TEMP_C 이상 (느린 틀어짐 — 60 분 기준만으로는 62/108,
+MISMATCH_LONG_TEMP_C = 4.5      #   둘 중 하나면 97/108, 실데이터 헛경보는 그대로 4·0 분. 11-29 결정, docs/04 §6-6)
 NO_RESP_LED_PCT, NO_RESP_FAN_PCT = 50.0, 30.0   # 이만큼 바뀌면 온도가 5 분 안에 움직였다 (실데이터 67 건 모두)
 NO_RESP_SETTLE_MIN, NO_RESP_LOOK_MIN = 10, 30   # 변화 뒤 10 분부터 30 분 전 변화까지 본다
 NO_RESP_SPAN_MIN = 2            # 변화는 2 분 폭으로 본다 (서버 1 분 평균은 한 번의 변화를 두 분에 나눈다)
 NO_RESP_BEFORE_MIN = 5          # 변화 전 수준 = 그 앞 5 분의 중앙값 (1 분짜리 깜빡임은 변화로 보지 않는다 — B 11-08 03:00)
-CONTEXT_MIN = 61                # 위 판단에 필요한 이력 길이 (replay·collector)
+CONTEXT_MIN = 121               # 위 판단에 필요한 이력 길이 (replay·collector)
 
 
 @dataclass
@@ -77,6 +79,8 @@ class Snapshot:
     temp_jump_vs_median: Optional[float] = None     # 지금 온도 − 앞 4~18 분 중앙값 (temp_context)
     temp_change_60m: Optional[float] = None         # 지금 − 60 분 전
     humidity_change_60m: Optional[float] = None
+    temp_change_120m: Optional[float] = None        # 지금 − 120 분 전
+    humidity_change_120m: Optional[float] = None
     temp_no_response_min: Optional[int] = None      # LED·팬이 크게 바뀐 뒤 온도가 안 움직인 분 (아니면 None)
 
     def to_dict(self):
@@ -142,13 +146,14 @@ def sensor_stuck(temps, hums):
 def temp_context(points):
     """규칙 밖 온도 이상에 쓰는 이력 값 (docs/04 §6). replay·collector 가 같이 쓴다.
     points: {분 전(int, 0 = 지금): (온도, 습도, LED %, 팬 %)} — 1 분 간격, 빈 분·None 값은 그냥 없다고 본다.
-    → temp_jump_vs_median · temp_change_60m · humidity_change_60m · temp_no_response_min (못 구하면 None)."""
+    → temp_jump_vs_median · temp_change_60m · humidity_change_60m · temp_change_120m · humidity_change_120m ·
+      temp_no_response_min (못 구하면 None)."""
     def val(k, i):
         p = points.get(k)
         return None if p is None else p[i]
 
     out = {"temp_jump_vs_median": None, "temp_change_60m": None, "humidity_change_60m": None,
-           "temp_no_response_min": None}
+           "temp_change_120m": None, "humidity_change_120m": None, "temp_no_response_min": None}
     t0 = val(0, 0)
     prev = [x for x in (val(k, 0) for k in range(SPIKE_FROM_MIN, SPIKE_TO_MIN + 1)) if x is not None]
     if t0 is not None and len(prev) >= SPIKE_MIN_POINTS:
@@ -156,9 +161,12 @@ def temp_context(points):
         n = len(prev)
         med = prev[n // 2] if n % 2 else (prev[n // 2 - 1] + prev[n // 2]) / 2.0
         out["temp_jump_vs_median"] = round(t0 - med, 2)
-    h0, t60, h60 = val(0, 1), val(MISMATCH_MIN, 0), val(MISMATCH_MIN, 1)
-    if None not in (t0, h0, t60, h60):
-        out["temp_change_60m"], out["humidity_change_60m"] = round(t0 - t60, 2), round(h0 - h60, 2)
+    h0 = val(0, 1)
+    for w, kt, kh in ((MISMATCH_MIN, "temp_change_60m", "humidity_change_60m"),
+                      (MISMATCH_LONG_MIN, "temp_change_120m", "humidity_change_120m")):
+        tw, hw = val(w, 0), val(w, 1)
+        if None not in (t0, h0, tw, hw):
+            out[kt], out[kh] = round(t0 - tw, 2), round(h0 - hw, 2)
 
     def median_of(ks, i, need):
         xs = sorted(x for x in (val(k, i) for k in ks) if x is not None)
@@ -186,12 +194,25 @@ def temp_spike(s):
     return s.temp_jump_vs_median is not None and abs(s.temp_jump_vs_median) >= SPIKE_C
 
 
-def temp_humidity_mismatch(s):
-    """온도가 60 분에 3 °C 이상 변했는데 상대습도가 반대쪽으로 1 %p 넘게 안 움직임 (데워지면 상대습도는 내려간다)."""
-    dT, dH = s.temp_change_60m, s.humidity_change_60m
-    if dT is None or dH is None or abs(dT) < MISMATCH_TEMP_C:
+def _no_humidity_response(dT, dH, need_c):
+    if dT is None or dH is None or abs(dT) < need_c:
         return False
     return dH * (1 if dT > 0 else -1) >= -MISMATCH_HUM_PCT
+
+
+def mismatch_window(s):
+    """온습도 불일치가 걸린 창(60 또는 120 분, 60 분 먼저). 안 걸리면 None."""
+    if _no_humidity_response(s.temp_change_60m, s.humidity_change_60m, MISMATCH_TEMP_C):
+        return MISMATCH_MIN
+    if _no_humidity_response(s.temp_change_120m, s.humidity_change_120m, MISMATCH_LONG_TEMP_C):
+        return MISMATCH_LONG_MIN
+    return None
+
+
+def temp_humidity_mismatch(s):
+    """온도가 60 분에 3 °C 또는 120 분에 4.5 °C 이상 변했는데 상대습도가 반대쪽으로 1 %p 넘게 안 움직임
+    (데워지면 상대습도는 내려간다)."""
+    return mismatch_window(s) is not None
 
 
 def temp_no_response(s):
@@ -247,9 +268,11 @@ def _temperature(s, p):
         out += "; value has not changed at all for 30 min"
     if temp_spike(s):                                   # 판정 문장만 — 기준 밖이면 아무것도 붙이지 않는다
         out += "; sudden jump %+.1f C from the last 15 min median" % s.temp_jump_vs_median
-    if temp_humidity_mismatch(s):
-        out += "; changed %+.1f C in 60 min but humidity did not respond (%+.1f %%)" % (
-            s.temp_change_60m, s.humidity_change_60m)
+    w = mismatch_window(s)
+    if w is not None:
+        dT, dH = ((s.temp_change_60m, s.humidity_change_60m) if w == MISMATCH_MIN
+                  else (s.temp_change_120m, s.humidity_change_120m))
+        out += "; changed %+.1f C in %d min but humidity did not respond (%+.1f %%)" % (dT, w, dH)
     if temp_no_response(s):
         out += "; LED or fan changed %d min ago but temperature has not moved" % s.temp_no_response_min
     return out

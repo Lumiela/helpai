@@ -75,6 +75,23 @@ class TempContextTest(unittest.TestCase):
         del missing[60]
         self.assertIsNone(temp_context(missing)["temp_change_60m"])
 
+    def test_humidity_mismatch_120m(self):
+        # 느린 틀어짐: 60 분에는 3 °C 가 안 되지만 120 분에 4.5 °C 이상 (11-29 결정, docs/04 §6-6)
+        slow = pts(n=121, over={k: {"T": 22.0 + 0.04 * (120 - k)} for k in range(121)})   # 0.04 °C/분
+        c = temp_context(slow)
+        self.assertAlmostEqual(c["temp_change_60m"], 2.4)
+        self.assertAlmostEqual(c["temp_change_120m"], 4.8)
+        self.assertAlmostEqual(c["humidity_change_120m"], 0.0)
+        L = lambda dT, dH: temp_humidity_mismatch(snap(temp_change_60m=1.0, humidity_change_60m=0.0,
+                                                       temp_change_120m=dT, humidity_change_120m=dH))
+        self.assertTrue(L(4.8, 0.0))
+        self.assertTrue(L(4.5, -1.0))
+        self.assertFalse(L(4.4, 0.0))
+        self.assertFalse(L(4.8, -1.5))                                          # 데워지며 습도가 내려감 = 정상
+        self.assertTrue(L(-5.0, 0.0))
+        self.assertIsNone(temp_context(pts())["temp_change_120m"])               # 120 분 전 값이 없으면 판단 안 함
+        self.assertIn("in 120 min", build_state(snap(temp_change_120m=4.8, humidity_change_120m=0.0), P)["temperature"])
+
     def test_no_response(self):
         led_on_15 = pts(over={k: {"led": 0.0} for k in range(16, 61)})          # 15~16 분 전에 LED 0 → 100
         k = temp_context(led_on_15)["temp_no_response_min"]

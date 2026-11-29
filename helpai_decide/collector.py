@@ -6,7 +6,7 @@ shadow 수집기 — 젯슨에서 1 분마다 서버 api 를 **읽기만** 하�
       /i/{iid}/cubes/{sn}/values    지금 센서·출력값, seen(epoch)
       /i/{iid}/cubes/{sn}/status    토양 보정값 air·water
       /i/{iid}/cubes/{sn}/auto      autoctl 상태(enabled·rules·alerts·last_action·pump_count·pump_last_at)
-      /i/{iid}/cubes/{sn}/history   최근 65 분(추세·고착·급수 후 수분·온도 이상 맥락, LED·팬 포함) + 오늘 펌프(autoctl 기록이 없을 때)
+      /i/{iid}/cubes/{sn}/history   최근 125 분(추세·고착·급수 후 수분·온도 이상 맥락, LED·팬 포함) + 오늘 펌프(autoctl 기록이 없을 때)
     → Snapshot → state(features.py) → laya-edge /v1/systemone → 묶음 calibration.yaml 적용
     → 기준 판단(labeler.HARD = autoctl 규칙) 과 함께 <log_dir>/shadow-YYYY-MM-DD.jsonl (KST 날짜)
 
@@ -337,7 +337,7 @@ class Collector:
         self.clock = clock
         self.log_dir = Path(cfg.get("log_dir", "data/shadow"))
         self.models_dir = (cfg.get("laya") or {}).get("models_dir")
-        self.window = int(cfg.get("history_window_min", 65))
+        self.window = int(cfg.get("history_window_min", 125))
 
     def _get(self, sn, leaf, errors, params=None):
         try:
