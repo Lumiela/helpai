@@ -25,11 +25,14 @@ DEFAULTS = {
     "midnight_frac": 0.04,      # 오늘 급수 0 회 중 자정 직후·어제 급수 대기 중인 비율       # 온도 최저~최고−1, 습도 최저~최고−5 (팬 '한 단계 내림'이 나오는 좁은 구간)
     "year": 2026,
     "boundary_led_lux_n": 0,    # 기본 n 개 뒤에 붙이는 'LED 높음 + 조도 800~3,000' 행 (r2, docs/06 §5-4). 0 이면 r1 과 같다
+    "temp_fault_n": 0,          # 그 뒤에 붙이는 규칙 밖 온도 이상 행 (r3, docs/04 §6). 0 이면 r2 와 같은 행
 }
 # LED ≥ 80 % 일 때 조도 경계: 규칙 기준 LUX_LOW_UNDER_LED(1,000) 앞뒤와, 그 위 3,000 까지.
 # r1 합성 train 에서 LED ≥ 80 % · 조도 1,000~1,999 는 34 행뿐 → 실데이터(11-04~19, 조도 1,000~2,100)에서 헛경보.
 BOUNDARY_LUX_CENTER, BOUNDARY_LUX_SD = 1000.0, 150.0
 BOUNDARY_LUX_RANGE = (800.0, 3000.0)
+# r3: 규칙 밖 온도 이상 (features.temp_context 의 결과 값을 직접 만든다 — 주입한 고장이 곧 정답)
+TEMP_FAULTS = ("temp_spike", "temp_humidity_mismatch", "temp_no_response")
 ANOMALIES = ("stuck_temperature", "no_rise_after_watering", "led_high_lux_low", "stale", "missing_reading",
              "soil_sensor_error")
 
@@ -136,8 +139,30 @@ def sample_led_lux_boundary(rng, profile, cfg):
     return snap, "led_lux_boundary"
 
 
+def sample_temp_fault(rng, profile, cfg):
+    """보통 행 하나에 규칙 밖 온도 이상 하나를 얹는다 (다른 이상·누락 없음). 크기는 고장 주입 평가와 같은 범위."""
+    c = dict(cfg, anomaly_rate=0.0, missing_rate=0.0)
+    snap, _ = sample_snapshot(rng, profile, c)
+    kind = rng.choice(TEMP_FAULTS)
+    if kind == "temp_spike":                                   # 3 분 안팎의 순간 튐: 앞 15 분 중앙값과 4~12 °C
+        jump = round(rng.choice((1, 1, 1, -1)) * rng.uniform(4.0, 12.0), 1)
+        snap.temp_jump_vs_median = jump
+        snap.temp_trend_30m = round(jump + rng.gauss(0, 0.5), 1)
+    elif kind == "temp_humidity_mismatch":                     # 서서히 틀어짐: 60 분에 3~7 °C, 습도는 반대로 안 움직임
+        sign = rng.choice((1, 1, 1, -1))
+        dT = round(sign * rng.uniform(3.0, 7.0), 1)
+        dH = round(rng.uniform(-1.0, 3.0), 1) * sign
+        snap.temp_change_60m, snap.humidity_change_60m = dT, round(dH, 1)
+        snap.temp_trend_30m = round(dT / 2 + rng.gauss(0, 0.3), 1)
+        snap.humidity_trend_30m = round(dH / 2, 1)
+    else:                                                      # 온도만 멈춤: LED·팬이 크게 바뀐 지 10~30 분, 온도 그대로
+        snap.temp_no_response_min = rng.randint(10, 30)
+        snap.temp_trend_30m = 0.0
+    return snap, kind
+
+
 def generate(profile, cfg=None):
-    """(Snapshot, scenario) 를 n 개 (+ boundary_led_lux_n 개) 내놓는 생성기.
+    """(Snapshot, scenario) 를 n 개 (+ boundary_led_lux_n 개 + temp_fault_n 개) 내놓는 생성기.
     보강 행은 **따로 된 난수열(seed + 1)** 로 만들어 기본 n 개는 보강이 있든 없든 똑같다."""
     c = dict(DEFAULTS)
     c.update(cfg or {})
@@ -149,3 +174,8 @@ def generate(profile, cfg=None):
         rng2 = random.Random(int(c["seed"]) + 1)
         for _ in range(nb):
             yield sample_led_lux_boundary(rng2, profile, c)
+    nf = int(c.get("temp_fault_n") or 0)
+    if nf:
+        rng3 = random.Random(int(c["seed"]) + 2)              # 따로 된 난수열 — 앞의 행은 그대로
+        for _ in range(nf):
+            yield sample_temp_fault(rng3, profile, c)

@@ -17,7 +17,7 @@ auth:                     # 서버는 Supabase 로그인 토큰(JWT)을 받는�
 
 cubes: [CUBE001]          # autoctl 과 같이 큐브 단위
 every_s: 60
-history_window_min: 35    # 30 분 추세 + 여유
+history_window_min: 65    # 30 분 추세 + 60 분 온습도 변화(FEATURE_VERSION 4) + 여유
 
 laya:
   enabled: true           # 묶음이 아직 없으면 false — 기준 판단·autoctl 만 기록한다

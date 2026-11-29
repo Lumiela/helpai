@@ -6,7 +6,7 @@ shadow 수집기 — 젯슨에서 1 분마다 서버 api 를 **읽기만** 하�
       /i/{iid}/cubes/{sn}/values    지금 센서·출력값, seen(epoch)
       /i/{iid}/cubes/{sn}/status    토양 보정값 air·water
       /i/{iid}/cubes/{sn}/auto      autoctl 상태(enabled·rules·alerts·last_action·pump_count·pump_last_at)
-      /i/{iid}/cubes/{sn}/history   최근 35 분(추세·고착·급수 후 수분) + 오늘 펌프(autoctl 기록이 없을 때)
+      /i/{iid}/cubes/{sn}/history   최근 65 분(추세·고착·급수 후 수분·온도 이상 맥락, LED·팬 포함) + 오늘 펌프(autoctl 기록이 없을 때)
     → Snapshot → state(features.py) → laya-edge /v1/systemone → 묶음 calibration.yaml 적용
     → 기준 판단(labeler.HARD = autoctl 규칙) 과 함께 <log_dir>/shadow-YYYY-MM-DD.jsonl (KST 날짜)
 
@@ -35,14 +35,15 @@ import yaml
 from . import calibration as cal
 from . import labeler
 from .features import (FEATURE_VERSION, PUMP_WAIT_MIN, Snapshot, build_state, minutes_since_pulse, sensor_stuck,
-                       soil_calibrated_from_status)
+                       soil_calibrated_from_status, temp_context)
 from .predict import HttpPredictor, normalize_response
 from .questions import load_questions, questions_sha256
 
 KST = timezone(timedelta(hours=9))
 UTC = timezone.utc
 ALLOWED_LEAVES = ("values", "status", "auto", "history")
-HISTORY_FIELDS = ("temperature", "humidity", "moisture_pct", "pump")
+HISTORY_FIELDS = ("temperature", "humidity", "moisture_pct", "pump", "led1", "fan1")   # led1·fan1: 장치 변화 무반응 (FEATURE_VERSION 4)
+CONTEXT_FIELDS = ("temperature", "humidity", "led1", "fan1")                          # features.temp_context 의 순서
 
 
 # ───────────────────────────────────────── 인증
@@ -234,6 +235,20 @@ def pump_history_minutes(now):
     return max(mins, int(PUMP_WAIT_MIN) + 1)
 
 
+def _context_points(hist, now, current):
+    """이력(1 분 평균) + 지금 값 → features.temp_context 입력 {분 전: (온도, 습도, LED, 팬)}. 지금(0 분)은 values 값."""
+    pts = {}
+    for i, f in enumerate(CONTEXT_FIELDS):
+        for t, v in hist.get(f, []):
+            k = int(round((now - t).total_seconds() / 60.0))
+            if k >= 0:
+                pts.setdefault(k, [None] * len(CONTEXT_FIELDS))[i] = v
+    for i, f in enumerate(CONTEXT_FIELDS):
+        if current.get(f) is not None:
+            pts.setdefault(0, [None] * len(CONTEXT_FIELDS))[i] = current[f]
+    return {k: tuple(v) for k, v in pts.items()}
+
+
 def _value_before(series, t):
     vals = [v for tt, v in series if tt <= t]
     return vals[-1] if vals else None
@@ -271,6 +286,7 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
             change = round(cur - before, 2)
 
     led, fan = num("led1"), num("fan1")
+    tc = temp_context(_context_points(hist, now, {f: num(f) for f in CONTEXT_FIELDS}))
     return Snapshot(
         local_time=local.replace(tzinfo=None, second=0, microsecond=0),
         temperature=num("temperature"), humidity=num("humidity"), lux=num("lux"), soil_moisture=num("moisture_pct"),
@@ -281,6 +297,7 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
         temp_trend_30m=_trend(hist.get("temperature"), now), humidity_trend_30m=_trend(hist.get("humidity"), now),
         temp_flat_30m=sensor_stuck(_window(hist.get("temperature", []), now), _window(hist.get("humidity", []), now)),
         max_data_age_s=None if not isinstance(seen, (int, float)) else max(0.0, now.timestamp() - float(seen)),
+        **tc,
     )
 
 
@@ -320,7 +337,7 @@ class Collector:
         self.clock = clock
         self.log_dir = Path(cfg.get("log_dir", "data/shadow"))
         self.models_dir = (cfg.get("laya") or {}).get("models_dir")
-        self.window = int(cfg.get("history_window_min", 35))
+        self.window = int(cfg.get("history_window_min", 65))
 
     def _get(self, sn, leaf, errors, params=None):
         try:

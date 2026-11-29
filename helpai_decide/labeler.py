@@ -18,7 +18,8 @@ plant_stress · data_suspect 는 autoctl 에 없는 판단이다 — autoctl 의
 from dataclasses import replace
 
 from .features import (FAN_STEPS, FAR_C, HUM_BAND, LED_HIGH_PCT, LUX_LOW_UNDER_LED, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN,
-                       TEMP_BAND, WATER_RISE_MIN, data_stale, nearest_step, watering_check_active)
+                       TEMP_BAND, WATER_RISE_MIN, data_stale, nearest_step, temp_humidity_mismatch,
+                       temp_humidity_suspect, temp_no_response, temp_spike, watering_check_active)
 from .profile import is_light_period, ranges_at
 from .questions import options_of
 
@@ -58,6 +59,10 @@ def autoctl_fan(s, p):
 
 
 def fan_action_of(s, p):
+    # 온도·습도를 믿을 수 없으면 움직이지 않는다 — autoctl 과 다른 유일한 곳 (docs/04 §6-2, docs/06 §1 원칙 4 의 예외).
+    # 보고 끊김(stale)은 autoctl 도 판단하지 않는다(autoctl.evaluate 가 그대로 return).
+    if temp_humidity_suspect(s):
+        return "hold"
     idx, want, why = autoctl_fan(s, p)
     if want == idx:
         return "hold"
@@ -67,6 +72,8 @@ def fan_action_of(s, p):
 
 
 def light_action_of(s, p):
+    if data_stale(s):
+        return "hold"                                    # autoctl: 보고 끊김이면 판단하지 않고 출력 유지 (밤에도)
     if not is_light_period(s.local_time, p):
         return "off"
     led = s.led_pct if s.led_pct is not None else 50
@@ -82,6 +89,8 @@ def light_action_of(s, p):
 
 def irrigate_of(s, p):
     """autoctl 이 5 s 펄스를 시작할 조건인가."""
+    if data_stale(s):
+        return "false"                                   # autoctl: 보고 끊김이면 판단하지 않는다
     if s.soil_calibrated is not True or not s.soil_sensor_ok or s.soil_moisture is None:
         return "false"
     if s.pump_on or s.soil_moisture >= p["soil_moisture"]["min"]:
@@ -134,6 +143,12 @@ def suspect_reasons(s, p):
         r.append("no_rise_after_watering")               # 확장
     if s.led_pct is not None and s.led_pct >= LED_HIGH_PCT and s.lux is not None and s.lux < LUX_LOW_UNDER_LED:
         r.append("led_high_lux_low")                     # 확장
+    if temp_spike(s):
+        r.append("temp_spike")                           # 확장 (FEATURE_VERSION 4, docs/04 §6)
+    if temp_humidity_mismatch(s):
+        r.append("temp_humidity_mismatch")
+    if temp_no_response(s):
+        r.append("temp_no_response")
     return r
 
 

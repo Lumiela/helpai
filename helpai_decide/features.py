@@ -16,7 +16,7 @@ from typing import Optional
 
 from .profile import is_light_period, ranges_at
 
-FEATURE_VERSION = 3                 # 3: 자정을 넘는 재급수 대기 (어제 마지막 급수가 60 분 안이면 남긴다)
+FEATURE_VERSION = 4                 # 4: 규칙 밖 온도 이상 3 가지 문장 (docs/04 §6) · 3: 자정을 넘는 재급수 대기
 
 # ── autoctl.py 상수 (backend 28aed59) ──
 FAN_STEPS = (0, 33, 66, 100)
@@ -41,6 +41,18 @@ FAR_C = 3.0                     # 온도가 범위 밖으로 이만큼 넘으면
 FLAT_EPS = 0.05                 # 30 분 창에서 (최대 − 최소) 가 이보다 작으면 '멈춤'
 FLAT_MIN_POINTS = 10
 
+# ── 규칙 밖 온도 이상 (FEATURE_VERSION 4, docs/04 §6 — 실데이터 B·C 자연 변동으로 정함, scripts/c1_candidates.py) ──
+SPIKE_C = 4.0                   # 지금 온도와 앞 4~18 분 중앙값의 차 (자연 최대 2.6 °C)
+SPIKE_FROM_MIN, SPIKE_TO_MIN, SPIKE_MIN_POINTS = 4, 18, 10
+MISMATCH_MIN = 60               # 이 창에서 온도가 MISMATCH_TEMP_C 이상 변했는데
+MISMATCH_TEMP_C = 3.0
+MISMATCH_HUM_PCT = 1.0          # 상대습도가 반대쪽으로 이보다 더 움직이지 않으면 '반응 없음'
+NO_RESP_LED_PCT, NO_RESP_FAN_PCT = 50.0, 30.0   # 이만큼 바뀌면 온도가 5 분 안에 움직였다 (실데이터 67 건 모두)
+NO_RESP_SETTLE_MIN, NO_RESP_LOOK_MIN = 10, 30   # 변화 뒤 10 분부터 30 분 전 변화까지 본다
+NO_RESP_SPAN_MIN = 2            # 변화는 2 분 폭으로 본다 (서버 1 분 평균은 한 번의 변화를 두 분에 나눈다)
+NO_RESP_BEFORE_MIN = 5          # 변화 전 수준 = 그 앞 5 분의 중앙값 (1 분짜리 깜빡임은 변화로 보지 않는다 — B 11-08 03:00)
+CONTEXT_MIN = 61                # 위 판단에 필요한 이력 길이 (replay·collector)
+
 
 @dataclass
 class Snapshot:
@@ -62,6 +74,10 @@ class Snapshot:
     humidity_trend_30m: Optional[float] = None
     temp_flat_30m: bool = False                 # 30 분간 온도와 습도가 함께 전혀 안 변함(온습도 센서 멈춤 의심, sensor_stuck)
     max_data_age_s: Optional[float] = None      # 마지막 보고 이후 초
+    temp_jump_vs_median: Optional[float] = None     # 지금 온도 − 앞 4~18 분 중앙값 (temp_context)
+    temp_change_60m: Optional[float] = None         # 지금 − 60 분 전
+    humidity_change_60m: Optional[float] = None
+    temp_no_response_min: Optional[int] = None      # LED·팬이 크게 바뀐 뒤 온도가 안 움직인 분 (아니면 None)
 
     def to_dict(self):
         d = asdict(self)
@@ -123,6 +139,70 @@ def sensor_stuck(temps, hums):
     return window_flat(temps) and window_flat(hums)
 
 
+def temp_context(points):
+    """규칙 밖 온도 이상에 쓰는 이력 값 (docs/04 §6). replay·collector 가 같이 쓴다.
+    points: {분 전(int, 0 = 지금): (온도, 습도, LED %, 팬 %)} — 1 분 간격, 빈 분·None 값은 그냥 없다고 본다.
+    → temp_jump_vs_median · temp_change_60m · humidity_change_60m · temp_no_response_min (못 구하면 None)."""
+    def val(k, i):
+        p = points.get(k)
+        return None if p is None else p[i]
+
+    out = {"temp_jump_vs_median": None, "temp_change_60m": None, "humidity_change_60m": None,
+           "temp_no_response_min": None}
+    t0 = val(0, 0)
+    prev = [x for x in (val(k, 0) for k in range(SPIKE_FROM_MIN, SPIKE_TO_MIN + 1)) if x is not None]
+    if t0 is not None and len(prev) >= SPIKE_MIN_POINTS:
+        prev.sort()
+        n = len(prev)
+        med = prev[n // 2] if n % 2 else (prev[n // 2 - 1] + prev[n // 2]) / 2.0
+        out["temp_jump_vs_median"] = round(t0 - med, 2)
+    h0, t60, h60 = val(0, 1), val(MISMATCH_MIN, 0), val(MISMATCH_MIN, 1)
+    if None not in (t0, h0, t60, h60):
+        out["temp_change_60m"], out["humidity_change_60m"] = round(t0 - t60, 2), round(h0 - h60, 2)
+
+    def median_of(ks, i, need):
+        xs = sorted(x for x in (val(k, i) for k in ks) if x is not None)
+        return xs[len(xs) // 2] if len(xs) >= need else None
+
+    for k in range(NO_RESP_SETTLE_MIN, NO_RESP_LOOK_MIN + 1):          # 가장 최근의 큰 변화(10 분 넘게 전) 하나만 본다
+        if points.get(k) is None:
+            continue
+        big = False
+        for i, th in ((2, NO_RESP_LED_PCT), (3, NO_RESP_FAN_PCT)):
+            after = median_of(range(0, k + 1), i, NO_RESP_SETTLE_MIN)    # 변화 뒤 수준: 지금 ~ k 분 전
+            before = median_of(range(k + NO_RESP_SPAN_MIN, k + NO_RESP_SPAN_MIN + NO_RESP_BEFORE_MIN), i, 3)  # 그 앞 5 분
+            at_k = val(k, i)                                            # k 분 전에 이미 새 수준이어야 '10 분 넘게 전 변화'
+            big = big or (after is not None and before is not None and at_k is not None
+                          and abs(at_k - after) < th / 2 and abs(after - before) >= th)
+        if big:
+            seg = [x for x in (val(j, 0) for j in range(0, k + 1)) if x is not None]
+            if len(seg) >= NO_RESP_SETTLE_MIN and max(seg) - min(seg) < FLAT_EPS:
+                out["temp_no_response_min"] = k
+            break
+    return out
+
+
+def temp_spike(s):
+    return s.temp_jump_vs_median is not None and abs(s.temp_jump_vs_median) >= SPIKE_C
+
+
+def temp_humidity_mismatch(s):
+    """온도가 60 분에 3 °C 이상 변했는데 상대습도가 반대쪽으로 1 %p 넘게 안 움직임 (데워지면 상대습도는 내려간다)."""
+    dT, dH = s.temp_change_60m, s.humidity_change_60m
+    if dT is None or dH is None or abs(dT) < MISMATCH_TEMP_C:
+        return False
+    return dH * (1 if dT > 0 else -1) >= -MISMATCH_HUM_PCT
+
+
+def temp_no_response(s):
+    return s.temp_no_response_min is not None
+
+
+def temp_humidity_suspect(s):
+    """온도·습도 값을 믿을 수 없는가 — 팬 정답을 hold 로 (docs/04 §6-2). 값이 없는 경우는 autoctl 도 hold."""
+    return data_stale(s) or s.temp_flat_30m or temp_spike(s) or temp_humidity_mismatch(s) or temp_no_response(s)
+
+
 def _f(x):
     return "%.1f" % x
 
@@ -165,6 +245,13 @@ def _temperature(s, p):
                             _trend(s.temp_trend_30m, "C", 1.5))
     if s.temp_flat_30m:
         out += "; value has not changed at all for 30 min"
+    if temp_spike(s):                                   # 판정 문장만 — 기준 밖이면 아무것도 붙이지 않는다
+        out += "; sudden jump %+.1f C from the last 15 min median" % s.temp_jump_vs_median
+    if temp_humidity_mismatch(s):
+        out += "; changed %+.1f C in 60 min but humidity did not respond (%+.1f %%)" % (
+            s.temp_change_60m, s.humidity_change_60m)
+    if temp_no_response(s):
+        out += "; LED or fan changed %d min ago but temperature has not moved" % s.temp_no_response_min
     return out
 
 

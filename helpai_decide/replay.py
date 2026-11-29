@@ -10,14 +10,15 @@ CSV 형식 (influx_export.py 가 만든다):
   · 토양 보정 여부는 autoctl 과 같이 status 의 air·water 가 공장 기본값(22520·11100)인지로 본다
     (zone.soil_calibration: {air: CUBE.air, water: CUBE.water}). 없으면 '모름'(→ 급수 정답 false).
 
-급수 횟수·경과 분·급수 후 수분 변화·30 분 추세·고착 여부는 이력에서 계산한다. 데이터 나이는
-"마지막으로 값이 들어온 분"과의 차이(초)로 근사한다(1분 해상도).
+급수 횟수·경과 분·급수 후 수분 변화·30 분 추세·고착 여부·규칙 밖 온도 이상 맥락(61 분, features.temp_context)은 이력에서 계산한다. 데이터 나이는
+"어느 열이든 마지막으로 값이 들어온 분"과의 차이(초)로 근사한다(1분 해상도, autoctl values_age 와 같은 뜻 — FEATURE_VERSION 4 부터).
 """
 import csv
 from collections import deque
 from datetime import datetime, timedelta, timezone
 
-from .features import Snapshot, WATER_CHECK_MIN, minutes_since_pulse, sensor_stuck, soil_calibrated_from_status
+from .features import (CONTEXT_MIN, Snapshot, WATER_CHECK_MIN, minutes_since_pulse, sensor_stuck,
+                       soil_calibrated_from_status, temp_context)
 
 KST = timezone(timedelta(hours=9))
 
@@ -67,6 +68,7 @@ def replay(rows, zone, tz=KST, window_min=30):
     ok_col = zone.get("soil_sensor_ok")
 
     hist = deque()                      # (utc, temperature, humidity, soil)
+    ctx = deque()                       # (utc, temperature, humidity, led, fan) — 규칙 밖 온도 이상용 61 분 (features.temp_context)
     last_seen = {}                      # 열 → 마지막으로 값이 있던 utc
     last_val = {}
     day, count, last_pulse, pump_prev = None, 0, None, False
@@ -98,6 +100,9 @@ def replay(rows, zone, tz=KST, window_min=30):
         hist.append((t, T, H, M))
         while hist and (t - hist[0][0]) > timedelta(minutes=window_min):
             hist.popleft()
+        ctx.append((t, T, H, cur("light"), cur("fan")))
+        while ctx and (t - ctx[0][0]) > timedelta(minutes=CONTEXT_MIN + 2):
+            ctx.popleft()
         if (t - start) < timedelta(minutes=window_min):
             continue
 
@@ -124,6 +129,7 @@ def replay(rows, zone, tz=KST, window_min=30):
 
         led = cur("light")
         fan = cur("fan")
+        tc = temp_context({int(round((t - c[0]).total_seconds() / 60.0)): c[1:] for c in ctx})
         snap = Snapshot(
             local_time=local,
             temperature=T, humidity=H, lux=cur("lux"), soil_moisture=M, soil_calibrated=cal, soil_sensor_ok=sensor_ok,
@@ -132,6 +138,7 @@ def replay(rows, zone, tz=KST, window_min=30):
             pump_on=pump_now, irrigations_today=count, minutes_since_irrigation=since,
             moisture_change_since_irrigation=change,
             temp_trend_30m=trend(1), humidity_trend_30m=trend(2), temp_flat_30m=flat,
-            max_data_age_s=max(ages) if ages else None,
+            max_data_age_s=min(ages) if ages else None,      # autoctl values_age = 마지막 '보고'(어느 값이든) 이후. 값 하나 빠짐은 누락으로 따로 잡힌다
+            **tc,
         )
         yield snap, {"utc": t.isoformat(), "local_date": local.date().isoformat()}
