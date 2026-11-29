@@ -14,7 +14,7 @@ export const GENERAL: Record<MetricKey, ValueRange> = { temp: { min: 18, max: 28
 export const WORDS: Record<MetricKey, Record<Exclude<Level, 'none'>, string>> = {
   temp: { low: '조금 추워요', ok: '좋아요', high: '조금 더워요' },
   air: { low: '건조해요', ok: '좋아요', high: '습해요' },
-  soil: { low: '말랐어요', ok: '촉촉해요', high: '너무 젖었어요' },
+  soil: { low: '말랐어요', ok: '촉촉해요', high: '너무 촉촉해요' },
   light: { low: '부족해요', ok: '충분해요', high: '너무 밝아요' },
 };
 
