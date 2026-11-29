@@ -2,8 +2,9 @@
 """
 젯슨 GPU 실측에 가져갈 작은 꾸러미 만들기 (집 PC) — manual/05 §1.
 
-  python scripts/jetson_check_kit.py --rev 2026-11-28_r1 --n 200
-  → bundles/2026-11-28_r1_jetson_check/ 와 .tar
+  python scripts/jetson_check_kit.py --rev 2026-11-30_r3 --data data/dataset_r3 --n 200
+  → bundles/2026-11-30_r3_jetson_check/ 와 .tar
+  ★ --data 는 그 회차가 학습한 데이터셋 (r1 data/dataset · r2 data/dataset_r2 · r3 data/dataset_r3)
      test200.jsonl · test200.meta.jsonl   test 앞 N 행 (합성 데이터 — 토큰·키 없음)
      ref_pc_fp16.jsonl · ref_pc_fp32.jsonl 집 PC GPU 예측 중 같은 행 (젯슨 결과와 비교할 기준)
      bench_pc_cuda.json                   집 PC 에서 잰 gpu_bench 결과 (있으면)
@@ -61,8 +62,10 @@ def main():
     with open(out / ("test%d.meta.jsonl" % a.n), encoding="utf-8") as f:
         ids = [json.loads(l)["id"] for l in f if l.strip()]
     got = {}
-    for name, src in (("ref_pc_fp16.jsonl", run / "pred_test_fp16.jsonl"),
-                      ("ref_pc_fp32.jsonl", run / "pred_test_fp32_ort_cuda.jsonl")):
+    fp32 = run / "pred_test_fp32_ort_cuda.jsonl"          # r1 이름. r2 부터는 pred_test_fp32.jsonl (ORT CUDA)
+    if not fp32.exists():
+        fp32 = run / "pred_test_fp32.jsonl"
+    for name, src in (("ref_pc_fp16.jsonl", run / "pred_test_fp16.jsonl"), ("ref_pc_fp32.jsonl", fp32)):
         got[name] = filter_preds(src, out / name, ids)
     bench = run / "bench_pc_cuda.json"
     if bench.exists():

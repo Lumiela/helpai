@@ -1,0 +1,27 @@
+# laya-edge GPU 판 (edge/gpu_server.py) — 젯슨 호스트에서 systemd 로 돈다 (manual/03 §5)
+#   sudo cp ~/helpai-decision/edge/laya-edge-gpu.service /etc/systemd/system/
+#   sudo cp ~/helpai-decision/edge/laya-edge-gpu.env.example /etc/laya-edge-gpu.env && sudo chmod 600 /etc/laya-edge-gpu.env  (값 채우기)
+#   sudo systemctl daemon-reload && sudo systemctl enable --now laya-edge-gpu
+# User·경로는 젯슨 계정에 맞게 고친다(아래 <젯슨 계정>). venv 는 manual/05 §4 의 ~/laya-gpu 를 그대로 쓴다.
+# 큐브·서버에는 아무것도 보내지 않는다. 127.0.0.1:8000 에서만 듣는다.
+
+[Unit]
+Description=helpai laya-edge GPU (ONNX FP16, onnxruntime-gpu)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=<젯슨 계정>
+WorkingDirectory=/home/<젯슨 계정>/helpai-decision
+EnvironmentFile=/etc/laya-edge-gpu.env
+Environment=PYTHONUNBUFFERED=1 PYTHONPATH=/home/<젯슨 계정>/helpai-decision
+ExecStart=/home/<젯슨 계정>/laya-gpu/bin/python edge/gpu_server.py
+Restart=on-failure
+RestartSec=10
+# 젯슨 8 GB 공유 메모리 — 넘치면 이 서비스만 죽는다 (수집기·plug-agent 는 영향 없음)
+MemoryMax=2500M
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

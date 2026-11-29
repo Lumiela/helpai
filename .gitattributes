@@ -7,3 +7,5 @@
 *.json text eol=lf
 *.md text eol=lf
 Dockerfile text eol=lf
+*.service text eol=lf
+*.example text eol=lf

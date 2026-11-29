@@ -452,6 +452,8 @@ def load_config(path, env=os.environ):
         cfg["cubes"] = [s.strip() for s in env["COLLECTOR_CUBES"].split(",") if s.strip()]
     if env.get("COLLECTOR_LAYA") in ("0", "1"):
         cfg.setdefault("laya", {})["enabled"] = env["COLLECTOR_LAYA"] == "1"
+    if env.get("COLLECTOR_LAYA_URL"):          # GPU 판 laya-edge 가 젯슨 호스트에서 돌 때 http://127.0.0.1:8000 (manual/03 §5)
+        cfg.setdefault("laya", {})["url"] = env["COLLECTOR_LAYA_URL"]
     return cfg
 
 

@@ -1,6 +1,6 @@
 # 매뉴얼 05. 젯슨 GPU 실측 (Xavier NX — FP16 · ONNX Runtime CUDA/TensorRT)
 
-작성 2026-11-29. 대상 묶음 **`2026-11-28_r1`(fp16)**. 이 문서만 따라 하면 젯슨에서 GPU 추론이 되는지, 얼마나 빠른지, 집 PC 와 같은 답을 내는지를 잰다.
+작성 2026-11-29, **2026-11-30 r3 로 갱신**. 대상 묶음 **`2026-11-30_r3`(fp16, 입력 문장 판 4)** — 젯슨의 코드도 이 묶음을 만든 커밋 이후여야 한다(`git pull`). 이 문서만 따라 하면 젯슨에서 GPU 추론이 되는지, 얼마나 빠른지, 집 PC 와 같은 답을 내는지를 잰다.
 **운영에는 아무것도 바꾸지 않는다** — 측정은 따로 만든 Python 환경에서 하고, laya-edge(`current` 링크)·수집기·서버 제어는 건드리지 않는다.
 현장에서는 **[한 장 체크리스트](05_젯슨_GPU_실측_체크리스트.md)** 를 들고 하고, 막히면 이 문서의 같은 § 번호를 본다.
 
@@ -38,20 +38,20 @@ PowerShell, 저장소 폴더(`F:\helpai-train\helpai-decision`)에서. 학습 ve
 
 ```powershell
 $env:PYTHONUTF8="1"; Set-Location F:\helpai-train\helpai-decision
-& F:\helpai-train\.venv\Scripts\python.exe scripts\jetson_check_kit.py --rev 2026-11-28_r1 --n 200
-Get-FileHash bundles\2026-11-28_r1.tar -Algorithm SHA256
+& F:\helpai-train\.venv\Scripts\python.exe scripts\jetson_check_kit.py --rev 2026-11-30_r3 --data data\dataset_r3 --n 200
+Get-FileHash bundles\2026-11-30_r3.tar -Algorithm SHA256
 ```
 
 | 파일 | 크기 | 내용 |
 |---|---|---|
-| `bundles/2026-11-28_r1.tar` | 810 MB | **FP16 묶음** — `laya.onnx`(FP16, 입출력 fp32) · `laya_config.json` · `tokenizer/` · `calibration.yaml` · `questions.yaml` · `eval_report.json` · `manifest.json` · `SHA256SUMS` |
-| `bundles/2026-11-28_r1_jetson_check.tar` | 1 MB | `test200.jsonl`·`test200.meta.jsonl`(test 앞 200 행, 합성) · `ref_pc_fp16.jsonl`·`ref_pc_fp32.jsonl`(집 PC 예측, 비교 기준) · `bench_pc_cuda.json` |
+| `bundles/2026-11-30_r3.tar` | 810 MB | **FP16 묶음** — `laya.onnx`(FP16, 입출력 fp32) · `laya_config.json` · `tokenizer/` · `calibration.yaml` · `questions.yaml` · `eval_report.json` · `manifest.json` · `SHA256SUMS` |
+| `bundles/2026-11-30_r3_jetson_check.tar` | 1 MB | `test200.jsonl`·`test200.meta.jsonl`(test 앞 200 행, 합성) · `ref_pc_fp16.jsonl`·`ref_pc_fp32.jsonl`(집 PC 예측, 비교 기준) · `bench_pc_cuda.json` |
 
-r1 묶음 tar 의 SHA256: `b345dc68644cf00b35a2a7a472b394d69c56dd7812e8e45b1161f0f808583d7e` (2026-11-29 집 PC). 젯슨에서 같은지 본다.
+r3 묶음 tar 의 SHA256: `97ea80b62b52b15c5cf3dfb07619d2803d1f35124e1b5b29bd110e6dda6436fd` (2026-11-30 집 PC). 꾸러미 tar: `b5494a50368eb4f8b0eb2f6f6efc53c503929bdf76c1e597430f58ad70f8290e`. 젯슨에서 같은지 본다.
 
 옮기기 (Windows 10/11 의 OpenSSH `scp`, 또는 USB):
 ```powershell
-scp bundles\2026-11-28_r1.tar bundles\2026-11-28_r1_jetson_check.tar <젯슨 계정>@<젯슨 주소>:/data/laya/incoming/
+scp bundles\2026-11-30_r3.tar bundles\2026-11-30_r3_jetson_check.tar <젯슨 계정>@<젯슨 주소>:/data/laya/incoming/
 ```
 - 코드는 git 으로 간다(이미 push 됨). 모델·데이터는 git 에 없다.
 - 두 tar 에는 토큰·키가 없다. 그래도 공용 장소에 올리지 않는다.
@@ -121,15 +121,15 @@ python -c "import onnxruntime as o; print(o.__version__, o.get_available_provide
 ## 5. 젯슨 — 코드·묶음·꾸러미 받기
 
 ```bash
-cd ~/helpai-decision && git pull && git log --oneline -3     # 4f8cf5e 이후 커밋(이 매뉴얼이 든 커밋)이 보여야 함
+cd ~/helpai-decision && git pull && git log --oneline -3     # r3 로 갱신한 커밋 이후여야 함 — ls edge/gpu_server.py 가 있어야 한다
 ls edge/gpu_bench.py helpai_decide/onnx_predictor.py
 
-cd /data/laya/incoming && sha256sum 2026-11-28_r1.tar        # §1 의 값과 같아야 함
-cd /data/laya/models && sudo tar -xf /data/laya/incoming/2026-11-28_r1.tar
-(cd 2026-11-28_r1 && sha256sum -c --quiet SHA256SUMS && echo 해시 OK)
-grep -E '"precision"|"revision"' 2026-11-28_r1/manifest.json  # "fp16", "2026-11-28_r1"
+cd /data/laya/incoming && sha256sum 2026-11-30_r3.tar        # §1 의 값과 같아야 함
+cd /data/laya/models && sudo tar -xf /data/laya/incoming/2026-11-30_r3.tar
+(cd 2026-11-30_r3 && sha256sum -c --quiet SHA256SUMS && echo 해시 OK)
+grep -E '"precision"|"revision"' 2026-11-30_r3/manifest.json  # "fp16", "2026-11-30_r3"
 
-mkdir -p ~/laya-check && tar -xf /data/laya/incoming/2026-11-28_r1_jetson_check.tar -C ~/laya-check --strip-components=1
+mkdir -p ~/laya-check && tar -xf /data/laya/incoming/2026-11-30_r3_jetson_check.tar -C ~/laya-check --strip-components=1
 ls ~/laya-check                                               # test200.jsonl test200.meta.jsonl ref_pc_fp16.jsonl …
 ```
 > ⚠ **`current` 링크는 바꾸지 않는다.** 지금 laya-edge(Node)는 CPU 전용이라 FP16 묶음을 주면 CPU FP16 으로 돌아 오히려 느려진다. GPU 로 운영할지는 §11 판정 뒤에 정한다.
@@ -153,7 +153,7 @@ tegrastats --interval 1000 | tee ~/laya-check/tegrastats_cuda.log     # 측정�
 ```bash
 # 창 1
 source ~/laya-gpu/bin/activate && cd ~/helpai-decision
-M=/data/laya/models/2026-11-28_r1; C=~/laya-check
+M=/data/laya/models/2026-11-30_r3; C=~/laya-check
 
 # A-1. 지연·메모리 (데우기 5 번 뒤 50 번, test 200 행을 돌아가며)
 python edge/gpu_bench.py --model-dir $M --providers cuda,cpu --rows $C/test200.jsonl --n 50 --out $C/bench_cuda.json
@@ -179,12 +179,12 @@ python -m helpai_decide compare --a $C/ref_pc_fp16.jsonl --b $C/pred_jetson_cuda
 ## 8. 실측 B — TensorRT (선택: A 가 되면 더 빠르게)
 
 ```bash
-mkdir -p /data/laya/trt_cache/2026-11-28_r1
-python edge/gpu_bench.py --model-dir $M --providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-28_r1 \
+mkdir -p /data/laya/trt_cache/2026-11-30_r3
+python edge/gpu_bench.py --model-dir $M --providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-30_r3 \
     --rows $C/test200.jsonl --n 50 --out $C/bench_trt_first.json       # 1 번째: 엔진 만들기 (수 분~수십 분)
-python edge/gpu_bench.py --model-dir $M --providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-28_r1 \
+python edge/gpu_bench.py --model-dir $M --providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-30_r3 \
     --rows $C/test200.jsonl --n 50 --out $C/bench_trt.json             # 2 번째: 캐시에서 — 이 숫자를 쓴다
-python -m helpai_decide predict --onnx-dir $M --providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-28_r1 \
+python -m helpai_decide predict --onnx-dir $M --providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-30_r3 \
     --data $C/test200.jsonl --out $C/pred_jetson_trt.jsonl
 python -m helpai_decide compare --a $C/ref_pc_fp16.jsonl --b $C/pred_jetson_trt.jsonl | tee $C/compare_trt.txt
 ```
@@ -200,20 +200,20 @@ python -m helpai_decide compare --a $C/ref_pc_fp16.jsonl --b $C/pred_jetson_trt.
 python edge/gpu_bench.py --model-dir $M --providers cpu --threads 6 --rows $C/test200.jsonl --warmup 1 --n 5 --out $C/bench_cpu_fp16.json
 ```
 - FP16 파일을 CPU 로 돌린 값이라 INT8 CPU 보다 느릴 수 있다. "GPU 가 몇 배 빠른가"를 보는 참고용.
-- INT8 CPU 를 직접 재려면 집 PC 의 `runs/2026-11-28_r1/onnx_int8/` 폴더(425 MB)를 옮겨 `--model-dir` 로 같은 명령.
+- INT8 CPU 를 직접 재려면 r1 의 `runs/2026-11-28_r1/onnx_int8/` 폴더(425 MB, r3 는 INT8 을 만들지 않았다)를 옮겨 `--model-dir` 로 같은 명령 — 속도 참고용(문장 판이 달라 답 비교는 하지 않는다).
 
-## 10. 기록 — `reports/2026-11-28_r1/jetson/`
+## 10. 기록 — `reports/2026-11-30_r3/jetson/`
 
 젯슨에서 결과를 모아 집 PC 로 가져와 커밋한다(젯슨에는 push 인증을 두지 않는다).
 ```bash
-cd ~/laya-check && tar -cf ~/jetson_result_2026-11-28_r1.tar bench_*.json compare_*.txt tegrastats_*.log pred_jetson_*.jsonl
+cd ~/laya-check && tar -cf ~/jetson_result_2026-11-30_r3.tar bench_*.json compare_*.txt tegrastats_*.log pred_jetson_*.jsonl
 ```
 ```powershell
-scp <젯슨 계정>@<젯슨 주소>:~/jetson_result_2026-11-28_r1.tar $env:TEMP\
-New-Item -ItemType Directory -Force F:\helpai-train\helpai-decision\reports\2026-11-28_r1\jetson | Out-Null
-tar -xf $env:TEMP\jetson_result_2026-11-28_r1.tar -C F:\helpai-train\helpai-decision\reports\2026-11-28_r1\jetson
+scp <젯슨 계정>@<젯슨 주소>:~/jetson_result_2026-11-30_r3.tar $env:TEMP\
+New-Item -ItemType Directory -Force F:\helpai-train\helpai-decision\reports\2026-11-30_r3\jetson | Out-Null
+tar -xf $env:TEMP\jetson_result_2026-11-30_r3.tar -C F:\helpai-train\helpai-decision\reports\2026-11-30_r3\jetson
 ```
-`pred_jetson_*.jsonl` 은 200 행이라 작다(약 160 KB). 그리고 `reports/2026-11-28_r1/jetson/README.md` 에 아래 표를 채운다.
+`pred_jetson_*.jsonl` 은 200 행이라 작다(약 160 KB). 그리고 `reports/2026-11-30_r3/jetson/README.md` 에 아래 표를 채운다.
 
 ```markdown
 | 항목 | 값 |
@@ -238,7 +238,7 @@ tar -xf $env:TEMP\jetson_result_2026-11-28_r1.tar -C F:\helpai-train\helpai-deci
 
 | 결과 | 판정 | 다음 |
 |---|---|---|
-| CUDA(또는 TensorRT) p95 < 2 s · 일치 ≥ 0.97 · NaN 0 · 여유 ≥ 1 GB | **GPU 경로 확정** | 파이썬 laya-edge 서버(docs/01 §3-1 B): `OnnxPredictor` + 같은 HTTP 계약(`/v1/systemone`·`/health`·`/model`), L4T r35 기반 이미지, 시간 초과 2 s, 모델 주기 30 s 검토. 그다음 `current` 를 fp16 묶음으로 |
+| CUDA(또는 TensorRT) p95 < 2 s · 일치 ≥ 0.97 · NaN 0 · 여유 ≥ 1 GB | **GPU 경로 확정** | 같은 venv(`~/laya-gpu`)로 **GPU 판 laya-edge**(`edge/gpu_server.py`, systemd)를 띄운다 — [manual/03 §5](03_젯슨_배포_매뉴얼.md). `current` 를 이 묶음으로, `LAYA_PROVIDERS` 는 더 빨랐던 쪽(cuda 또는 tensorrt) |
 | p95 2~8 s | GPU 로 되지만 느림 | TensorRT(§8) 결과로 다시 판정. 그래도면 60 s 주기 유지, 질문·state 줄이기 |
 | 일치 < 0.97 또는 NaN | FP16 수치 문제 | 같은 명령에 fp32 ONNX(집 PC `runs/…/onnx_fp32/`, 1.7 GB)로 CUDA 를 재서 원인이 FP16 인지 가린다. FP16 이면 LayerNorm 등 일부를 fp32 로 남기는 변환(`op_block_list`) 검토 |
 | CUDA 실행 제공자를 못 씀 (휠·라이브러리) | 설치 문제 | manual/04 젯슨 GPU. 컨테이너 경로(§4 대안)로 다시 |
@@ -253,12 +253,12 @@ tar -xf $env:TEMP\jetson_result_2026-11-28_r1.tar -C F:\helpai-train\helpai-deci
 deactivate                                   # 측정 venv 에서 나가기
 # 전원 모드를 바꿨다면 §3 의 되돌리기
 # 다 끝났고 필요 없으면:
-rm -rf ~/laya-gpu ~/onnxruntime_gpu-*.whl
-sudo rm -rf /data/laya/trt_cache/2026-11-28_r1   # TensorRT 를 계속 쓸 거면 남긴다
+rm -f ~/onnxruntime_gpu-*.whl     # ~/laya-gpu venv 는 GPU 판 laya-edge 가 쓴다 — GPU 경로가 안 됐을 때만 rm -rf ~/laya-gpu
+sudo rm -rf /data/laya/trt_cache/2026-11-30_r3   # TensorRT 를 계속 쓸 거면 남긴다
 ```
-- `/data/laya/models/2026-11-28_r1/` 은 남겨 둔다(파이썬 서버에서 쓴다). manual/03 §9 의 "지금 것 + 직전 것 2 개만" 규칙을 따른다.
+- `/data/laya/models/2026-11-30_r3/` 은 남겨 둔다(파이썬 서버에서 쓴다). manual/03 §9 의 "지금 것 + 직전 것 2 개만" 규칙을 따른다.
 - 운영 쪽(laya-edge·수집기·`current`)은 이 매뉴얼에서 바꾼 것이 없다.
 
 ## 13. 문제가 생기면
 
-[manual/04](04_문제해결.md) 의 **"젯슨 — GPU 실측"** 표. 거기 없으면 출력 전체를 `reports/2026-11-28_r1/jetson/issue.txt` 로 남긴다(토큰·주소가 섞이지 않았는지 먼저 확인).
+[manual/04](04_문제해결.md) 의 **"젯슨 — GPU 실측"** 표. 거기 없으면 출력 전체를 `reports/2026-11-30_r3/jetson/issue.txt` 로 남긴다(토큰·주소가 섞이지 않았는지 먼저 확인).
