@@ -1,0 +1,54 @@
+{
+  "revision": "2026-11-29_r2",
+  "created_utc": "2026-11-29T12:37:30+00:00",
+  "base": "convaiinnovations/laya (typed-decisions)",
+  "precision": "fp16",
+  "questions_sha256": "738f58db408857e9a930a03ed896d4828f2ed1e72b27e3f40fd7f938235c65e5",
+  "feature_version": 3,
+  "kit_commit": "825961f",
+  "exporter_commit": "60d5ee6",
+  "dataset": {
+    "rows_synth": 22000,
+    "split_train": 17529,
+    "split_val": 2179,
+    "split_test": 2292
+  },
+  "eval": {
+    "data_suspect": {
+      "n": 2292,
+      "temperature": 3.778,
+      "accuracy": 0.9961,
+      "ece": 0.0002,
+      "brier": 0.0078
+    },
+    "fan_action": {
+      "n": 2292,
+      "temperature": 0.817,
+      "accuracy": 1.0,
+      "ece": 0.0785,
+      "brier": 0.0099
+    },
+    "irrigate_now": {
+      "n": 2292,
+      "temperature": 1.0449,
+      "accuracy": 1.0,
+      "ece": 0.0141,
+      "brier": 0.0
+    },
+    "light_action": {
+      "n": 2292,
+      "temperature": 1.0542,
+      "accuracy": 1.0,
+      "ece": 0.0361,
+      "brier": 0.0096
+    },
+    "plant_stress": {
+      "n": 2292,
+      "temperature": 0.8672,
+      "accuracy": 0.9996,
+      "ece": 0.0776,
+      "brier": 0.01
+    }
+  },
+  "notes": ""
+}

@@ -1,0 +1,96 @@
+{
+  "feature_version": 3,
+  "questions_sha256": "738f58db408857e9a930a03ed896d4828f2ed1e72b27e3f40fd7f938235c65e5",
+  "stats": {
+    "rows_synth": 22000,
+    "split_train": 17529,
+    "split_val": 2179,
+    "split_test": 2292
+  },
+  "label_balance": {
+    "test": {
+      "fan_action": {
+        "up": 605,
+        "hold": 661,
+        "off": 617,
+        "down": 409
+      },
+      "light_action": {
+        "off": 440,
+        "hold": 831,
+        "increase": 881,
+        "decrease": 140
+      },
+      "irrigate_now": {
+        "false": 2007,
+        "true": 285
+      },
+      "plant_stress": {
+        "severe": 619,
+        "moderate": 651,
+        "mild": 539,
+        "none": 483
+      },
+      "data_suspect": {
+        "false": 1736,
+        "true": 556
+      }
+    },
+    "train": {
+      "fan_action": {
+        "off": 4702,
+        "up": 4790,
+        "down": 3079,
+        "hold": 4958
+      },
+      "light_action": {
+        "off": 3377,
+        "decrease": 1180,
+        "increase": 6601,
+        "hold": 6371
+      },
+      "irrigate_now": {
+        "false": 15266,
+        "true": 2263
+      },
+      "plant_stress": {
+        "moderate": 4766,
+        "severe": 4709,
+        "mild": 4531,
+        "none": 3523
+      },
+      "data_suspect": {
+        "false": 13219,
+        "true": 4310
+      }
+    },
+    "val": {
+      "fan_action": {
+        "off": 596,
+        "up": 576,
+        "hold": 621,
+        "down": 386
+      },
+      "light_action": {
+        "off": 449,
+        "increase": 783,
+        "hold": 791,
+        "decrease": 156
+      },
+      "irrigate_now": {
+        "false": 1914,
+        "true": 265
+      },
+      "plant_stress": {
+        "moderate": 641,
+        "severe": 552,
+        "mild": 561,
+        "none": 425
+      },
+      "data_suspect": {
+        "true": 552,
+        "false": 1627
+      }
+    }
+  }
+}
