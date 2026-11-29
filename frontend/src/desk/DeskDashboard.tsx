@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bell, ChevronDown, ChevronRight, Droplets, Fan, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
-  Sprout, Waves, Wind, ArrowUpRight, X, WifiOff, Sun, Loader2, Camera, Box,
+  Sprout, Waves, Wind, ArrowUpRight, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
@@ -661,29 +661,84 @@ const TrendCard: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = 
 
 // ---------- 오른쪽 카드 b: 큐브 상태 ----------
 const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; onOpen: () => void }> = ({ zone, a, m, onOpen }) => {
+  // 2026-11-29 사용자 결정: 맨 위에 '현재 큐브 상태'를 문장으로 요약(제목 한 줄 + 설명 두세 문장), 아래에 숫자 칸 4개 + 흙 pH.
+  //   pH 는 센서 값이 있을 때만 칸을 보여 준다(0~14 막대). 작물표에 pH 범위가 없으면 일반 기준 5.5~7.0.
   const live = zone.live;
-  const soilLv = levelOf(m.soil.value, m.soil.range);
-  const airLv = levelOf(m.air.value, m.air.range);
-  const tiles = [
-    { icon: Lightbulb, name: '조명', value: !live ? '—' : a.ledGrowLight && a.ledIntensity > 0 ? `켜짐 ${a.ledIntensity}%` : '꺼짐', warn: false },
-    { icon: Droplets, name: '흙 상태', value: word(m.soil), warn: soilLv === 'low' || soilLv === 'high' },
-    { icon: Waves, name: '습도', value: m.air.value === null ? '—' : `${val(m.air)}%`, warn: airLv === 'low' || airLv === 'high' },
-    { icon: Sprout, name: '급수', value: !live ? '—' : a.irrigationPump ? '물 주는 중' : '대기', warn: false },
-  ];
+  const lv = (x: Metric) => levelOf(x.value, x.range);
+  const off = (x: Metric) => { const l = lv(x); return l === 'low' || l === 'high'; };
+  const ph = extraMetricsOf(zone).find((x) => x.key === 'ph') ?? null;
+  const phBand = ph?.range ?? { min: 5.5, max: 7.0 };
+  const phV = ph?.value ?? null;
+  const phLv: 'low' | 'ok' | 'high' | null = phV === null ? null : phV < phBand.min ? 'low' : phV > phBand.max ? 'high' : 'ok';
+  const led = reportedOf(a, 'led') as number, inner = reportedOf(a, 'inner') as number, outer = reportedOf(a, 'outer') as number;
+
+  // 제목: 가장 먼저 챙길 것 하나(흙 → 온도 → 습도 → 빛 → pH 순). 없으면 잘 지낸다는 말
+  const head = !live ? '큐브와 연락이 안 돼요'
+    : lv(m.soil) === 'low' ? '흙이 말라서 물이 필요해요'
+      : lv(m.soil) === 'high' ? '흙이 너무 촉촉해요'
+        : lv(m.temp) === 'high' ? '큐브 안이 조금 더워요'
+          : lv(m.temp) === 'low' ? '큐브 안이 조금 추워요'
+            : lv(m.air) === 'low' ? '공기가 건조해요'
+              : lv(m.air) === 'high' ? '공기가 습해요'
+                : lv(m.light) === 'low' ? '빛이 부족해요'
+                  : phLv === 'low' ? '흙이 산성 쪽이에요'
+                    : phLv === 'high' ? '흙이 알칼리 쪽이에요'
+                      : '식물이 잘 지내고 있어요';
+  const warn = live && (off(m.soil) || off(m.temp) || off(m.air) || off(m.light) || (phLv !== null && phLv !== 'ok'));
+
+  // 설명: 숫자는 아래 칸에만 두고, 문장은 두 줄로 — ① 큐브 안 공기(흙이 괜찮으면 흙도) ② 장치가 하는 일
+  const lines: string[] = [];
+  if (!live) lines.push('전원과 와이파이를 확인해 주세요.');
+  else {
+    if (m.temp.value !== null || m.air.value !== null) {
+      // 둘 다 벗어나면 "조금 덥고 건조해요"처럼 이어 쓴다
+      const tConn = lv(m.temp) === 'high' ? '조금 덥고' : '조금 춥고';
+      const bad = off(m.temp) && off(m.air) ? `${tConn} ${word(m.air)}` : off(m.temp) ? word(m.temp) : off(m.air) ? word(m.air) : '';
+      const soilOk = m.soil.value !== null && !off(m.soil);
+      lines.push(bad ? `큐브 안이 ${bad}.` : soilOk ? '큐브 안 공기도, 흙도 알맞아요.' : '큐브 안 공기는 알맞아요.');
+    }
+    const lightPart = led > 0 ? '조명은 켜져 있고' : '조명은 꺼져 있고';
+    const act = a.irrigationPump ? '물을 올리는 중이에요' : outer > 0 ? '환기 팬이 돌고 있어요' : inner > 0 ? '순환팬이 돌고 있어요' : '팬은 쉬고 있어요';
+    lines.push(`${lightPart} ${act}${a.autoMode ? ' · 자동 돌보기 중' : ''}.`);
+  }
+  const pct = (v: number) => `${(Math.min(14, Math.max(0, v)) / 14) * 100}%`;
   return (
     <section className="dk-card dk-status" aria-labelledby="dk-status-title">
       <div className="dk-card-head">
         <h2 id="dk-status-title">큐브 상태 <span>· {live ? '실시간' : '연결 끊김'}</span></h2>
-        <button type="button" className="dk-round" onClick={onOpen} aria-label="조작 서랍 열기"><ArrowUpRight aria-hidden="true" /></button>
+        <button type="button" className="dk-open-ctl" onClick={onOpen} aria-label="조작 서랍 열기">조작<ArrowUpRight aria-hidden="true" /></button>
+      </div>
+      <div className={`dk-sum ${!live ? 'is-off' : warn ? 'is-warn' : 'is-ok'}`} role="status">
+        <b>{head}</b>
+        <small>{lines.join(' ')}</small>
       </div>
       <div className="dk-tiles">
-        {tiles.map(({ icon: Icon, name, value, warn }) => (
-          <div key={name} className={`dk-tile ${warn ? 'is-warn' : ''}`}>
-            <Icon aria-hidden="true" />
-            <small>{name}</small>
-            <b>{value}</b>
+        <div className={`dk-tile ${off(m.soil) ? 'is-warn' : ''}`}>
+          <small>흙 촉촉함</small>
+          <b>{m.soil.value === null ? '—' : `${val(m.soil)}%`}</b>
+        </div>
+        <div className={`dk-tile ${off(m.temp) || off(m.air) ? 'is-warn' : ''}`}>
+          <small>온도 · 습도</small>
+          <b><span className={off(m.temp) ? 'dk-w' : ''}>{m.temp.value === null ? '—' : `${val(m.temp)}°`}</span> · <span className={off(m.air) ? 'dk-w' : ''}>{m.air.value === null ? '—' : `${val(m.air)}%`}</span></b>
+        </div>
+        <div className="dk-tile">
+          <small>조명</small>
+          <b>{!live ? '—' : led > 0 ? `${led}%` : '꺼짐'}</b>
+        </div>
+        <div className="dk-tile">
+          <small>급수</small>
+          <b>{!live ? '—' : a.irrigationPump ? '물 주는 중' : '대기'}</b>
+        </div>
+        {phV !== null && (
+          <div className={`dk-tile dk-tile-ph ${phLv !== 'ok' ? 'is-warn' : ''}`} role="img" aria-label={`흙 pH ${phV.toFixed(1)}, 좋은 범위 ${phBand.min}~${phBand.max}`}>
+            <div className="dk-ph-row"><small>흙 pH</small><b>{phV.toFixed(1)}</b></div>
+            <div className="dk-ph-mini" aria-hidden="true">
+              <span className="dk-ph-mini-band" style={{ left: pct(phBand.min), width: `calc(${pct(phBand.max)} - ${pct(phBand.min)})` }} />
+              <span className="dk-ph-mini-dot" style={{ left: pct(phV) }} />
+            </div>
+            <div className="dk-ph-mini-scale" aria-hidden="true"><span>산성</span><span>중성</span><span>알칼리</span></div>
           </div>
-        ))}
+        )}
       </div>
     </section>
   );

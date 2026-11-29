@@ -595,3 +595,35 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .inst-card .inst-out { align-self: flex-start; height: 34px; padding: 0 14px; border-radius: 999px; background: transparent; color: var(--dk-muted); font-size: 13px; }
 .inst-card .inst-out:hover { background: rgba(255, 255, 255, .7); color: var(--dk-ink); }
 .inst-card .inst-err { font-size: 13px; color: #c0392b; }
+
+/* 2026-11-29 큐브 상태 카드: 큰 숫자 + 작은 상태말, '조작' 표시 */
+.dk-status .dk-tile b { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.dk-status .dk-tile-state { margin-top: 1px; font-style: normal; font-size: 12px; font-weight: 500; color: var(--dk-muted); }
+.dk-status .dk-tile.is-warn .dk-tile-state { color: var(--dk-orange, #c9772b); font-weight: 600; }
+.dk-open-ctl { display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 10px 0 12px; border: 0; border-radius: 999px; background: var(--dk-card); color: var(--dk-interior-green); font-size: 12.5px; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(28, 33, 31, .08); }
+.dk-open-ctl svg { width: 15px; height: 15px; }
+.dk-open-ctl:hover { background: #fff; }
+
+/* 2026-11-29 큐브 상태 카드 C안: 요약 먼저 + 숫자 칸 + pH 막대 */
+.dk-sum { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; padding: 11px 13px; border-radius: 16px; }
+.dk-sum b { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.dk-sum small { font-size: 12px; line-height: 1.45; }
+.dk-sum.is-warn { background: var(--dk-warn-bg); color: var(--dk-warn); }
+.dk-sum.is-ok { background: #e6efe7; color: var(--dk-interior-green); }
+.dk-sum.is-off { background: #eceeed; color: var(--dk-muted); }
+.dk-status .dk-tile { gap: 2px; padding: 10px 12px; }
+.dk-status .dk-tile small { font-size: 11.5px; }
+.dk-status .dk-tile b { font-size: 18px; font-weight: 600; white-space: nowrap; color: var(--dk-ink); }
+.dk-status .dk-tile.is-warn b { color: var(--dk-ink); }
+.dk-status .dk-tile.is-warn > b, .dk-status .dk-tile .dk-w { color: var(--dk-orange, #c9772b); }
+.dk-tile-ph { grid-column: 1 / -1; }
+.dk-ph-row { display: flex; align-items: baseline; justify-content: space-between; }
+.dk-ph-mini { position: relative; height: 6px; margin-top: 6px; border-radius: 999px; background: linear-gradient(90deg, #f3c9a8, #e9ecea 50%, #b9cde3); }
+.dk-ph-mini-band { position: absolute; top: -2px; bottom: -2px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--dk-interior-green); background: rgba(54, 84, 61, .18); }
+.dk-ph-mini-dot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--dk-interior-green); box-shadow: 0 0 0 2px #fff; }
+.dk-tile-ph.is-warn .dk-ph-mini-dot { background: var(--dk-orange, #c9772b); }
+.dk-tile-ph.is-warn .dk-ph-row b { color: var(--dk-orange, #c9772b); }
+.dk-ph-mini-scale { display: flex; justify-content: space-between; margin-top: 4px; font-size: 10.5px; color: var(--dk-muted); }
+/* 2026-11-29 큐브 상태 요약 문장 */
+.dk-sum small { font-size: 12.5px; line-height: 1.55; }
+.dk-sum b { font-size: 15.5px; }
