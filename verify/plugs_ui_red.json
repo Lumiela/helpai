@@ -1,0 +1,1 @@
+{"config": {"leds": {"mode": "switch", "colors": {"switch:0": {"off": {"rgb": [100, 0, 0], "brightness": 100}, "on": {"rgb": [100, 0, 0], "brightness": 100}}}}}}

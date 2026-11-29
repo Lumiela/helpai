@@ -1,0 +1,25 @@
+# plug-agent (Lumiela/helpai 의 plug_agent 브랜치) — 공개 저장소다. 비밀·기기값·개인 글은 올리지 않는다.
+
+# 비밀: 브로커 계정·Wi-Fi 암호·화면 키
+.env
+*.env
+!.env.example
+!verify/verify.env.example
+
+# 실기 확인 기록: 실제 플러그 MAC·LAN 주소·플러그 암호(secrets/)·로그
+verify/data/
+*.pid
+*.log
+
+# 개인 글 (velog 초안·그림) — 프로젝트 문서가 아니다
+docs/velog/
+docs/velog_시리즈수정/
+docs/velog_*.md
+
+# 파이썬·편집기
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.vscode/
+.idea/
