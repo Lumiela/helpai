@@ -514,3 +514,8 @@
 /* 2026-11-25 실시간 영상: 카메라 이름 줄이 잘리거나 '그림 보기' 버튼과 겹치지 않게 안쪽 여백 */
 .a2-frame-cam > div { padding: 52px 12px 12px; }
 .a2-frame-cam > div > :last-child { border-radius: 16px; overflow: hidden; }
+
+/* 2026-11-29 콜아웃 글자도 누르면 열린다. 카메라 라벨은 누를 수 있다는 표시(›)를 붙인다 */
+.cx-label.cx-label-tap { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: 4px 6px; margin: -4px -6px; border-radius: 10px; }
+.cx-label.cx-label-tap:active { background: rgba(54, 84, 61, .08); }
+.cx-label-camera b::after { content: ' ›'; color: var(--smartcube-interior-green); font-weight: 600; }

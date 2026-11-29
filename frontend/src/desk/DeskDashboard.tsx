@@ -439,29 +439,41 @@ function useSnapshot(sn: string): string | null {
   return url;
 }
 
-// ---------- 분석: 항목별 7일 추이 (EC·CO₂·pH 는 2026-11-25 추가, pH 는 지금 값만) ----------
-const Analysis: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = ({ zone, m }) => (
-  <section className="dk-hero dk-analysis" aria-labelledby="dk-an-title">
-    <div className="dk-hero-head">
-      <h1 id="dk-an-title">지난 7일 <span>기록</span></h1>
-      <p>큐브가 실제로 잰 값만 그래프로 보여 줘요. 초록 띠는 좋아하는 범위예요.</p>
-    </div>
-    <div className="dk-an-grid">
-      {(['temp', 'air', 'soil', 'light'] as MetricKey[]).map((k) => (
-        <div key={k} className="dk-an-card">
-          <div className="dk-an-head"><b>{m[k].label}</b><span>지금 {val(m[k])}{m[k].value === null ? '' : m[k].unit}</span></div>
-          <AreaChart sn={zone.id} metric={m[k]} start="-7d" every="2h" variant="light" />
+// ---------- 분석: 항목별 추이 (EC·CO₂·pH 는 2026-11-25 추가, pH 는 지금 값만) ----------
+// 2026-11-29: 생육 추이 카드처럼 24시간 · 7일 · 30일을 고를 수 있다
+const Analysis: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = ({ zone, m }) => {
+  const [period, setPeriod] = useState(PERIODS[1]);
+  const span = period.key === '-24h' ? '24시간' : period.key === '-7d' ? '7일' : '30일';
+  return (
+    <section className="dk-hero dk-analysis" aria-labelledby="dk-an-title">
+      <div className="dk-hero-head dk-an-top">
+        <div>
+          <h1 id="dk-an-title">지난 {span} <span>기록</span></h1>
+          <p>큐브가 실제로 잰 값만 그래프로 보여 줘요. 초록 띠는 좋아하는 범위예요.</p>
         </div>
-      ))}
-      {extraMetricsOf(zone).map((x) => (
-        <div key={x.key} className="dk-an-card">
-          <div className="dk-an-head"><b>{x.label}</b><span>지금 {extraText(x)}</span></div>
-          {hasChart(x) && <AreaChart sn={zone.id} metric={x} start="-7d" every="2h" variant="light" />}
+        <div className="dk-an-period" role="radiogroup" aria-label="기간">
+          {PERIODS.map((x) => (
+            <button key={x.key} type="button" role="radio" aria-checked={period.key === x.key} className={period.key === x.key ? 'is-on' : ''} onClick={() => setPeriod(x)}>{x.label}</button>
+          ))}
         </div>
-      ))}
-    </div>
-  </section>
-);
+      </div>
+      <div className="dk-an-grid">
+        {(['temp', 'air', 'soil', 'light'] as MetricKey[]).map((k) => (
+          <div key={k} className="dk-an-card">
+            <div className="dk-an-head"><b>{m[k].label}</b><span>지금 {val(m[k])}{m[k].value === null ? '' : m[k].unit}</span></div>
+            <AreaChart sn={zone.id} metric={m[k]} start={period.key} every={period.every} variant="light" />
+          </div>
+        ))}
+        {extraMetricsOf(zone).map((x) => (
+          <div key={x.key} className="dk-an-card">
+            <div className="dk-an-head"><b>{x.label}</b><span>지금 {extraText(x)}</span></div>
+            {hasChart(x) && <AreaChart sn={zone.id} metric={x} start={period.key} every={period.every} variant="light" />}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+};
 
 // ---------- 부드러운 영역 차트 ----------
 function useHistory(sn: string, metric: ChartMetric, start: string, every: string) {
@@ -479,26 +491,54 @@ function useHistory(sn: string, metric: ChartMetric, start: string, every: strin
   return { points, error };
 }
 
+// 2026-11-29 그래프 읽기 쉽게:
+// - 눈금선: 왼쪽 값 눈금(가로선), 아래 시간 눈금(세로 점선), 왼쪽 위에 단위
+// - 가로축은 고른 기간 전체(24시간 · 7일 · 30일). 기록이 없는 앞부분은 비워 둔다
+//   눈금은 24시간이면 6시간마다(0·6·12·18시), 7일이면 하루마다, 30일이면 5일마다
+// - 말풍선: 그 시각의 값은 크게, 처음보다 변한 만큼(%p · °C)은 옆에 회색으로
 const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; every: string; variant: 'lime' | 'light' }> = ({ sn, metric, start, every, variant }) => {
   const { points, error } = useHistory(sn, metric, start, every);
   const [pick, setPick] = useState<number | null>(null);
-  const W = 300, H = 120, PAD = 6;
+  const W = 300, H = 120, PAD = 6, PADL = 30, TOP = 18, BOT = 18;
   const shape = useMemo(() => {
     if (!points || points.length < 2) return null;
-    const t0 = points[0].t, t1 = points[points.length - 1].t;
+    const DAY = 86400000;
+    const days = start === '-24h' ? 1 : start === '-7d' ? 7 : 30;
+    const t1 = Math.max(Date.now(), points[points.length - 1].t);
+    const t0 = t1 - days * DAY;
     const vs = points.map((p) => p.v);
     // 범위가 없는 항목(EC·CO₂)은 값만으로 축을 잡고 띠를 그리지 않는다
     const bounds = metric.range ? [metric.range.min, metric.range.max] : [];
-    const lo = Math.min(...vs, ...bounds), hi = Math.max(...vs, ...bounds);
+    const lo0 = Math.min(...vs, ...bounds), hi0 = Math.max(...vs, ...bounds);
+    // 보기 좋은 눈금 간격(1·2·2.5·5 × 10^n)으로 위아래를 맞춘다
+    const raw = (hi0 - lo0 || 1) / 4;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= raw) ?? 10 * mag;
+    const lo = Math.floor(lo0 / step) * step, hi = Math.ceil(hi0 / step) * step;
     const span = hi - lo || 1;
-    const X = (t: number) => PAD + ((t - t0) / (t1 - t0 || 1)) * (W - PAD * 2);
-    const Y = (v: number) => H - 18 - ((v - lo) / span) * (H - 34);
+    const yTicks: number[] = [];
+    for (let v = lo; v <= hi + step / 2; v += step) yTicks.push(Number(v.toFixed(6)));
+    const X = (t: number) => PADL + ((t - t0) / (t1 - t0 || 1)) * (W - PADL - PAD);
+    const Y = (v: number) => H - BOT - ((v - lo) / span) * (H - BOT - TOP);
+    let xTicks: number[];
+    if (days === 1) {
+      const last = new Date(t1); last.setMinutes(0, 0, 0); last.setHours(last.getHours() - (last.getHours() % 6));
+      xTicks = [];
+      for (let t = last.getTime(); t >= t0; t -= 6 * 3600000) xTicks.unshift(t);
+    } else {
+      const each = days === 7 ? 1 : 5;
+      const last = new Date(t1); last.setHours(0, 0, 0, 0);
+      xTicks = [];
+      for (let t = last.getTime(); t >= t0; t -= each * DAY) xTicks.unshift(t);
+    }
     const xy = points.map((p) => [X(p.t), Y(p.v)] as [number, number]);
     // 부드러운 곡선. 기록이 빈 구간에서는 끊는다(chartPath.ts)
-    const { line: d, area } = chartPaths(xy, points.map((p) => p.t), everyMs(every), H - 18);
+    const { line: d, area } = chartPaths(xy, points.map((p) => p.t), everyMs(every), H - BOT);
     const band = metric.range ? { y1: Y(metric.range.max), y2: Y(metric.range.min) } : null;
-    return { d, area, xy, band, t0, t1 };
-  }, [points, metric.range?.min, metric.range?.max, every]);
+    const yDec = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+    const grid = { y: yTicks.map((v) => ({ v, y: Y(v) })), x: xTicks.map((t) => ({ t, x: X(t) })), yDec };
+    return { d, area, xy, band, t0, t1, grid };
+  }, [points, metric.range?.min, metric.range?.max, every, start]);
 
   if (error) return <p className="dk-chart-msg">기록을 불러오지 못했어요.</p>;
   if (!points) return <p className="dk-chart-msg">기록을 불러오는 중…</p>;
@@ -507,13 +547,16 @@ const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; ever
   const [px, py] = shape.xy[i];
   const diff = points[i].v - points[0].v;
   const diffText = `${diff >= 0 ? '+' : ''}${diff.toFixed(metric.decimals)}${metric.unit === '°C' ? '°C' : metric.unit === '%' ? '%p' : metric.unit}`;
-  const tick = (t: number) => (start === '-24h'
-    ? new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
-    : new Date(t).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }));
+  const valueText = `${points[i].v.toFixed(metric.decimals)}${/^[A-Za-z]/.test(metric.unit) ? ` ${metric.unit}` : metric.unit}`;
+  // 가로축 글자: 24시간은 시각, 7일 · 30일은 날짜(11/23). 말풍선은 7일 · 30일일 때 날짜와 시각을 같이
+  const hm = (t: number) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const md = (t: number) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()}`; };
+  const tick = (t: number) => (start === '-24h' ? hm(t) : md(t));
+  const pillTime = (t: number) => (start === '-24h' ? hm(t) : `${md(t)} ${hm(t)}`);
   return (
     <div className={`dk-chart dk-chart-${variant}`}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img"
-        aria-label={`${metric.label} ${start === '-24h' ? '24시간' : '기간'} 추이, 처음보다 ${diffText}`}
+        aria-label={`${metric.label} ${start === '-24h' ? '24시간' : start === '-7d' ? '7일' : '30일'} 추이, 지금 ${valueText}, 처음보다 ${diffText}`}
         onPointerMove={(e) => {
           const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
           const x = ((e.clientX - r.left) / r.width) * W;
@@ -528,16 +571,28 @@ const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; ever
             <stop offset="1" className="dk-chart-stop" stopOpacity="0" />
           </linearGradient>
         </defs>
-        {shape.band && <rect x="0" y={shape.band.y1} width={W} height={Math.max(0, shape.band.y2 - shape.band.y1)} className="dk-chart-band" />}
+        {shape.band && <rect x={PADL} y={shape.band.y1} width={W - PADL - PAD} height={Math.max(0, shape.band.y2 - shape.band.y1)} className="dk-chart-band" />}
+        {shape.grid.x.map((g, j) => <line key={`gx${j}`} x1={g.x} x2={g.x} y1={TOP} y2={H - BOT} className="dk-chart-grid is-x" />)}
+        {shape.grid.y.map((g, j) => (
+          <g key={`gy${j}`}>
+            <line x1={PADL} x2={W - PAD} y1={g.y} y2={g.y} className={`dk-chart-grid ${j === 0 ? 'is-base' : ''}`} />
+            <text x={PADL - 5} y={g.y + 3} textAnchor="end" className="dk-chart-tick dk-chart-ytick">{g.v.toFixed(shape.grid.yDec)}</text>
+          </g>
+        ))}
         <path d={shape.area} fill={`url(#dk-fill-${variant}-${metric.key})`} />
         <path d={shape.d} className="dk-chart-line" strokeLinecap="round" />
-        <line x1={px} x2={px} y1="8" y2={H - 18} className="dk-chart-guide" />
+        <line x1={px} x2={px} y1={TOP} y2={H - BOT} className="dk-chart-guide" />
         <circle cx={px} cy={py} r="4.5" className="dk-chart-dot" />
-        <text x={PAD} y={H - 4} className="dk-chart-tick">{tick(shape.t0)}</text>
-        <text x={W - PAD} y={H - 4} textAnchor="end" className="dk-chart-tick">{tick(shape.t1)}</text>
+        {shape.grid.x.map((g, j) => (
+          <text key={`tx${j}`} x={g.x} y={H - 4} textAnchor={g.x - PADL < 12 ? 'start' : W - PAD - g.x < 12 ? 'end' : 'middle'} className="dk-chart-tick">{tick(g.t)}</text>
+        ))}
+        <text x={PADL - 5} y={TOP - 9} textAnchor="end" className="dk-chart-tick dk-chart-unit">{metric.unit}</text>
       </svg>
-      <span className="dk-chart-pill" style={{ left: `${Math.min(80, Math.max(20, (px / W) * 100))}%`, top: `${(py / H) * 100}%` }}>
-        {diffText} <small>{tick(points[i].t)}</small>
+      {/* 말풍선이 카드 밖으로 나가지 않게: 점이 오른쪽 반이면 말풍선 오른쪽 끝을, 왼쪽 반이면 왼쪽 끝을 점에 맞춘다 */}
+      <span className={`dk-chart-pill ${px > W / 2 ? 'is-right' : 'is-left'}`} style={{ left: `${(px / W) * 100}%`, top: `${(py / H) * 100}%` }}>
+        <b className="dk-pill-val">{valueText}</b>
+        <span className="dk-pill-diff" title="고른 기간의 처음보다 변한 만큼">{diffText}</span>
+        <small>{pillTime(points[i].t)}</small>
       </span>
     </div>
   );

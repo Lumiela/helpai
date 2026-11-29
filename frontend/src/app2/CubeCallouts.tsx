@@ -87,13 +87,14 @@ export const CubeCallouts: React.FC<{
       })}
       <span className={`cx-dot is-static ${lens.alert && !offline ? 'is-alert' : ''}`} style={{ left: `${LENS_TARGET.x}%`, top: `${(LENS_TARGET.y / BOX_H) * 100}%`, animationDelay: '0.45s' }} aria-hidden="true"><span /></span>
 
-      {/* 라벨: 글자만 */}
+      {/* 라벨: 글자도 누를 수 있다(2026-11-29: "카메라 실시간 보기" 글자를 눌러도 카메라로). 화면 읽기용 버튼은 위의 점 */}
       {ORDER.map((k, i) => {
         const it = byKey.get(k);
         if (!it) return null;
         const p = PLACES[k];
         return (
-          <div key={k} className={`cx-label is-${p.align} ${it.warn ? 'is-warn' : ''} ${picked === k ? 'is-picked' : ''}`} style={{ ...p.label, animationDelay: `${0.35 + i * 0.07}s` }} aria-hidden="true">
+          <div key={k} className={`cx-label cx-label-tap cx-label-${k} is-${p.align} ${it.warn ? 'is-warn' : ''} ${picked === k ? 'is-picked' : ''}`} style={{ ...p.label, animationDelay: `${0.35 + i * 0.07}s` }} aria-hidden="true"
+            onClick={() => { setPicked(k); window.setTimeout(it.onPick, 180); }}>
             <small>{it.name}</small>
             <b>{it.value}</b>
           </div>
