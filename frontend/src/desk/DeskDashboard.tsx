@@ -467,7 +467,8 @@ const Analysis: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = (
         {extraMetricsOf(zone).map((x) => (
           <div key={x.key} className="dk-an-card">
             <div className="dk-an-head"><b>{x.label}</b><span>지금 {extraText(x)}</span></div>
-            {hasChart(x) && <AreaChart sn={zone.id} metric={x} start={period.key} every={period.every} variant="light" />}
+            {x.key === 'ph' ? <PhBar value={x.value} range={x.range} />
+              : hasChart(x) && <AreaChart sn={zone.id} metric={x} start={period.key} every={period.every} variant="light" />}
           </div>
         ))}
       </div>
@@ -491,6 +492,24 @@ function useHistory(sn: string, metric: ChartMetric, start: string, every: strin
   return { points, error };
 }
 
+// pH: 기록 그래프가 없어서 0~14 막대에 지금 값을 점으로 보여 준다(2026-11-29).
+// 작물표에 pH 범위가 없으면 대부분의 식물이 좋아하는 5.5~7.0 을 "일반 기준"으로 깐다.
+const PhBar: React.FC<{ value: number | null; range: { min: number; max: number } | null }> = ({ value, range }) => {
+  const band = range ?? { min: 5.5, max: 7.0 };
+  const pct = (v: number) => `${(Math.min(14, Math.max(0, v)) / 14) * 100}%`;
+  const word = value === null ? null : value < band.min ? '산성 쪽이에요' : value > band.max ? '알칼리 쪽이에요' : '알맞아요';
+  return (
+    <div className="dk-ph" role="img" aria-label={value === null ? 'pH 값 없음' : `pH ${value.toFixed(1)}, ${word}. 좋은 범위 ${band.min}~${band.max}`}>
+      <div className="dk-ph-bar">
+        <span className="dk-ph-band" style={{ left: pct(band.min), width: `calc(${pct(band.max)} - ${pct(band.min)})` }} />
+        {value !== null && <span className={`dk-ph-dot ${word === '알맞아요' ? '' : 'is-warn'}`} style={{ left: pct(value) }}><b>{value.toFixed(1)}</b></span>}
+      </div>
+      <div className="dk-ph-scale" aria-hidden="true"><span>0 · 산성</span><span>7 · 중성</span><span>알칼리 · 14</span></div>
+      <p className="dk-ph-note">{value === null ? '지금 값이 없어요' : word}<small>좋은 범위 {band.min}~{band.max}{range ? '' : ' (일반 기준)'}</small></p>
+    </div>
+  );
+};
+
 // 2026-11-29 그래프 읽기 쉽게:
 // - 눈금선: 왼쪽 값 눈금(가로선), 아래 시간 눈금(세로 점선), 왼쪽 위에 단위
 // - 가로축은 고른 기간 전체(24시간 · 7일 · 30일). 기록이 없는 앞부분은 비워 둔다
@@ -509,7 +528,10 @@ const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; ever
     const vs = points.map((p) => p.v);
     // 범위가 없는 항목(EC·CO₂)은 값만으로 축을 잡고 띠를 그리지 않는다
     const bounds = metric.range ? [metric.range.min, metric.range.max] : [];
-    const lo0 = Math.min(...vs, ...bounds), hi0 = Math.max(...vs, ...bounds);
+    let lo0 = Math.min(...vs, ...bounds), hi0 = Math.max(...vs, ...bounds);
+    // 값이 거의 같으면(예: EC 가 계속 0.00) 눈금이 한 줄만 생기므로 위아래로 여유를 준다
+    const minSpan = Math.max(Math.abs(hi0) * 0.2, 4 * 10 ** -metric.decimals);
+    if (hi0 - lo0 < minSpan) { const mid = (hi0 + lo0) / 2; lo0 = Math.max(0, mid - minSpan / 2); hi0 = lo0 + minSpan; }
     // 보기 좋은 눈금 간격(1·2·2.5·5 × 10^n)으로 위아래를 맞춘다
     const raw = (hi0 - lo0 || 1) / 4;
     const mag = 10 ** Math.floor(Math.log10(raw));
@@ -543,10 +565,13 @@ const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; ever
   if (error) return <p className="dk-chart-msg">기록을 불러오지 못했어요.</p>;
   if (!points) return <p className="dk-chart-msg">기록을 불러오는 중…</p>;
   if (!shape) return <p className="dk-chart-msg">아직 그래프로 보여 줄 기록이 없어요.</p>;
+  // 기록이 전부 0이면 센서가 값을 못 읽는 경우가 대부분이다(예: EC 센서 미연결)
+  if (points.every((p) => p.v === 0)) return <p className="dk-chart-msg dk-chart-zero">{metric.label} 값이 계속 0이에요<small>센서가 연결돼 있는지 확인해 주세요</small></p>;
   const i = pick ?? shape.xy.length - 1;
   const [px, py] = shape.xy[i];
   const diff = points[i].v - points[0].v;
-  const diffText = `${diff >= 0 ? '+' : ''}${diff.toFixed(metric.decimals)}${metric.unit === '°C' ? '°C' : metric.unit === '%' ? '%p' : metric.unit}`;
+  const unitSp = (u: string) => (/^[A-Za-z]/.test(u) ? ` ${u}` : u);
+  const diffText = `${diff >= 0 ? '+' : ''}${diff.toFixed(metric.decimals)}${metric.unit === '%' ? '%p' : unitSp(metric.unit)}`;
   const valueText = `${points[i].v.toFixed(metric.decimals)}${/^[A-Za-z]/.test(metric.unit) ? ` ${metric.unit}` : metric.unit}`;
   // 가로축 글자: 24시간은 시각, 7일 · 30일은 날짜(11/23). 말풍선은 7일 · 30일일 때 날짜와 시각을 같이
   const hm = (t: number) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -586,7 +611,7 @@ const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; ever
         {shape.grid.x.map((g, j) => (
           <text key={`tx${j}`} x={g.x} y={H - 4} textAnchor={g.x - PADL < 12 ? 'start' : W - PAD - g.x < 12 ? 'end' : 'middle'} className="dk-chart-tick">{tick(g.t)}</text>
         ))}
-        <text x={PADL - 5} y={TOP - 9} textAnchor="end" className="dk-chart-tick dk-chart-unit">{metric.unit}</text>
+        <text x={0} y={TOP - 9} className="dk-chart-tick dk-chart-unit">{metric.unit}</text>
       </svg>
       {/* 말풍선이 카드 밖으로 나가지 않게: 점이 오른쪽 반이면 말풍선 오른쪽 끝을, 왼쪽 반이면 왼쪽 끝을 점에 맞춘다 */}
       <span className={`dk-chart-pill ${px > W / 2 ? 'is-right' : 'is-left'}`} style={{ left: `${(px / W) * 100}%`, top: `${(py / H) * 100}%` }}>

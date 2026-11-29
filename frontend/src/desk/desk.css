@@ -515,3 +515,18 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-trend .dk-pill-diff { color: rgba(35, 53, 36, .55); }
 .dk-chart-pill.is-right { transform: translate(calc(-100% + 8px), -150%); }
 .dk-chart-pill.is-left { transform: translate(-8px, -150%); }
+
+/* 2026-11-29 EC 값이 계속 0일 때 안내 */
+.dk-chart-zero { display: flex; flex-direction: column; gap: 4px; padding: 30px 12px; border-radius: 12px; background: #f6f1e8; color: #8a5a1c; font-weight: 600; }
+.dk-chart-zero small { font-weight: 400; color: #9a7b55; font-size: 12px; }
+
+/* 2026-11-29 pH 막대(0~14) */
+.dk-ph { padding: 18px 6px 4px; }
+.dk-ph-bar { position: relative; height: 12px; border-radius: 999px; background: linear-gradient(90deg, #f3c9a8 0%, #eef0f2 50%, #b9cde3 100%); }
+.dk-ph-band { position: absolute; top: -3px; bottom: -3px; border-radius: 999px; background: rgba(54, 84, 61, .28); box-shadow: inset 0 0 0 1.5px var(--smartcube-interior-green); }
+.dk-ph-dot { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--smartcube-interior-green); box-shadow: 0 0 0 3px #fff, 0 2px 6px rgba(13, 24, 14, .3); }
+.dk-ph-dot.is-warn { background: #c0731d; }
+.dk-ph-dot b { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 999px; background: var(--smartcube-green); color: #fff; font-size: 13px; white-space: nowrap; }
+.dk-ph-scale { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11px; color: var(--dk-muted, #7b857f); }
+.dk-ph-note { margin-top: 12px; font-size: 15px; font-weight: 600; color: var(--dk-ink, #203024); }
+.dk-ph-note small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--dk-muted, #7b857f); }
