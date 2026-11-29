@@ -10,7 +10,8 @@ from datetime import datetime
 
 from helpai_decide import calibration as cal
 from helpai_decide import labeler, synth
-from helpai_decide.features import FEATURE_VERSION, Snapshot, build_state, nearest_step, soil_calibrated_from_status
+from helpai_decide.features import (FEATURE_VERSION, Snapshot, build_state, nearest_step, sensor_stuck,
+                                    soil_calibrated_from_status)
 from helpai_decide.profile import is_light_period, load_profile
 from helpai_decide.questions import load_questions, options_of, questions_sha256, validate_question
 
@@ -167,6 +168,13 @@ class StressSuspectTest(unittest.TestCase):
         self.assertIn("no_rise_after_watering", R(irrigations_today=1, minutes_since_irrigation=15,
                                                   moisture_change_since_irrigation=0.3))
 
+    def test_sensor_stuck_needs_both(self):
+        same, moving = [21.4] * 30, [45.0 + 0.1 * (i % 3) for i in range(30)]
+        self.assertTrue(sensor_stuck(same, [45.0] * 30))
+        self.assertFalse(sensor_stuck(same, moving))               # 온도만 고정 → 멈춤 아님 (A안)
+        self.assertFalse(sensor_stuck(same[:9], [45.0] * 9))      # 10 개 미만이면 판단 안 함
+        self.assertFalse(sensor_stuck(same, []))                   # 습도 없음 → 멈춤으로 보지 않음(누락은 따로 잡힌다)
+
     def test_label_matches_questions(self):
         g = labeler.label(snap(), P, Q)
         self.assertEqual(set(g), set(Q))
@@ -199,6 +207,18 @@ class SynthTest(unittest.TestCase):
         self.assertEqual(a, b)
         scen = {sc for _, sc in synth.generate(P, {"n": 3000, "seed": 7})}
         self.assertTrue(set(synth.ANOMALIES) <= scen)
+
+    def test_led_lux_boundary_rows(self):
+        base = [s.to_dict() for s, _ in synth.generate(P, {"n": 200, "seed": 5})]
+        both = list(synth.generate(P, {"n": 200, "seed": 5, "boundary_led_lux_n": 400}))
+        self.assertEqual([s.to_dict() for s, _ in both[:200]], base)      # 기본 행은 보강과 상관없이 같다
+        extra = both[200:]
+        self.assertEqual(len(extra), 400)
+        self.assertTrue(all(sc == "led_lux_boundary" for _, sc in extra))
+        self.assertTrue(all(s.led_pct >= 80 and 800 <= s.lux <= 3000 and is_light_period(s.local_time, P) for s, _ in extra))
+        sus = [top(labeler.label(s, P, Q)["data_suspect"]["probabilities"]) for s, _ in extra]
+        self.assertGreater(sus.count("true"), 50)      # 1,000 아래
+        self.assertGreater(sus.count("false"), 200)    # 1,000 이상 — r1 이 헛경보를 낸 쪽
 
     def test_every_answer_appears(self):
         seen = {q: set() for q in Q}

@@ -32,7 +32,7 @@ class TmpDir(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
-def write_csv(path, minutes=90, pulse_at=40, rise=0.2, flat=False, air=21000):
+def write_csv(path, minutes=90, pulse_at=40, rise=0.2, flat=False, air=21000, hum_step=0.0):
     cols = ["C1.temperature", "C1.humidity", "C1.lux", "C1.moisture_pct", "C1.pump", "C1.fan1", "C1.led1",
             "C1.air", "C1.water"]
     t0 = datetime(2026, 11, 20, 4, 0, tzinfo=timezone.utc)      # KST 13:00
@@ -43,8 +43,24 @@ def write_csv(path, minutes=90, pulse_at=40, rise=0.2, flat=False, air=21000):
             T = 25.0 if flat else 25.0 + 0.02 * m
             M = 28.0 + (rise if m > pulse_at else 0.0)
             st = (air, 11100) if m % 10 == 0 else ("", "")          # status 는 가끔만 온다
-            w.writerow([(t0 + timedelta(minutes=m)).isoformat(), T, 65.0, 7000, M, 1 if m == pulse_at else 0,
+            w.writerow([(t0 + timedelta(minutes=m)).isoformat(), T, 65.0 + hum_step * (m % 3), 7000, M, 1 if m == pulse_at else 0,
                         33, 60, *st])
+
+
+class ExportQueryTest(unittest.TestCase):
+    def test_actuators_not_averaged(self):
+        from helpai_decide.influx_export import agg_groups, flux_queries
+        g = agg_groups(["temperature", "humidity", "led1", "fan1", "pump", "air", "water", "moisture_pct"])
+        self.assertEqual(g["last"], ["fan1", "led1"])
+        self.assertEqual(g["max"], ["pump"])
+        self.assertIn("temperature", g["mean"])
+        self.assertNotIn("led1", g["mean"])
+        qs = dict(flux_queries("sensors", "2026-11-28T00:00:00+00:00", "2026-11-29T00:00:00+00:00",
+                               ["CUBE001"], ["temperature", "led1", "pump"]))
+        self.assertIn('fn: last', qs["last"])
+        self.assertIn('"led1"', qs["last"])
+        self.assertNotIn('"led1"', qs["mean"])
+        self.assertIn('fn: max', qs["max"])
 
 
 class ReplayTest(TmpDir):
@@ -66,6 +82,14 @@ class ReplayTest(TmpDir):
         after = [s for s in snaps if s.minutes_since_irrigation is not None and 6 <= s.minutes_since_irrigation <= 30]
         self.assertNotIn("no_rise_after_watering", labeler.suspect_reasons(after[0], P))
         self.assertTrue(snaps[-1].temp_flat_30m)
+
+    def test_temp_flat_but_humidity_moving_is_not_stuck(self):
+        """A안: 온도만 30 분 같고 습도는 움직이면 센서 멈춤이 아니다(0.1 °C 해상도의 조용한 방)."""
+        p = self.tmp / "h.csv"
+        write_csv(p, flat=True, hum_step=0.1)
+        snaps = [s for s, _ in replay(read_wide_csv(p), ZONE)]
+        self.assertFalse(any(s.temp_flat_30m for s in snaps))
+        self.assertNotIn("stuck_temperature", labeler.suspect_reasons(snaps[-1], P))
 
     def test_calibration_from_status(self):
         p = self.tmp / "c.csv"

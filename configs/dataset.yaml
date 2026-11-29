@@ -14,6 +14,7 @@ synth:                        # 합성 — 경계·이상 상황을 넉넉히
   comfort_frac: 0.15        # 온도 22~29·습도 60~65 (팬 한 단계 내림 구간)
   midnight_frac: 0.04       # 오늘 급수 0 회 중 자정 직후·어제 급수 대기 중 (FEATURE_VERSION 3)
   year: 2026
+  boundary_led_lux_n: 2000  # r2: 기본 2만 뒤에 'LED ≥ 80 % · 조도 800~3,000' 2,000 행 (따로 된 난수열 — 기본 2만은 r1 과 같다). docs/06 §5-4
 
 replay:                       # 젯슨 InfluxDB 이력 재생 — export-influx 로 받은 CSV
   enabled: false              # CSV 를 받은 뒤 true 로

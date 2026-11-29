@@ -34,7 +34,8 @@ import yaml
 
 from . import calibration as cal
 from . import labeler
-from .features import FEATURE_VERSION, PUMP_WAIT_MIN, Snapshot, build_state, minutes_since_pulse, soil_calibrated_from_status
+from .features import (FEATURE_VERSION, PUMP_WAIT_MIN, Snapshot, build_state, minutes_since_pulse, sensor_stuck,
+                       soil_calibrated_from_status)
 from .predict import HttpPredictor, normalize_response
 from .questions import load_questions, questions_sha256
 
@@ -212,9 +213,8 @@ def _trend(series, now, minutes=30):
     return None if old is None else round(series[-1][1] - old, 2)
 
 
-def _flat(series, now, minutes=30):
-    xs = [v for t, v in series if t >= now - timedelta(minutes=minutes)]
-    return len(xs) >= 10 and (max(xs) - min(xs)) < 0.05
+def _window(series, now, minutes=30):
+    return [v for t, v in series if t >= now - timedelta(minutes=minutes)]
 
 
 def _pulse_edges(pump_series):
@@ -279,7 +279,7 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
         pump_on=v.get("pump") is True, irrigations_today=count, minutes_since_irrigation=since,
         moisture_change_since_irrigation=change,
         temp_trend_30m=_trend(hist.get("temperature"), now), humidity_trend_30m=_trend(hist.get("humidity"), now),
-        temp_flat_30m=_flat(hist.get("temperature", []), now),
+        temp_flat_30m=sensor_stuck(_window(hist.get("temperature", []), now), _window(hist.get("humidity", []), now)),
         max_data_age_s=None if not isinstance(seen, (int, float)) else max(0.0, now.timestamp() - float(seen)),
     )
 

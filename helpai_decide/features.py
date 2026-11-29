@@ -38,6 +38,8 @@ WATER_RISE_MIN = 1.0            # 급수했는데 이보다 덜 오르면 이상
 LED_HIGH_PCT = 80
 LUX_LOW_UNDER_LED = 1000.0      # LED ≥ 80 % 인데 조도가 이보다 낮으면 조도계가 조명 아래에 없거나 고장
 FAR_C = 3.0                     # 온도가 범위 밖으로 이만큼 넘으면 심각
+FLAT_EPS = 0.05                 # 30 분 창에서 (최대 − 최소) 가 이보다 작으면 '멈춤'
+FLAT_MIN_POINTS = 10
 
 
 @dataclass
@@ -58,7 +60,7 @@ class Snapshot:
     moisture_change_since_irrigation: Optional[float] = None   # %p
     temp_trend_30m: Optional[float] = None
     humidity_trend_30m: Optional[float] = None
-    temp_flat_30m: bool = False                 # 30 분간 값이 전혀 안 변함(고착 의심)
+    temp_flat_30m: bool = False                 # 30 분간 온도와 습도가 함께 전혀 안 변함(온습도 센서 멈춤 의심, sensor_stuck)
     max_data_age_s: Optional[float] = None      # 마지막 보고 이후 초
 
     def to_dict(self):
@@ -106,6 +108,19 @@ def watering_check_active(s):
 
 def data_stale(s):
     return s.max_data_age_s is not None and s.max_data_age_s > STALE_S
+
+
+def window_flat(values):
+    """30 분 창의 값들이 '전혀 안 변함'인가. 값이 FLAT_MIN_POINTS 개 미만이면 판단하지 않는다(False)."""
+    xs = [v for v in values if v is not None]
+    return len(xs) >= FLAT_MIN_POINTS and (max(xs) - min(xs)) < FLAT_EPS
+
+
+def sensor_stuck(temps, hums):
+    """온습도 센서 멈춤 — 온도와 습도가 같은 30 분 창에서 **함께** 안 변할 때만 (2026-11-29, docs/06 §5-4).
+    온도는 0.1 °C 단위라 조용한 방에서 30 분 같은 값이 흔하다(실데이터 하루의 32 % 가 온도만 고정).
+    CUBE001 의 온도·습도는 같은 칩(SHT45)이라 진짜 멈춤이면 둘이 같이 굳는다. 대가: 온도만 굳는 고장은 못 잡는다."""
+    return window_flat(temps) and window_flat(hums)
 
 
 def _f(x):

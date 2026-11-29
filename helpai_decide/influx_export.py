@@ -20,9 +20,30 @@ from(bucket: "{bucket}")
   |> filter(fn: (r) => r._measurement == "mqtt" and (r.kind == "data" or r.kind == "status"))
   |> filter(fn: (r) => contains(value: r.cube, set: [{cubes}]))
   |> filter(fn: (r) => contains(value: r._field, set: [{fields}]))
-  |> aggregateWindow(every: 1m, fn: mean, createEmpty: false)
+  |> aggregateWindow(every: 1m, fn: {fn}, createEmpty: false)
   |> keep(columns: ["_time", "cube", "_field", "_value"])
 '''
+
+# 1 분 집계 방법. 센서·보정값은 평균, 장치는 평균을 내면 없는 값이 생긴다(분 중간에 LED 0→100 이면 "37 %").
+# 2026-11-29 실데이터: B 구간 LED 64 분·팬 15 분, C 구간 LED 22 분·팬 19 분이 0·33·66·100 이 아닌 값이었다.
+#   led1·fan1 → 그 분의 마지막 값(분 끝의 실제 상태) · pump → 최댓값(5~30 s 펄스가 있었으면 1)
+AGG = {"led1": "last", "led2": "last", "fan1": "last", "fan2": "last", "pump": "max"}
+
+
+def agg_groups(fields):
+    """필드 목록 → {집계 함수: [필드]} (평균이 기본)."""
+    out = {}
+    for f in sorted(fields):
+        out.setdefault(AGG.get(f, "mean"), []).append(f)
+    return out
+
+
+def flux_queries(bucket, start, stop, cubes, fields):
+    """한 구간의 Flux 쿼리들 — 집계 함수마다 하나."""
+    return [(fn, FLUX.format(bucket=bucket, start=start, stop=stop, fn=fn,
+                             cubes=", ".join('"%s"' % c for c in cubes),
+                             fields=", ".join('"%s"' % f for f in fs)))
+            for fn, fs in sorted(agg_groups(fields).items())]
 
 
 def columns_of(zone):
@@ -61,16 +82,14 @@ def export(zone, start, stop, out_path, url, org="smartcube", bucket="sensors", 
         t0 = start
         while t0 < stop:
             t1 = min(stop, t0 + timedelta(hours=chunk_hours))
-            flux = FLUX.format(bucket=bucket, start=t0.isoformat(), stop=t1.isoformat(),
-                               cubes=", ".join('"%s"' % c for c in cubes),
-                               fields=", ".join('"%s"' % f for f in fields))
-            for table in q.query(flux):
-                for rec in table.records:
-                    key = "%s.%s" % (rec.values["cube"], rec.get_field())
-                    if key not in cols:
-                        continue
-                    ts = rec.get_time().astimezone(timezone.utc).replace(second=0, microsecond=0)
-                    rows.setdefault(ts, {})[key] = rec.get_value()
+            for _fn, flux in flux_queries(bucket, t0.isoformat(), t1.isoformat(), cubes, fields):
+                for table in q.query(flux):
+                    for rec in table.records:
+                        key = "%s.%s" % (rec.values["cube"], rec.get_field())
+                        if key not in cols:
+                            continue
+                        ts = rec.get_time().astimezone(timezone.utc).replace(second=0, microsecond=0)
+                        rows.setdefault(ts, {})[key] = rec.get_value()
             print("  %s ~ %s : 누적 %d 분" % (t0.isoformat(), t1.isoformat(), len(rows)))
             t0 = t1
     with open(out_path, "w", newline="", encoding="utf-8") as f:

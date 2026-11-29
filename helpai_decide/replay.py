@@ -17,7 +17,7 @@ import csv
 from collections import deque
 from datetime import datetime, timedelta, timezone
 
-from .features import Snapshot, WATER_CHECK_MIN, minutes_since_pulse, soil_calibrated_from_status
+from .features import Snapshot, WATER_CHECK_MIN, minutes_since_pulse, sensor_stuck, soil_calibrated_from_status
 
 KST = timezone(timedelta(hours=9))
 
@@ -106,8 +106,7 @@ def replay(rows, zone, tz=KST, window_min=30):
             now = hist[-1][i]
             return None if old is None or now is None else round(now - old, 2)
 
-        temps = [h[1] for h in hist if h[1] is not None]
-        flat = len(temps) >= 10 and (max(temps) - min(temps)) < 0.05
+        flat = sensor_stuck([h[1] for h in hist], [h[2] for h in hist])   # 온도·습도가 함께 멈춤 (features.sensor_stuck)
 
         used = [c for c in col.values() if c]
         ages = [(t - last_seen[c]).total_seconds() if c in last_seen else 1e9 for c in used]

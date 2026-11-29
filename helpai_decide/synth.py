@@ -24,7 +24,12 @@ DEFAULTS = {
     "comfort_frac": 0.15,
     "midnight_frac": 0.04,      # 오늘 급수 0 회 중 자정 직후·어제 급수 대기 중인 비율       # 온도 최저~최고−1, 습도 최저~최고−5 (팬 '한 단계 내림'이 나오는 좁은 구간)
     "year": 2026,
+    "boundary_led_lux_n": 0,    # 기본 n 개 뒤에 붙이는 'LED 높음 + 조도 800~3,000' 행 (r2, docs/06 §5-4). 0 이면 r1 과 같다
 }
+# LED ≥ 80 % 일 때 조도 경계: 규칙 기준 LUX_LOW_UNDER_LED(1,000) 앞뒤와, 그 위 3,000 까지.
+# r1 합성 train 에서 LED ≥ 80 % · 조도 1,000~1,999 는 34 행뿐 → 실데이터(11-04~19, 조도 1,000~2,100)에서 헛경보.
+BOUNDARY_LUX_CENTER, BOUNDARY_LUX_SD = 1000.0, 150.0
+BOUNDARY_LUX_RANGE = (800.0, 3000.0)
 ANOMALIES = ("stuck_temperature", "no_rise_after_watering", "led_high_lux_low", "stale", "missing_reading",
              "soil_sensor_error")
 
@@ -117,10 +122,30 @@ def sample_snapshot(rng, profile, cfg):
     return Snapshot(**s), scenario
 
 
+def sample_led_lux_boundary(rng, profile, cfg):
+    """낮 · 이상 없음 · LED 80~100 % · 조도는 절반이 1,000 근처(정규), 절반이 800~3,000 고르게."""
+    c = dict(cfg, night_frac=0.0, anomaly_rate=0.0, missing_rate=0.0, midnight_frac=0.0)   # 자정 급수 분기는 시각을 00 시로 옮긴다
+    snap, _ = sample_snapshot(rng, profile, c)
+    snap.led_pct = rng.choice([80, 90, 100, 100])
+    lo, hi = BOUNDARY_LUX_RANGE
+    if rng.random() < 0.5:
+        lux = rng.gauss(BOUNDARY_LUX_CENTER, BOUNDARY_LUX_SD)
+    else:
+        lux = rng.uniform(lo, hi)
+    snap.lux = float(round(min(hi, max(lo, lux))))
+    return snap, "led_lux_boundary"
+
+
 def generate(profile, cfg=None):
-    """(Snapshot, scenario) 를 n 개 내놓는 생성기."""
+    """(Snapshot, scenario) 를 n 개 (+ boundary_led_lux_n 개) 내놓는 생성기.
+    보강 행은 **따로 된 난수열(seed + 1)** 로 만들어 기본 n 개는 보강이 있든 없든 똑같다."""
     c = dict(DEFAULTS)
     c.update(cfg or {})
     rng = random.Random(c["seed"])
     for _ in range(int(c["n"])):
         yield sample_snapshot(rng, profile, c)
+    nb = int(c.get("boundary_led_lux_n") or 0)
+    if nb:
+        rng2 = random.Random(int(c["seed"]) + 1)
+        for _ in range(nb):
+            yield sample_led_lux_boundary(rng2, profile, c)
