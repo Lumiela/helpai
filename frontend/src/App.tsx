@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Header } from './components/Header';
+import { DeskPageFrame } from './desk/DeskPageFrame';
 import { ActuatorControl } from './components/ActuatorControl';
 import { NotificationConsole } from './components/NotificationConsole';
 import { EdgeDevicesList } from './components/EdgeDevicesList';
@@ -21,7 +21,7 @@ import { deleteOperatorAccess } from './lib/backend';
 import { LoginScreen } from './components/LoginScreen';
 import { NoAccessScreen } from './components/NoAccessScreen';
 import { InstancesScreen } from './components/InstancesScreen';
-import { loginUrl } from './lib/instancePath';
+import { instanceDisplayName, instanceHome, loginUrl } from './lib/instancePath';
 import { parseInstanceRoute, pathForTab, type TabId } from './lib/routes';
 import { InstancePanel } from './components/InstancePanel';
 import { CameraLab } from './components/CameraLab';
@@ -636,8 +636,8 @@ export default function App() {
   // auth.loading 은 api 인증 모드 확인(checking) 중에도 true 다(2026-09-30 우회).
   if (auth.loading || (auth.enabled && auth.claims && auth.access === 'loading')) {
     return (
-      <div className="app-viewport">
-        <div className="app-shell bg-surface text-ink flex items-center justify-center">
+      <div className="dk-root">
+        <div className="dk-panel dk-center">
           <p className="text-sm text-ink-muted">로그인·접근 상태를 확인하는 중…</p>
         </div>
       </div>
@@ -707,36 +707,40 @@ export default function App() {
     );
   }
 
+  // 2026-11-29 사용자 결정: 기능 페이지도 옛 틀(Header)을 빼고 웹 대시보드와 같은 틀(DeskPageFrame)로 보여 준다.
+  const iidLabel = auth.instanceId
+    ? (instanceDisplayName(auth.instanceId) !== auth.instanceId ? instanceDisplayName(auth.instanceId) : auth.me?.instance_name || auth.instanceId)
+    : null;
+  const conn = backend.state === 'ok'
+    ? { state: 'ok' as const, text: `연결됨 · 큐브 ${cubes.length}대` }
+    : backend.state === 'error' ? { state: 'error' as const, text: '서버 연결 안 됨', detail: backend.message } : { state: 'connecting' as const, text: '연결하는 중' };
+  const accessText = auth.enabled && auth.claims ? `${auth.claims.email} · ${ACCESS_LABEL[auth.access === 'operator' ? 'operator' : 'owner']}${grantUntil ? ` (${grantUntil}까지)` : ''}` : null;
   return (
-    <div className="app-viewport">
-    <div className="app-shell bg-surface text-ink flex flex-col">
-      <Header
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        unhandledAlertsCount={unhandledAlertsCount}
-        devMode={devMode}
-        setDevMode={setDevMode}
-        onEmergencyStop={handleEmergencyStop}
-        user={auth.enabled && auth.claims ? { email: auth.claims.email, accessLabel: ACCESS_LABEL[auth.access === 'operator' ? 'operator' : 'owner'] + (grantUntil ? ` (${grantUntil}까지)` : '') } : null}
-        authBypassed={auth.bypassed}
-        instanceId={auth.instanceId}
-        instanceName={auth.me?.instance_name ?? null}
-        backend={backend}
-        cubeCount={cubes.length}
-        onRefresh={() => void refreshCubes()}
-        canStopAll={canStopAll}
-        onSignOut={() => void auth.signOut()}
-      />
-      {auth.access === 'operator' && (
-        <div className="bg-danger-soft text-ink text-sm px-4 py-2 flex items-center gap-3" role="status">
+    <DeskPageFrame
+      activeTab={activeTab as TabId}
+      homeHref={route.iid ? instanceHome(route.iid) : '/'}
+      menu={appMenu(route.iid, devMode)}
+      alertsCount={unhandledAlertsCount}
+      userEmail={accessText}
+      instanceLabel={iidLabel}
+      status={conn}
+      onRefresh={() => void refreshCubes()}
+      canStop={canStopAll}
+      onEmergencyStop={handleEmergencyStop}
+      devMode={devMode}
+      onToggleDev={() => setDevMode(!devMode)}
+      canSignOut={auth.enabled}
+      onSignOut={() => void auth.signOut()}
+      banner={auth.access === 'operator' && (
+        <div className="dk-page-banner" role="status">
           <span>운영자 읽기 접근 중{grantUntil ? ` — ${grantUntil}까지` : ''}. 조작은 할 수 없고 이 접근은 소유자 기록에 남습니다.</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void deleteOperatorAccess().then(() => auth.refreshMe())}>
             접근 반납
           </button>
         </div>
       )}
-
-      <main key={activeTab} className="app-main mx-auto w-full max-w-[1840px] px-4 sm:px-6 py-5 pb-24 md:pb-10 lg:py-4 flex-1">
+    >
+      <div key={activeTab} className="dk-page-inner">
         {activeTab === 'actuators' && <ActuatorControl zones={zones} actuators={viewActuators} onUpdateActuator={handleUpdateActuator} />}
 
         {activeTab === 'devices' && (
@@ -747,7 +751,7 @@ export default function App() {
           // 2026-09-29: 서버 상태·조작 기록(InstancePanel)은 별도 탭 대신 알림 이력 아래에 이어 붙인다(사용자 지시).
           <div className="flex flex-col gap-5">
             <AlarmRulesAndLogs logs={logs} onClearLogs={handleClearLogs} onSimulateAlarmScenario={handleSimulateAlarmScenario} devMode={devMode} />
-            {authed && <InstancePanel />}
+            {authed && <InstancePanel devMode={devMode} />}
           </div>
         )}
 
@@ -765,10 +769,8 @@ export default function App() {
             {authed && <CameraLab cubes={cubes} />}
           </div>
         )}
-      </main>
-
+      </div>
       {devMode && <QuickNoticeFloatingTester zones={zones} onSimulateAlert={handleSimulateAlert} />}
-    </div>
-    </div>
+    </DeskPageFrame>
   );
 }

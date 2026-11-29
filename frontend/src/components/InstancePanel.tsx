@@ -41,7 +41,8 @@ function fmt(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ko-KR', { hour12: false });
 }
 
-export const InstancePanel: React.FC = () => {
+// 2026-11-29: 서버(api 버전 · 브로커 · 기록 행 수) 정보는 개발자 도구를 켰을 때만. 평소에는 조작 기록만
+export const InstancePanel: React.FC<{ devMode?: boolean }> = ({ devMode = false }) => {
   const auth = useAuth();
   const [status, setStatus] = useState<InstanceStatus | null>(null);
   const [audit, setAudit] = useState<AuditRow[]>([]);
@@ -75,7 +76,7 @@ export const InstancePanel: React.FC = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <h2 className="text-base font-bold text-ink-strong">인스턴스 상태</h2>
+        <h2 className="text-base font-bold text-ink-strong">{devMode ? '인스턴스 상태' : '조작 기록'}</h2>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()} disabled={busy}>
           <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span>새로 고침</span>
@@ -83,7 +84,7 @@ export const InstancePanel: React.FC = () => {
         {message && <span className="text-sm text-ink-muted">{message}</span>}
       </div>
 
-      {status && (
+      {status && devMode && (
         <section className="panel p-4">
           <h3 className="text-sm font-semibold text-ink-strong mb-2">서버</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
@@ -111,7 +112,7 @@ export const InstancePanel: React.FC = () => {
         <section className="panel p-4">
           <h3 className="text-sm font-semibold text-ink-strong mb-2">조작·접근 기록 (최근 50)</h3>
           {audit.length === 0 ? (
-            <p className="text-sm text-ink-muted">기록이 없습니다.</p>
+            <p className="text-sm text-ink-muted">아직 조작한 기록이 없어요. 조명·물 주기 등을 조작하면 여기에 남아요.</p>
           ) : (
             <table className="w-full text-sm">
               <thead><tr className="text-ink-muted text-left"><th>시각</th><th>계정</th><th>큐브</th><th>동작</th><th>내용</th><th>결과</th></tr></thead>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import '../desk/desk.css';
 import { KeyRound } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import { BackendError, postOperatorAccess } from '../lib/backend';
@@ -28,11 +29,11 @@ export const NoAccessScreen: React.FC = () => {
   };
 
   return (
-    <div className="app-viewport">
-      <div className="app-shell bg-surface text-ink flex items-center justify-center p-6">
-        <div className="panel w-full max-w-md p-6 flex flex-col gap-4">
+    <div className="dk-root">
+      <div className="dk-panel dk-center">
+        <div className="dk-card inst-card flex flex-col gap-4">
           <div>
-            <h1 className="text-lg font-bold text-ink-strong">스마트큐브 관제</h1>
+            <h1>스마트큐브</h1>
             <p className="text-sm text-ink-muted mt-1">
               {auth.claims?.email} 계정은 {auth.instanceId ?? '이 인스턴스'} 의 소유자가 아닙니다.
             </p>

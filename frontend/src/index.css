@@ -610,3 +610,30 @@ message-item { border-radius: 16px; background: #fff; border-color: var(--color-
 .ag-modal-head { background: #fff; border-bottom: 1px solid var(--color-line); padding-top: 18px; }
 .ag-modal.is-danger .ag-modal-head { background: #fff; color: var(--color-danger); }
 .ag-modal-actions .btn, .ag-modal-actions button { border-radius: 999px; }
+
+/* ---------- 2026-11-29 AWS 점검 반영 ---------- */
+/* 큐브 없음(대시보드 · 앱 공통) */
+.empty-cubes { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: calc(100dvh - 120px); padding: 40px 20px; text-align: center; }
+.empty-cubes-img { width: 180px; max-width: 50vw; height: auto; margin-bottom: 14px; filter: drop-shadow(0 14px 22px rgba(13, 24, 14, .14)); }
+.empty-cubes-img.is-dim { filter: grayscale(1) opacity(.55); }
+.empty-cubes-title { font-size: 20px; font-weight: 700; color: var(--color-ink, #203024); letter-spacing: -0.01em; }
+.empty-cubes-sub { max-width: 320px; font-size: 14px; color: var(--color-ink-muted, #536252); line-height: 1.5; word-break: keep-all; }
+.dk-empty, .a2-empty { padding: 0; }
+
+/* 첫 화면(큐브 고르기) */
+.inst-card { border-radius: 22px; box-shadow: 0 18px 44px rgba(13, 24, 14, .10); }
+.inst-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--color-line, #d7dbe0); border-radius: 16px; background: #fff; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+.inst-item:hover { border-color: var(--smartcube-interior-green); box-shadow: 0 4px 14px rgba(13, 24, 14, .08); }
+.inst-item-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #e6efe7; color: var(--smartcube-interior-green); flex-shrink: 0; }
+.inst-item-icon svg { width: 20px; height: 20px; }
+.inst-item-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.inst-item-text b { font-size: 15px; font-weight: 600; color: var(--color-ink, #203024); }
+.inst-item-text small { font-size: 12px; color: var(--color-ink-muted, #536252); }
+.inst-item-go { width: 18px; height: 18px; color: var(--color-ink-muted, #536252); }
+.inst-input { height: 42px; padding: 0 14px; border: 1px solid var(--color-line, #d7dbe0); border-radius: 12px; background: #fff; font-size: 14px; letter-spacing: .02em; }
+.inst-submit:disabled { opacity: 1; background: #e4e8ec; border-color: #e4e8ec; color: #8a948e; }
+
+/* 기능 페이지 빈 안내(장치 연결 · 프리셋) */
+.empty-panel { text-align: center; padding-top: 34px; padding-bottom: 34px; }
+.empty-panel-title { font-size: 16px; font-weight: 700; color: var(--color-ink, #203024); }
+.empty-panel-sub { margin-top: 4px; font-size: 13px; color: var(--color-ink-muted, #536252); word-break: keep-all; }

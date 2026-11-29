@@ -28,7 +28,10 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
     return (
       <div className="space-y-6">
         <h2 className="text-lg font-semibold text-ink-strong">프리셋</h2>
-        <p className="panel p-6 text-sm text-ink-muted">연결된 큐브가 없습니다.</p>
+        <div className="panel p-6 empty-panel">
+          <p className="empty-panel-title">아직 연결된 큐브가 없어요</p>
+          <p className="empty-panel-sub">큐브를 연결하면 여기서 조명 · 환기 · 물 주기 프리셋을 고를 수 있어요.</p>
+        </div>
       </div>
     );
   }

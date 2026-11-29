@@ -602,7 +602,13 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
         </p>
       )}
 
-      {rows.length === 0 && <p className="panel p-6 text-sm text-ink-muted">등록된 장치가 없습니다.</p>}
+      {/* 2026-11-29: 비어 있으면 빈 표 대신 할 일을 알려 준다 */}
+      {rows.length === 0 && (
+        <div className="panel p-6 empty-panel">
+          <p className="empty-panel-title">아직 연결된 장치가 없어요</p>
+          <p className="empty-panel-sub">큐브 전원을 켜고 와이파이에 연결한 뒤, 오른쪽 위 '장치 추가'를 눌러 주세요.</p>
+        </div>
+      )}
 
       {/* 좁은 화면: 장치명과 상태만 보이고, 누르면 세부 정보가 펼쳐진다 */}
       <ul className="device-mobile-list list-scroll md:hidden panel divide-y divide-line" aria-label="장치 목록" tabIndex={0}>
@@ -658,7 +664,7 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
       </ul>
 
       {/* 넓은 화면: 표 */}
-      <div className="device-table-list list-scroll hidden md:block panel" role="region" aria-label="장치 목록" tabIndex={0}>
+      <div className={`device-table-list list-scroll hidden ${rows.length ? 'md:block' : ''} panel`} role="region" aria-label="장치 목록" tabIndex={0}>
         <table className="table">
           <thead>
             <tr>

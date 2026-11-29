@@ -87,7 +87,8 @@ export const Header: React.FC<HeaderProps> = ({
   if (devMode) pages.push({ id: 'notification-lab', label: PAGE_LABEL['notification-lab'] });
 
   const dateStr = now.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' });
-  const timeStr = now.toLocaleTimeString('ko-KR', { hour12: false });
+  // 2026-11-29: 초 단위는 빼고 시:분만(관제 화면 느낌 줄이기)
+  const timeStr = now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
   return (
     <header className="sticky top-0 z-40 shrink-0 bg-panel border-b border-line">
@@ -139,9 +140,10 @@ export const Header: React.FC<HeaderProps> = ({
           <h1 className="text-base sm:text-lg font-bold text-ink-strong whitespace-nowrap">스마트큐브 관제</h1>
           {instanceId && (
             <a href="/login" className="text-xs text-ink-muted truncate hover:underline" title="내 인스턴스">
+              {/* 2026-11-29: 이름이 있으면 이름만(괄호 속 ID 는 빼고) */}
               {instanceDisplayName(instanceId) !== instanceId
                 ? instanceDisplayName(instanceId)
-                : instanceName ? `${instanceName} (${instanceId})` : instanceId}
+                : instanceName || instanceId}
             </a>
           )}
         </div>
@@ -164,7 +166,8 @@ export const Header: React.FC<HeaderProps> = ({
               긴급 정지
             </button>
           )}
-          {authBypassed && (
+          {/* 2026-11-29: '인증 꺼짐'은 개발자 도구를 켰을 때만 */}
+          {authBypassed && devMode && (
             <span
               className="badge badge-warn ml-2"
               title="api 가 AUTH_MODE=off 로 동작 중입니다(프로토타입 기간). 로그인 없이 소유자 권한입니다."

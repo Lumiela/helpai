@@ -47,13 +47,14 @@ const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
 // 2026-09-29 오후: 백엔드 연결 상태는 상단 헤더(Header)로 옮겼다. 이 컴포넌트는 헤더가 쓴다.
 export const BackendStatusLine: React.FC<{ backend: BackendState; cubeCount: number; onRefresh: () => void }> = ({ backend, cubeCount, onRefresh }) => {
   const text =
-    backend.state === 'connecting' ? '백엔드에 연결하는 중'
-      : backend.state === 'ok' ? `백엔드 연결됨, 큐브 ${cubeCount}대`
-        : `백엔드 연결 안 됨: ${backend.message}`;
+    // 2026-11-29: '백엔드' 대신 쉬운 말. 자세한 오류는 마우스를 올리면 보인다
+    backend.state === 'connecting' ? '연결하는 중'
+      : backend.state === 'ok' ? `연결됨 · 큐브 ${cubeCount}대`
+        : '서버 연결 안 됨';
   const cls = backend.state === 'ok' ? 'badge-ok' : backend.state === 'error' ? 'badge-danger' : 'badge-info';
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className={`badge ${cls}`} role="status">{text}</span>
+      <span className={`badge ${cls}`} role="status" title={backend.state === 'error' ? backend.message : undefined}>{text}</span>
       <button type="button" onClick={onRefresh} className="btn btn-ghost btn-sm" aria-label="큐브 목록 다시 불러오기">
         <RefreshCw className="w-4 h-4" aria-hidden="true" />
       </button>
@@ -72,14 +73,14 @@ export const GreenhouseOverview: React.FC<GreenhouseOverviewProps> = ({ zones, a
 
       {zones.length === 0 &&
         (backend.state === 'error' ? (
-          <p className="panel p-6 text-sm text-ink-muted">백엔드에 연결되지 않아 큐브를 보여줄 수 없습니다.</p>
+          <p className="panel p-6 text-sm text-ink-muted">서버와 연결되지 않았어요. 잠시 뒤 다시 열어 주세요.</p>
         ) : (
           // 2026-11-18 사용자 지시: 큐브가 없으면 추가 안내 + '장치 연결' 페이지로 가는 버튼
           <div className="panel p-6 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-ink-muted">등록된 큐브가 없습니다. 장치를 추가해주세요.</p>
+            <p className="text-sm text-ink-muted">아직 연결된 큐브가 없어요. 큐브 전원을 켜고 연결해 주세요.</p>
             {onOpenDevices && (
               <button type="button" className="btn btn-primary btn-sm" onClick={onOpenDevices}>
-                <span>장치 연결</span>
+                <span>큐브 연결하기</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
