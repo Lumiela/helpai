@@ -1,0 +1,91 @@
+{
+  "preds": "F:\\helpai-train\\helpai-decision\\runs\\2026-11-30_r3\\pred_test_base_fp16.jsonl",
+  "thresholds": {
+    "accuracy_min": 0.9,
+    "ece_max": 0.1
+  },
+  "questions": {
+    "data_suspect": {
+      "n": 2572,
+      "temperature": 3.778,
+      "accuracy": 0.9343,
+      "ece": 0.0725,
+      "brier": 0.1312,
+      "mean_confidence": 0.8899,
+      "confusion": {
+        "false->false": 1648,
+        "false->true": 88,
+        "true->false": 81,
+        "true->true": 755
+      },
+      "pass": true
+    },
+    "fan_action": {
+      "n": 2572,
+      "temperature": 0.817,
+      "accuracy": 0.8923,
+      "ece": 0.1447,
+      "brier": 0.207,
+      "mean_confidence": 0.9216,
+      "confusion": {
+        "down->down": 389,
+        "hold->down": 68,
+        "hold->hold": 724,
+        "hold->off": 93,
+        "hold->up": 116,
+        "off->off": 602,
+        "up->up": 580
+      },
+      "pass": false
+    },
+    "irrigate_now": {
+      "n": 2572,
+      "temperature": 1.0449,
+      "accuracy": 0.9977,
+      "ece": 0.0156,
+      "brier": 0.0044,
+      "mean_confidence": 0.9859,
+      "confusion": {
+        "false->false": 2242,
+        "false->true": 6,
+        "true->true": 324
+      },
+      "pass": true
+    },
+    "light_action": {
+      "n": 2572,
+      "temperature": 1.0542,
+      "accuracy": 0.9895,
+      "ece": 0.0288,
+      "brier": 0.0308,
+      "mean_confidence": 0.9641,
+      "confusion": {
+        "decrease->decrease": 157,
+        "hold->decrease": 1,
+        "hold->hold": 929,
+        "hold->increase": 13,
+        "hold->off": 13,
+        "increase->increase": 974,
+        "off->off": 485
+      },
+      "pass": true
+    },
+    "plant_stress": {
+      "n": 2572,
+      "temperature": 0.8672,
+      "accuracy": 0.9996,
+      "ece": 0.0776,
+      "brier": 0.0103,
+      "mean_confidence": 0.922,
+      "confusion": {
+        "mild->mild": 598,
+        "mild->none": 1,
+        "moderate->moderate": 738,
+        "none->none": 543,
+        "severe->severe": 692
+      },
+      "pass": true
+    }
+  },
+  "all_pass": false
+}
