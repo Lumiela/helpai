@@ -16,6 +16,7 @@ import {
 import { ConfirmSheet, IconCircle } from './shared';
 import { CubeCallouts, type CalloutItem } from './CubeCallouts';
 import { AlertsScreen, MenuSheet, RecordsScreen, SettingsSheet } from './Screens';
+import { PlugPowerPanel } from '../components/PlugPowerPanel';
 import './app2.css';
 
 // 2026-11-24 SMART CUBE 모바일 앱(4차: 사용자 지정 흐름).
@@ -420,6 +421,8 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
       </div>
 
       {ctx.lockReason && <p className="a2-lock"><CircleAlert aria-hidden="true" strokeWidth={1.6} />{ctx.lockReason}</p>}
+
+      <PlugPowerPanel cubeSn={zone.id} variant="app" />
 
       <Device icon={Lightbulb} title="조명" state={st(led > 0 ? `켜짐 ${led}%` : '꺼짐')} on={zone.live && led > 0} pend={ctx.pend('led')}><LightItem ctx={ctx} /></Device>
       <Device icon={Droplets} title="물" state={st(a.irrigationPump ? '물 올리는 중' : `흙 ${word(m.soil)}`)} on={zone.live && a.irrigationPump} pend={ctx.pend('water')}><WaterItem ctx={ctx} /></Device>

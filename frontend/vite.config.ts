@@ -31,6 +31,11 @@ export default defineConfig(() => {
           changeOrigin: true,
           rewrite: (requestPath: string) => requestPath.replace(/^\/api/, ''),
         },
+        // 2026-11-30 큐브 전원 플러그 — 서버에서는 nginx /plug-api/ 가 plug-agent 로 넘긴다. 개발 때는 가짜 api 가 흉내
+        '/plug-api': {
+          target: process.env.SMARTCUBE_API ?? 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
       },
     },
   };

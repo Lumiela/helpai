@@ -1,0 +1,24 @@
+/* 큐브 전원 플러그 카드 (2026-11-30) — PlugPowerPanel. 데스크톱 dk-card · 모바일 a2-card 안에서 같은 모양 */
+.pp { display: flex; flex-direction: column; gap: 8px; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pp-head h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; margin: 0; }
+.pp-head h2 svg { width: 17px; height: 17px; }
+.pp-state { font-size: 14px; font-weight: 600; }
+.pp-state.is-on { color: var(--smartcube-interior-green, #36543d); }
+.pp-state.is-off { color: #b93135; }
+.pp-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--dk-muted, var(--a2-muted, #66706a)); }
+.pp-note.is-bad { color: #b93135; }
+.pp-btns { display: flex; gap: 8px; }
+.pp-btn {
+  flex: 1; min-height: 38px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  border: 1px solid rgba(28, 33, 31, 0.18); background: #fff; color: inherit; cursor: pointer;
+}
+.pp-btn.is-danger { background: #b93135; border-color: #b93135; color: #fff; }
+.pp-btn.is-main { background: var(--smartcube-interior-green, #36543d); border-color: transparent; color: #fff; }
+.pp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pp-btn:focus-visible { outline: 2px solid var(--smartcube-interior-green, #36543d); outline-offset: 2px; }
+.pp-ask { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: rgba(185, 49, 53, 0.07); }
+.pp-ask p { margin: 0; font-size: 13px; line-height: 1.45; }
+.pp-alerts { border-top: 1px solid rgba(28, 33, 31, 0.1); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.pp-alerts-head { margin: 0; font-size: 13px; font-weight: 600; }
+.pp-alerts-head span { font-weight: 400; color: var(--dk-muted, var(--a2-muted, #66706a)); }

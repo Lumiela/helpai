@@ -16,6 +16,7 @@ import type { AppMenuItem } from '../lib/appMenu';
 import { chartPaths, everyMs } from '../lib/chartPath';
 import { extraMetricsOf, extraText, hasChart, type ChartMetric } from '../lib/extraMetrics';
 import { LiveCameraView } from '../components/LiveCameraView';
+import { PlugPowerPanel } from '../components/PlugPowerPanel';
 import './desk.css';
 
 // 2026-11-24 새 웹 대시보드 시안 (데스크톱 우선 1440×900, Oripio "Smart Plant Monitoring Dashboard" 느낌).
@@ -171,6 +172,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
             <aside className="dk-cards">
               <TrendCard zone={zone} m={m} />
               <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => setDrawer(true)} />
+              <PlugPowerPanel cubeSn={zone.id} variant="desk" />
               <ReportCard zone={zone} />
             </aside>
           </main>
