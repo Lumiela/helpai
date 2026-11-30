@@ -129,7 +129,7 @@
 .a2-cube-stats span { display: flex; flex-direction: column; }
 .a2-cube-stats b { font-size: 22px; font-weight: 500; }
 .a2-cube-stats small { font-size: 12px; color: var(--a2-muted); }
-.a2-cube-card.is-off { filter: grayscale(0.9); opacity: 0.8; }
+.a2-cube-card.is-off { opacity: 0.9; }
 .a2-off-tag { position: absolute; bottom: 14px; right: 14px; padding: 4px 10px; border-radius: 999px; background: rgba(28, 33, 31, 0.72); color: #fff; font-size: 12px; font-weight: 600; }
 
 /* 화면 2: 상세 */
@@ -435,8 +435,8 @@
 
 .cx-off { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.92); color: #4b5550; font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
 .cx.is-off .cx-dot > span { background: #b5bcb8; box-shadow: 0 0 0 5px rgba(181,188,184,.35); }
-.cx.is-off .cx-label b { color: #8a938e; }
-.cx.is-off .cx-lens svg { filter: grayscale(1); }
+.cx.is-off .cx-label b { opacity: .5; }
+.cx.is-off .cx-lens svg { filter: none; }
 .sc-badges.is-row { position: static; transform: none; margin: 6px auto 0; max-width: none; }
 
 /* 식물 이상: 렌즈 테두리·점·글자가 빨갛게, 불이 깜빡인다 */
@@ -519,3 +519,6 @@
 .cx-label.cx-label-tap { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: 4px 6px; margin: -4px -6px; border-radius: 10px; }
 .cx-label.cx-label-tap:active { background: rgba(54, 84, 61, .08); }
 .cx-label-camera b::after { content: ' ›'; color: var(--smartcube-interior-green); font-weight: 600; }
+
+/* 2026-11-30 연결이 끊겼을 때: 마지막 값을 흐리게(그 밖의 숫자 칸) */
+.a2-root:has(.cx.is-off) .sc-badge, .a2-root:has(.cx.is-off) .a2-big-num { opacity: .6; }

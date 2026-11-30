@@ -263,7 +263,7 @@ const CubeHeader: React.FC<{ ctx: Ctx; alertCount: number; onBack: () => void; o
       <button type="button" className="a2-round" onClick={onBack} aria-label="내 화분 목록으로"><ArrowLeft aria-hidden="true" strokeWidth={1.6} /></button>
       <div className="min-w-0 flex-1">
         <p className="a2-detail-name">{zone.cropId ? zone.crop : '작물 미설정'}</p>
-        <small className="a2-label">{zone.code} · {zone.live ? `연결됨 · ${relativeTime(zone.lastSeen, ctx.now)}` : '연결 끊김'}</small>
+        <small className="a2-label">{zone.code} · {zone.live ? `연결됨 · ${relativeTime(zone.lastSeen, ctx.now)}` : `연결 끊김${zone.lastSeen ? ` · ${relativeTime(zone.lastSeen, ctx.now)} 값` : ''}`}</small>
       </div>
       <button type="button" className="a2-round" onClick={onAlerts} aria-label={`알림${alertCount ? ` ${alertCount}건` : ''}`}><Bell aria-hidden="true" strokeWidth={1.6} />{alertCount > 0 && <span className="a2-badge">{alertCount}</span>}</button>
       <button type="button" className="a2-stop-sm" onClick={onStop} disabled={!ctx.canControl}>긴급 정지</button>
@@ -326,7 +326,7 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
           ? <div className="a2-frame-cam"><LiveCameraView cubeSn={zone.id} devMode={devMode} /></div>
           : (
             <CubeCallouts scene={scene} sceneLabel={sceneLabel} items={callouts} lens={leaf}
-              offline={zone.live ? null : `연결 끊김 · 마지막 수신 ${zone.lastSeen ? hhmm(zone.lastSeen) : '—'}`} />
+              offline={zone.live ? null : `연결 끊김 · ${zone.lastSeen ? `${relativeTime(zone.lastSeen, ctx.now)} 마지막 값` : '마지막 값 없음'}`} />
           )}
         {camera && (
           <button type="button" className="a2-cam-btn a2-cam-top is-on" onClick={() => setCamera(false)} aria-pressed>

@@ -41,7 +41,8 @@ export function metricsOf(zone: ZoneConfig): Record<MetricKey, Metric> {
   const [h, hg] = pick('humidity', GENERAL.air);
   const [s, sg] = pick('soil', GENERAL.soil);
   const [l, lg] = pick('lux', GENERAL.light, 1 / 1000);
-  const v = (x: number | null) => (zone.live ? x : null);
+  // 2026-11-30: 연결이 끊겨도 마지막으로 받은 값을 그대로 둔다(화면이 흐리게 + 'N분 전 값'으로 알려 줌)
+  const v = (x: number | null) => x;
   return {
     temp: { key: 'temp', label: '온도', value: v(zone.sensors.temperature), unit: '°C', decimals: 1, range: t, general: tg, field: 'temperature' },
     air: { key: 'air', label: '습도', value: v(zone.sensors.humidity), unit: '%', decimals: 0, range: h, general: hg, field: 'humidity' },
