@@ -37,7 +37,7 @@ def _prepare_config(config_path: str, has_key: bool, on_missing_key: str) -> tup
     warnings = []
     if _needs_api(det) and not has_key:
         if on_missing_key != "disable_vlm" or det.get("type") == "vlm_plant":
-            raise FileNotFoundError("생장 단계: Claude API 키가 필요합니다 → secrets/ANTHROPIC_API_KEY 에 키를 넣으세요")
+            raise FileNotFoundError("생장 단계: Claude API 키가 필요합니다 → secrets/GEMINI_API_KEY 에 키를 넣으세요")
         det["review"] = False
         det["add_missed"] = False
         if det.get("cls_backend") in ("vlm", "cascade"):

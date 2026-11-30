@@ -141,7 +141,7 @@ class VlmGradeClassifier:
     @classmethod
     def from_config(cls, model="claude-opus-5-5", examples_dir=None, examples_per_class=2, seed=0,
                     api_key_file=KEY_FILE, **cfg):
-        client = anthropic_client(api_key_file)  # 인증: 프로젝트 폴더의 ANTHROPIC_API_KEY.txt
+        client = anthropic_client(api_key_file)  # 인증: 프로젝트 폴더의 GEMINI_API_KEY.txt
         examples = load_examples(examples_dir, examples_per_class, seed) if examples_dir else []
         return cls(client, model=model, examples=examples, **cfg)
 

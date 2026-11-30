@@ -11,9 +11,9 @@ from crop_monitor.registry import resolve
 
 def test_read_key_formats(tmp_path, monkeypatch):
     monkeypatch.setattr(keys, "SECRETS_DIR", tmp_path)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert keys.read_key() is None
-    (tmp_path / "ANTHROPIC_API_KEY.txt").write_text("# 주석\nANTHROPIC_API_KEY='sk-ant-test'\n", encoding="utf-8")
+    (tmp_path / "GEMINI_API_KEY.txt").write_text("# 주석\nGEMINI_API_KEY='sk-ant-test'\n", encoding="utf-8")
     assert keys.read_key() == "sk-ant-test"
 
 

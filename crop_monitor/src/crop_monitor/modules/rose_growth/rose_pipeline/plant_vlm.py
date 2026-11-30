@@ -67,7 +67,7 @@ class VlmPlantGrader:
             kw["image_size"] = v["plant_image_size"]
         if "image_size" in v:
             kw["example_size"] = v["image_size"]
-        client = anthropic_client(v.get("api_key_file", KEY_FILE))  # 인증: 프로젝트 폴더의 ANTHROPIC_API_KEY.txt
+        client = anthropic_client(v.get("api_key_file", KEY_FILE))  # 인증: 프로젝트 폴더의 GEMINI_API_KEY.txt
         return cls(client, examples=examples, crop_padding=crop_padding, **kw)
 
     # BudDetector 처럼 쓰일 때 (plant 정보 없이 호출되면 판단할 수 없음)

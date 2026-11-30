@@ -73,11 +73,11 @@ class NullDetector(BudDetector):
 class YoloBudDetector(BudDetector):
     def __init__(self, weights, conf=0.25, imgsz=640, device=None, **_):
         try:
-            from ultralytics import YOLO
+            from crop_monitor.jetson_yolo import YOLO  # [AWS 자동 반영] 모델 계산은 젯슨
         except ImportError as e:
             raise ImportError("ultralytics 가 필요합니다: pip install ultralytics") from e
         path = resolve(weights)
-        if not path.exists():
+        if not path.exists() and not __import__("crop_monitor.jetson_yolo", fromlist=["available"]).available(path):  # [AWS 자동 반영]
             raise FileNotFoundError(
                 f"검출 가중치가 없습니다: {path}\n"
                 "  python train_detector.py 로 학습하거나, 설정에서 grading.detector.type 을 none 으로 바꾸세요.")
@@ -171,13 +171,13 @@ class HybridBudDetector(BudDetector):
     def from_config(cls, weights, cls_weights=None, sam_weights="FastSAM-s.pt", cls_backend="yolo", vlm=None,
                     cascade_below=0.8, embed=None, review=False, add_missed=False, **cfg):
         try:
-            from ultralytics import YOLO, FastSAM
+            from crop_monitor.jetson_yolo import YOLO, FastSAM  # [AWS 자동 반영] 모델 계산은 젯슨
         except ImportError as e:
             raise ImportError("ultralytics 가 필요합니다: pip install ultralytics") from e
 
         def require(path, step):
             p = resolve(path)
-            if not p.exists():
+            if not p.exists() and not __import__("crop_monitor.jetson_yolo", fromlist=["available"]).available(p):  # [AWS 자동 반영]
                 raise FileNotFoundError(f"가중치가 없습니다: {p}\n  python train_hybrid.py {step} 로 학습하세요.")
             return str(p)
 

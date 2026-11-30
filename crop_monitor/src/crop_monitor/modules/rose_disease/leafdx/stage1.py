@@ -10,9 +10,7 @@ Same algorithm as v8_reallabel/scripts/leaf_search_v8.py (run with --no-bg-filte
 from . import _compat  # noqa: F401
 import numpy as np
 import cv2
-from ultralytics import YOLO
-
-
+from crop_monitor.jetson_yolo import YOLO  # [AWS 자동 반영] 모델 계산은 젯슨
 class LeafSegmenter:
     def __init__(self, weights, conf=0.35, tile_mult=8.0, imgsz=640, est_imgsz=1280, min_area=400, dedup_iou=0.5, device=None):
         self.model = YOLO(str(weights))

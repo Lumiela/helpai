@@ -7,7 +7,7 @@ Each selected leaf is shown to the VLM as two views cut from the original photo,
 The VLM returns one of LABELS, a confidence, the symptoms it saw and a short reason (Korean).
 verdict() then compares the VLM label with the classifier result.
 
-Backends: ClaudeVerifier (Anthropic API, needs ANTHROPIC_API_KEY) and QwenVerifier (open model on the local GPU, transformers).
+Backends: ClaudeVerifier (Anthropic API, needs GEMINI_API_KEY) and QwenVerifier (open model on the local GPU, transformers).
 """
 from . import _compat  # noqa: F401
 import base64
@@ -115,7 +115,7 @@ class ClaudeVerifier:
     workers = 4
 
     def __init__(self, model="claude-opus-5-5", effort="low", api_key=None):
-        import anthropic
+        from crop_monitor import anthropic_gemini as anthropic  # [AWS 자동 반영] Claude → Gemini
         self.anthropic = anthropic
         self.client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
         self.model, self.effort = model, effort
@@ -225,3 +225,8 @@ def contact_sheet(tiles, cols=6, side=256):
         d.text((x + 4, y + side + 21), f"VLM: {r['vlm_label']} ({r['confidence']})", font=F, fill=(230, 230, 230))
         d.text((x + 4, y + side + 40), r["verdict"], font=F, fill=COLORS[r["verdict"]])
     return sheet
+
+
+# ── [AWS 자동 반영] Claude → Gemini: 비용 계산에 Gemini 가격 추가 ──
+from crop_monitor.anthropic_gemini import PRICE as _GEMINI_PRICE  # noqa: E402
+ClaudeVerifier.PRICE = {**ClaudeVerifier.PRICE, **_GEMINI_PRICE}

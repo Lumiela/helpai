@@ -42,7 +42,7 @@ def _verifier(v: dict):
     if backend == "claude":
         key = read_key()
         if not key:
-            raise FileNotFoundError("잎 이상 VLM 재확인: Claude API 키가 없습니다 → secrets/ANTHROPIC_API_KEY")
+            raise FileNotFoundError("잎 이상 VLM 재확인: Claude API 키가 없습니다 → secrets/GEMINI_API_KEY")
         return leaf_vlm.ClaudeVerifier(v.get("model", "claude-opus-5-5"), effort=v.get("effort", "low"), api_key=key)
     return leaf_vlm.QwenVerifier(v.get("model", "Qwen/Qwen2.5-VL-3B-Instruct"))
 

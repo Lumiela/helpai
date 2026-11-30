@@ -14,8 +14,7 @@ from . import _compat  # noqa: F401
 import json
 import numpy as np
 from PIL import Image
-from ultralytics import YOLO
-
+from crop_monitor.jetson_yolo import YOLO  # [AWS 자동 반영] 모델 계산은 젯슨
 HEALTHY = "healthy"
 WHITE = (255, 255, 255)
 
