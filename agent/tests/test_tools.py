@@ -91,6 +91,12 @@ class MqttToolsTest(TmpDirMixin, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r["src"], self.fake.info["id"])
         self.assertTrue(r["src_matches_mac"])
 
+    async def test_cli_link_does_not_reuse_serve_client_id(self):
+        await rpc_cmd(self.s, self.spec, "Shelly.GetDeviceInfo", {}, "mqtt", None, None)
+        serve_id = MqttLink(self.s, ["CUBE001"]).client_id
+        ids = [c.client_id for c in self.broker.clients]
+        self.assertTrue(ids and all(i != serve_id and i.startswith(serve_id + "-cli") for i in ids), ids)
+
     async def test_rpc_redacts_secrets(self):
         orig = self.fake.handle
         self.fake.handle = lambda m, p: {"user": "i-1", "pass": "s3cret"} if m == "MQTT.GetConfig" else orig(m, p)

@@ -23,3 +23,7 @@ __pycache__/
 .venv/
 .vscode/
 .idea/
+
+# 백엔드 점검(scripts/backend_check.sh): 가상환경·결과
+.venv-check/
+_check/

@@ -25,6 +25,7 @@ Laya(decision_model)는 **경보**만 낸다(전원이 꺼져 있거나 데이�
 | [docs/00_설계.md](docs/00_설계.md) | 제약·구조·동작·장애·보안·실기 확인 목록(§13)·열린 질문(§14)·구현 상태(§17) |
 | [**docs/02_젯슨_배포_매뉴얼.md**](docs/02_젯슨_배포_매뉴얼.md) | **젯슨에 올리기** — 준비물·설정·띄우기·플러그 설정·확인·Laya 경보·운영·되돌리기·문제 해결 |
 | [docs/01_실기_확인_절차서.md](docs/01_실기_확인_절차서.md) | 전등으로 시작해 큐브까지 단계 A~E, 확인 항목 V1~V16 결과표 |
+| [docs/03_백엔드_검토_안내.md](docs/03_백엔드_검토_안내.md) | **백엔드 담당자용** — 서버에 붙는 연결·토픽·근거, 가짜 플러그로 브로커 시험(`scripts/backend_check.sh`), 질문 R1~R9 |
 
 ## 지금 상태 (2026-11-30)
 
@@ -52,7 +53,7 @@ docker compose up -d --build
 
 ```bash
 cd agent
-python -m unittest discover -s tests -t .      # 144 개. Windows 는 PYTHONUTF8=1
+python -m unittest discover -s tests -t .      # 145 개. Windows 는 PYTHONUTF8=1
 ```
 가짜 Shelly(`tests/fake_shelly.py`)·가짜 브로커(`tests/fake_broker.py`)는 설계가 기대는 동작만 흉내 낸다 — 실기 동작을 보증하지 않는다.
 
@@ -79,6 +80,7 @@ docker compose run --rm plug-agent python -m plugagent <명령>
 |---|---|
 | `device/helpai-estop.js` | 플러그에 올리는 래치 스크립트 (v3) |
 | `scripts/plug_check.sh` | 젯슨에서 확인 결과를 tar 하나로 묶기 (docs/02 §6-1) — 읽기만 |
+| `scripts/backend_check.sh` · `backend_check.py` · `fake_plug_mqtt.py` | 백엔드 점검 — 코드 시험 + 가짜 플러그로 실제 브로커·ACL 시험 (docs/03 §5) |
 | `agent/plugagent/` | plug-agent — LAN·MQTT 제어, 감시, 기록, 화면, 프로비저닝, 자동 탐색, Laya 경보 |
 | `agent/tests/` | 가짜 Shelly·가짜 브로커 시험 |
 | `verify/` | 실기 확인용 RPC 인자(JSON) · `verify.env.example` · `run_stage_b.ps1` |

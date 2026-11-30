@@ -64,6 +64,9 @@ async def connect_link(settings, cubes, timeout: float = 8.0):
     from .mqtt import MqttLink
 
     link = MqttLink(settings, cubes)
+    # 점검 명령은 serve 와 다른 client id 로 붙는다. 같은 id 면 브로커가 먼저 붙은 쪽(돌고 있는 serve,
+    # 또는 함께 띄운 watch)을 끊는다 — 젯슨은 host 망이라 호스트 이름까지 같다. (2026-11-30 점검 스크립트에서 발견)
+    link.client_id = "%s-cli%d" % (link.client_id, os.getpid() % 100000)
     link.start(asyncio.get_running_loop())
     t0 = time.time()
     while not link.connected:
