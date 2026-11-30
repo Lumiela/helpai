@@ -162,5 +162,77 @@ class NodeTest(unittest.TestCase):
             self.assertEqual(ls.llm_summary({}), {"narrative": None})
 
 
+# 2026-11-30 젯슨이 지금 쓰는 리포트(steps.draft 마크다운)를 쉬운 말로 다시 쓰기. 11/30 회차를 줄여 옮김
+JETSON = {
+    "cube": "CUBE001",
+    "period_start": "2026-11-29T02:00:00+09:00",
+    "period_end": "2026-11-30T02:00:00+09:00",
+    "graph": "임시 1단계(리포트 내용은 팀 회의 뒤 결정)",
+    "steps": {"draft": "\n".join([
+        "# 스마트팜 환경 모니터링 일일 리포트",
+        "",
+        "## 1. 종합 요약",
+        "LED 조명(100%)은 24시간 연속 가동되었으며 온도 저하, 심각한 저습도, 토양 과습이 관찰되었습니다.",
+        "",
+        "| 항목 | 센서 최소값 | 센서 최대값 | 적정 생육 범위 | 상태 판정 |",
+        "| :--- | :---: | :---: | :---: | :---: |",
+        "| **온도 (°C)** | 18.80 | 21.79 | 22.0 ~ 30.0 | **저온 지속** |",
+        "| **토양 수분 (%)** | 86.00 | 87.00 | 30.0 ~ 60.0 | **과습 지속** |",
+        "",
+        "## 4. 관리 및 조치 권고사항",
+        "1. **광주기(일장) 정상화** — 야간 암기(최소 2~4시간)를 준수하십시오.",
+    ])},
+}
+
+EASY = {
+    "headline": "어제는 큐브 안이 조금 춥고, 흙이 너무 촉촉했어요",
+    "summary": "온도는 18.8°C에서 21.8°C 사이로 좋아하는 범위(22~30°C)보다 낮았어요. 흙은 86~87%로 계속 젖어 있었어요. 조명은 24시간 내내 켜져 있었어요.",
+    "good": ["조명 밝기는 충분했어요"],
+    "watch": [{"text": "큐브 안이 조금 추웠어요", "evidence": "최저 18.8°C"}],
+    "todo": ["밤에는 2시간 이상 조명을 꺼 주세요", "물 주기는 잠시 쉬어 주세요"],
+    "compare": "",
+    "speech": "어제는 큐브 안이 조금 추웠어요. 밤에는 조명을 꺼 주세요.",
+}
+
+
+class JetsonDraftTest(unittest.TestCase):
+    def test_build_input_takes_draft(self):
+        f = ls.build_input(JETSON)
+        self.assertIn("18.80", f["draft"])
+        self.assertEqual(f["period"], {"start": JETSON["period_start"], "end": JETSON["period_end"]})
+        self.assertTrue(ls._draft_only(f))
+
+    def test_easy_rewrite_passes_check(self):
+        # 18.8 · 21.8 은 18.80 · 21.79 를 반올림한 값이라 통과
+        self.assertEqual(ls.check_narrative(EASY, ls.build_input(JETSON)), [])
+
+    def test_formal_or_jargon_is_rejected(self):
+        f = ls.build_input(JETSON)
+        problems = ls.check_narrative(dict(EASY, summary="야간 암기를 준수하십시오. 개선이 필요합니다."), f)
+        self.assertTrue(any("암기" in p for p in problems), problems)
+        self.assertTrue(any("말투" in p for p in problems), problems)
+
+    def test_rewrite_with_llm(self):
+        client = FakeClient(dict(EASY, summary="자동 제어(auto_mode)가 꺼져 있었습니다."), EASY)
+        n, meta = ls.summarize(ls.build_input(JETSON), client, model="m")
+        self.assertEqual(n["source"], "llm")
+        self.assertEqual(meta["attempts"], 2)
+        self.assertIn("draft", client.calls[0]["parts"][0]["text"])
+
+    def test_draft_only_without_llm_returns_none(self):
+        # 키가 없거나 실패하면 None → 웹이 마크다운을 직접 읽는다(빈약한 규칙 문장을 만들지 않음)
+        self.assertEqual(ls.summarize(ls.build_input(JETSON), None)[0], None)
+        n, _ = ls.summarize(ls.build_input(JETSON), FakeClient(GeminiError("x")), model="m")
+        self.assertIsNone(n)
+
+    def test_narrate_report(self):
+        out = ls.narrate_report(JETSON, client=FakeClient(EASY), model="m")
+        self.assertEqual(out["narrative"]["headline"], EASY["headline"])
+        self.assertEqual(out["steps"], JETSON["steps"])               # 원문은 그대로 둔다
+        self.assertNotIn("narrative", JETSON)                           # 입력을 바꾸지 않는다
+        with mock.patch.object(ls.keys, "read_key", return_value=None):
+            self.assertNotIn("narrative", ls.narrate_report(JETSON))    # 키가 없으면 그대로
+
+
 if __name__ == "__main__":
     unittest.main()

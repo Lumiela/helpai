@@ -34,6 +34,7 @@ from crop_monitor.gemini import GeminiClient, GeminiError, text_part
 from crop_monitor.state import PipelineState
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DRAFT_MAX_CHARS = 8000  # 젯슨 마크다운 리포트는 4~5KB. 혹시 길어도 이만큼만 넘긴다
 
 SYSTEM_PROMPT = """너는 스마트팜 큐브 "SMART CUBE"의 생육 도우미야. 입력 JSON은 큐브가 하루 동안 잰 기록과
 사진 분석 결과야. 이걸 처음 식물을 키우는 학생과 초보자가 읽을 짧은 리포트로 바꿔 줘.
@@ -46,7 +47,12 @@ SYSTEM_PROMPT = """너는 스마트팜 큐브 "SMART CUBE"의 생육 도우미�
 5. good 에는 잘된 점을 하나 이상 꼭 넣어. 걱정만 늘어놓지 마.
 6. in_range_pct 가 90 이상이면 "괜찮았어요"로 본다.
 7. speech 는 소리 내어 읽을 문장이야. 기호(°C, %, ·, 괄호)를 쓰지 말고 "도", "퍼센트"처럼 말로 쓰고, 짧은 문장으로 끊어.
-8. 정해진 JSON 형식으로만 답해."""
+8. 입력에 draft(전문가가 쓴 마크다운 리포트)가 있으면, 그 내용을 초보자용으로 쉽게 다시 써.
+   - "~습니다"체, 전문 용어(근부병, 암기, 명기, 광주기, 일장 등), 영어 변수명(auto_mode, fan1 등)은 쓰지 마.
+   - draft 의 권고 중 사용자가 화면에서 할 수 있는 것(조명 · 환기 · 물 주기 · 자동 돌보기 켜기 · 물통 · 화분 확인)만 todo 로 골라.
+     가습기 · 난방기처럼 큐브에 없는 장치를 사라는 말은 todo 에 넣지 마.
+   - 숫자는 draft 에 있는 것만 써. 반올림은 괜찮지만 새로 계산하지 마.
+9. 정해진 JSON 형식으로만 답해."""
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -65,7 +71,10 @@ SCHEMA: dict[str, Any] = {
 }
 
 BANNED = ("반드시 병", "죽었", "죽을", "확실히 병", "100% 병")
+# 초보자용 글에 남으면 안 되는 말(젯슨 전문가용 리포트에 자주 나옴)
+JARGON = ("근부병", "암기", "명기", "광주기", "일장", "auto_mode", "fan1", "fan2", "pump:")
 _NUM = re.compile(r"\d+(?:\.\d+)?")
+_FORMAL = re.compile(r"니다(?:[.!?\s]|$)|십시오")  # "~습니다 · ~합니다 · ~하십시오" 는 초보자용 말투가 아님
 _LABELS = {"temperature": "온도", "humidity": "습도", "soil_moisture": "흙 촉촉함", "lux_day": "낮 빛"}
 
 
@@ -108,14 +117,25 @@ def build_input(sensor_report: dict | None, crop_data: dict | None = None, previ
         facts["control"] = r["control"]
     if r.get("findings"):
         facts["findings"] = r["findings"]
+    # 젯슨이 지금 쓰는 리포트(2026-10 ~ 11, "임시 1단계"): result.steps.draft 에 전문가용 마크다운 한 편.
+    # 숫자 통계 JSON 이 없으므로 이 글 자체를 사실로 넘기고, LLM 은 쉬운 말로 다시 쓴다(숫자는 글에 있는 것만).
+    draft = ((r.get("steps") or {}).get("draft") or "").strip()
+    if draft:
+        facts["draft"] = draft[:DRAFT_MAX_CHARS]
+        if "period" not in facts and r.get("period_start") and r.get("period_end"):
+            facts["period"] = {"start": r["period_start"], "end": r["period_end"]}
     vision = _vision(crop_data)
     if vision:
         facts["vision"] = vision
     if previous and previous.get("headline"):
         facts["yesterday"] = {"headline": previous["headline"]}
-    if not any(k in facts for k in ("environment", "control", "vision")):
+    if not any(k in facts for k in ("environment", "control", "vision", "draft")):
         return {}
     return facts
+
+
+def _draft_only(facts: dict) -> bool:
+    return "draft" in facts and not any(k in facts for k in ("environment", "control", "vision"))
 
 
 # ── 검사 ────────────────────────────────────────────────────────────────
@@ -174,6 +194,11 @@ def check_narrative(n: Any, facts: dict) -> list[str]:
         for b in BANNED:
             if b in t:
                 problems.append(f"단정 표현 '{b}'")
+        for j in JARGON:
+            if j in t:
+                problems.append(f"어려운 말 '{j}'")
+    if _FORMAL.search(str(n.get("summary") or "") + " " + str(n.get("headline") or "")):
+        problems.append("말투가 ~니다 · ~십시오체")
     return problems
 
 
@@ -248,7 +273,7 @@ def summarize(facts: dict, client: Any | None = None, model: str | None = None) 
         return None, meta
     if client is None:
         meta["problems"].append("LLM 키 없음 → 규칙 문장")
-        return rule_narrative(facts), meta
+        return _fallback(facts), meta
     model = model or os.environ.get("LLM_REPORT_MODEL") or DEFAULT_MODEL
     meta["model"] = model
     prompt = "입력 JSON:\n" + json.dumps(facts, ensure_ascii=False)
@@ -265,7 +290,25 @@ def summarize(facts: dict, client: Any | None = None, model: str | None = None) 
             return _clean(n), meta
         meta["problems"] += problems
         prompt += "\n\n앞 답에서 고칠 점: " + "; ".join(problems[:5]) + "\n입력 JSON의 숫자만 써서 다시 답해."
-    return rule_narrative(facts), meta
+    return _fallback(facts), meta
+
+
+def _fallback(facts: dict) -> dict | None:
+    """LLM 을 못 쓸 때. 젯슨 마크다운만 있는 회차는 None — 웹(reportNarrative.draftNarrative)이 글을 직접 읽는다."""
+    return None if _draft_only(facts) else rule_narrative(facts)
+
+
+def narrate_report(result: dict, crop_data: dict | None = None, previous: dict | None = None,
+                   client: Any | None = None, model: str | None = None) -> dict:
+    """젯슨 app/report.py 에서 쓰는 한 줄짜리: 리포트 결과에 narrative(+ narrative_meta)를 붙인 새 dict.
+
+    client 를 안 주면 secrets/GEMINI_API_KEY 로 만든다. 쓸 글이 없으면 결과를 그대로 돌려준다.
+    """
+    facts = build_input(result, crop_data, previous)
+    narrative, meta = summarize(facts, client if client is not None else _client(), model)
+    if narrative is None:
+        return dict(result)
+    return {**result, "narrative": narrative, "narrative_meta": meta}
 
 
 def _client() -> GeminiClient | None:
