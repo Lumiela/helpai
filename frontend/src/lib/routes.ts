@@ -6,6 +6,7 @@
 //   /i/<iid>/devices         장치 연결
 //   /i/<iid>/logs            알림 이력 (+ 서버 상태·조작 기록)
 //   /i/<iid>/reports         AI 리포트 (2026-10-06: 리포트 간격 설정·회차 목록·재요청)
+//   /i/<iid>/camera          카메라 (2026-11-30 일반 사용자용: 최근 사진 · 지금 찍기)
 //   /i/<iid>/lab             카메라 점검 (개발자 도구가 켜졌을 때만, 2026-11-30 이름 바꿈)
 //   /i/<iid>/notify-lab      알림 API 테스트 (2026-11-30 따로 뺌. 개발자 도구가 켜졌을 때만)
 //
@@ -13,7 +14,7 @@
 
 import { instanceFromPath, instanceHome } from './instancePath';
 
-export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab';
+export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab' | 'camera';
 
 const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = {
   actuators: 'presets',
@@ -22,6 +23,7 @@ const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = 
   reports: 'reports',
   'notification-lab': 'lab',
   'notify-lab': 'notify-lab',
+  camera: 'camera',
 };
 
 const SEGMENT_TAB: Record<string, TabId> = Object.fromEntries(

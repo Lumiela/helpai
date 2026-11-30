@@ -29,6 +29,8 @@ test('탭 → 주소', () => {
   assert.equal(pathForTab('jetson-01', 'actuators'), '/i/jetson-01/presets');
   assert.equal(pathForTab('jetson-01', 'notification-lab'), '/i/jetson-01/lab');
   assert.equal(pathForTab('jetson-01', 'notify-lab'), '/i/jetson-01/notify-lab');
+  assert.equal(pathForTab('jetson-01', 'camera'), '/i/jetson-01/camera');
+  assert.deepEqual(parseInstanceRoute('/i/jetson-01/camera'), { iid: 'jetson-01', tab: 'camera', sn: null, known: true });
   assert.equal(pathForTab('jetson-01', 'reports'), '/i/jetson-01/reports');
   // 왕복
   for (const p of ['/i/jetson-01/', '/i/jetson-01/cubes/CUBE001', '/i/jetson-01/presets', '/i/jetson-01/logs']) {

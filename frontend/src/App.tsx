@@ -25,6 +25,8 @@ import { instanceDisplayName, instanceHome, loginUrl } from './lib/instancePath'
 import { parseInstanceRoute, pathForTab, type TabId } from './lib/routes';
 import { InstancePanel } from './components/InstancePanel';
 import { CameraLab } from './components/CameraLab';
+import { DevUnlockDialog } from './desk/DevUnlockDialog';
+import { devGate, isUnlocked, normalizeHash } from './lib/devAuth';
 import { ReportsPanel } from './components/ReportsPanel';
 import { SmartCubeApp } from './app2/SmartCubeApp';
 import { DeskDashboard } from './desk/DeskDashboard';
@@ -42,6 +44,19 @@ import {
 // 장치가 보고한 출력 상태가 진실이다. 명령이 거부되면 화면도 장치 상태로 되돌린다.
 
 const DEV_TOOLS_KEY = 'smartcube-dev-tools';
+// 2026-11-30 개발자 모드 비밀번호: 배포 서버 빌드 설정(.env)의 VITE_DEV_TOOLS_HASH(SHA-256). 없으면 배포에서는 잠김, 로컬 개발 서버는 열림
+const DEV_UNLOCK_KEY = 'smartcube-dev-unlock';
+const BUILD_ENV = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {};
+const DEV_HASH = normalizeHash(typeof BUILD_ENV.VITE_DEV_TOOLS_HASH === 'string' ? BUILD_ENV.VITE_DEV_TOOLS_HASH : null);
+const DEV_GATE = devGate(DEV_HASH, BUILD_ENV.DEV === true);
+
+function devUnlocked(): boolean {
+  try {
+    return isUnlocked(DEV_GATE, localStorage.getItem(DEV_UNLOCK_KEY), DEV_HASH);
+  } catch {
+    return DEV_GATE === 'open';
+  }
+}
 const CUBES_POLL_MS = 15_000; // 큐브 목록·백엔드 상태 확인 주기
 const CONTROL_DEBOUNCE_MS = 250; // 슬라이더를 끄는 동안 쌓인 변경을 명령 1건으로 모아 보낸다
 const SYNC_GRACE_MS = 4_000; // 명령이 받아들여진 뒤 다음 텔레메트리가 반영될 때까지 화면을 덮어쓰지 않는 시간
@@ -70,7 +85,7 @@ export interface BackendState {
 
 function readDevMode(): boolean {
   try {
-    return localStorage.getItem(DEV_TOOLS_KEY) === '1';
+    return localStorage.getItem(DEV_TOOLS_KEY) === '1' && devUnlocked();
   } catch {
     return false;
   }
@@ -134,6 +149,21 @@ export default function App() {
   const [discovered, setDiscovered] = useState<EdgeDevice[]>([]); // 알림 API(DiscoverMessage)로 등록된 것. 개발자 도구용
   const [logs, setLogs] = useState<NotificationLogItem[]>([]);
   const [devMode, setDevMode] = useState<boolean>(readDevMode);
+  const [askDev, setAskDev] = useState(false); // 개발자 모드 비밀번호 창
+  const toggleDev = () => {
+    if (devMode) setDevMode(false);
+    else if (devUnlocked()) setDevMode(true);
+    else setAskDev(true);
+  };
+  const unlockDev = () => {
+    try {
+      if (DEV_HASH) localStorage.setItem(DEV_UNLOCK_KEY, DEV_HASH);
+    } catch {
+      // 기억 못 해도 이번에는 켠다
+    }
+    setAskDev(false);
+    setDevMode(true);
+  };
   const [irrigationTimers] = useState(() => new IrrigationTimers());
   const [crops, setCrops] = useState<CropProfile[]>([]);
   const [cubeSettings, setCubeSettings] = useState<Record<string, CubeSettings>>({});
@@ -730,7 +760,7 @@ export default function App() {
       canStop={canStopAll}
       onEmergencyStop={handleEmergencyStop}
       devMode={devMode}
-      onToggleDev={() => setDevMode(!devMode)}
+      onToggleDev={toggleDev}
       canSignOut={auth.enabled}
       onSignOut={() => void auth.signOut()}
       banner={auth.access === 'operator' && (
@@ -765,12 +795,18 @@ export default function App() {
         ))}
 
         {/* 2026-11-30: 카메라 점검(/lab)과 알림 API 테스트(/notify-lab)를 다른 페이지로 나눔 */}
-        {activeTab === 'notification-lab' && devMode && authed && <CameraLab cubes={cubes} />}
+        {activeTab === 'notification-lab' && devMode && authed && <CameraLab cubes={cubes} admin />}
+
+        {/* 2026-11-30 사용자 결정: 카메라(최근 사진 · 지금 찍기)는 일반 사용자도 */}
+        {activeTab === 'camera' && (authed ? <CameraLab cubes={cubes} admin={false} /> : (
+          <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
+        ))}
 
         {/* 알림 라이브러리 시험(2026-11-30 사용자 결정: 배포에서도 개발자 도구를 켜면 보임) */}
         {activeTab === 'notify-lab' && devMode && <NotificationConsole />}
       </div>
       {devMode && <QuickNoticeFloatingTester zones={zones} onSimulateAlert={handleSimulateAlert} />}
+      {askDev && <DevUnlockDialog gate={DEV_GATE} hash={DEV_HASH} onUnlock={unlockDev} onClose={() => setAskDev(false)} />}
     </DeskPageFrame>
   );
 }

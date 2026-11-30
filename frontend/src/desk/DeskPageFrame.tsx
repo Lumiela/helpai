@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Camera, Code2, FileText, FlaskConical, Leaf, LogOut, Plug, RefreshCw, SlidersHorizontal, Sprout } from 'lucide-react';
+import { Bell, Camera, Code2, Image, FileText, FlaskConical, Leaf, LogOut, Plug, RefreshCw, SlidersHorizontal, Sprout } from 'lucide-react';
 import type { AppMenuItem } from '../lib/appMenu';
 import type { TabId } from '../lib/routes';
 import './desk.css';
@@ -13,6 +13,7 @@ const ICON: Partial<Record<TabId, React.ElementType>> = {
   actuators: SlidersHorizontal,
   reports: FileText,
   'notification-lab': Camera,
+  camera: Image,
   'notify-lab': FlaskConical,
 };
 

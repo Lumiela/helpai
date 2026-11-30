@@ -8,6 +8,8 @@ import {
 
 interface CameraLabProps {
   cubes: string[];
+  // true: 개발자 모드 '카메라 점검'(스테레오 · 배율 · 동시 촬영) · false: 일반 '카메라'(최근 사진 · 지금 찍기, 2026-11-30)
+  admin?: boolean;
 }
 
 function fmtTime(iso: string | null | undefined): string {
@@ -30,7 +32,7 @@ const ZOOM_SIZE: Record<number, string> = { 1: '2560×1920', 1.5: '1712×1280', 
 
 // 개발자 도구(알림 API 테스트) 안의 카메라 시험 (2026-09-29 사용자 지시): 즉시 촬영 + 최신 사진 조회.
 // 사진은 고객용이 아니므로 고객 화면에는 없고 여기서만 본다. 즉시 촬영은 소유자만(서버 규칙).
-export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
+export const CameraLab: React.FC<CameraLabProps> = ({ cubes, admin = true }) => {
   const auth = useAuth();
   const [cube, setCube] = useState<string>('');
   const [cams, setCams] = useState<CameraInfo[]>([]);
@@ -85,7 +87,7 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
     try {
       const r = await getSnapshots(cube, { cam: cam || undefined, limit: 6 });
       setRows(r.rows);
-      setLog(`목록 ${r.count}건 (큐브 ${r.cube}${r.camera ? `, 카메라 ${r.camera}` : ''})`);
+      setLog(admin ? `목록 ${r.count}건 (큐브 ${r.cube}${r.camera ? `, 카메라 ${r.camera}` : ''})` : r.count ? '' : '아직 찍힌 사진이 없어요.');
       const next: Record<string, string> = {};
       for (const row of r.rows) {
         const key = `${row.camera}/${row.path}`;
@@ -111,11 +113,11 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
   const snap = async () => {
     if (!cube) return;
     setBusy('snap');
-    setLog(`촬영 명령(배율 ${zoom}배)을 보내고 업로드를 기다리는 중(최대 60초)…`);
+    setLog(admin ? `촬영 명령(배율 ${zoom}배)을 보내고 업로드를 기다리는 중(최대 60초)…` : '사진을 찍고 있어요. 최대 1분쯤 걸려요…');
     try {
-      const r = await postSnapshotRequest(cube, cam || undefined, zoom);
+      const r = await postSnapshotRequest(cube, cam || undefined, admin ? zoom : 1);
       const z = r.zoom_pct ? `${r.zoom_pct / 100}배` : zoom !== 1 ? '1배 — 카메라가 배율을 적용하지 않음(펌웨어 확인)' : '1배';
-      setLog(`촬영 완료: ${r.camera} ${r.path} (${Math.round(r.bytes / 1024)}KB, ${fmtTime(r.taken_at)}, 배율 ${z})`);
+      setLog(admin ? `촬영 완료: ${r.camera} ${r.path} (${Math.round(r.bytes / 1024)}KB, ${fmtTime(r.taken_at)}, 배율 ${z})` : `사진을 찍었어요 · ${fmtTime(r.taken_at)}`);
       await list();
     } catch (e) {
       setLog(e instanceof BackendError ? `실패 (HTTP ${e.status}): ${e.message}` : e instanceof Error ? e.message : String(e));
@@ -150,6 +152,72 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
       setBusy(null);
     }
   };
+
+  // 일반 화면은 들어오자마자 최근 사진을 불러온다
+  const autoKey = admin || !cube || cams.length === 0 ? '' : `${cube}/${cam}`;
+  useEffect(() => {
+    if (autoKey) void list();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoKey]);
+
+  if (!admin) {
+    return (
+      <section className="cam-lab cam-user space-y-4" aria-labelledby="user-camera">
+        <div>
+          <h2 id="user-camera" className="text-lg font-semibold text-ink-strong">카메라</h2>
+          <p className="text-sm text-ink-muted mt-1">큐브 안 카메라가 찍은 사진을 볼 수 있어요. 지금 모습이 궁금하면 '지금 찍기'를 눌러 보세요.</p>
+        </div>
+        <div className="panel p-5 flex flex-wrap items-center gap-2 text-sm">
+          {cubes.length > 1 && (
+            <label className="flex items-center gap-2">
+              <span className="text-ink-muted">큐브</span>
+              <select value={cube} onChange={(e) => setCube(e.target.value)} aria-label="큐브">
+                {cubes.map((sn) => <option key={sn} value={sn}>{sn}</option>)}
+              </select>
+            </label>
+          )}
+          {cams.length > 1 && (
+            <label className="flex items-center gap-2">
+              <span className="text-ink-muted">카메라</span>
+              <select value={cam} onChange={(e) => setCam(e.target.value)} aria-label="카메라">
+                <option value="">전체</option>
+                {cams.map((c, i) => <option key={c.sn} value={c.sn}>{i + 1}번 카메라</option>)}
+              </select>
+            </label>
+          )}
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void snap()} disabled={busy !== null || !cube || cams.length === 0 || !auth.canControl}>
+            <Camera className="w-4 h-4" aria-hidden="true" />
+            <span>{busy === 'snap' ? '찍는 중…' : '지금 찍기'}</span>
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void list()} disabled={busy !== null || !cube}>
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            <span>{busy === 'list' ? '불러오는 중…' : '새로 고침'}</span>
+          </button>
+          {cubes.length > 0 && cams.length === 0 && <span className="text-xs text-ink-muted">이 큐브에 연결된 카메라가 없어요.</span>}
+          {!auth.canControl && <span className="text-xs text-ink-muted">지금 찍기는 큐브 주인만 할 수 있어요.</span>}
+        </div>
+        {log && <p className="cam-log">{log}</p>}
+        {rows.length > 0 && (
+          <ul className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {rows.map((row) => {
+              const key = `${row.camera}/${row.path}`;
+              const url = thumbs[key];
+              return (
+                <li key={key} className="panel p-2 text-xs flex flex-col gap-1">
+                  {url ? (
+                    <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={`${fmtTime(row.taken_at)} 사진`} className="w-full rounded" /></a>
+                  ) : (
+                    <div className="h-24 rounded bg-inset flex items-center justify-center text-ink-muted">불러오는 중…</div>
+                  )}
+                  <span className="text-ink-muted">{fmtTime(row.taken_at)}{row.trigger === 'manual' || row.trigger === 'request' ? ' · 직접 찍음' : ''}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className="cam-lab space-y-4" aria-labelledby="api-camera">
