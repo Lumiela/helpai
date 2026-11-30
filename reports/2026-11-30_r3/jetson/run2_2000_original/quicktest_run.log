@@ -1,0 +1,106 @@
+== start 2026-11-30 19:57:52
+7d9c6a5 manual/08 담당자 회신 양식 — 1차(설치 전 허락·장비) · 2차(결과 tar 두 개 + 눈 확인)
+laya-edge
+laya-edge 멈춤 19:58:07
+
+== 1/7 젯슨 상태 기록 → /home/helphyai/laya-check/env.txt
+  ❌ L4T R35 가 아니다 — 
+'import sitecustomize' failed; use -v for traceback
+  ❌ Python 이 3.8 이 아니다 (Python 2.7.18) — venv 를 켰는가?
+  ✅ 여유 메모리 5866 MB
+
+== 2/7 onnxruntime-gpu
+  ⛔ onnxruntime 을 못 불러온다: 'import sitecustomize' failed; use -v for traceback
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ImportError: No module named onnxruntime — manual/05 §4 휠 설치 — 여기서 멈춘다 (manual/04 젯슨 GPU · manual/05 §13)
+quicktest 종료 코드 2
+ls: cannot access '/home/helphyai/jetson_result_2026-11-30_r3.tar': No such file or directory
+laya-edge
+laya-edge 다시 켬 19:58:14
+== end 2026-11-30 19:58:14
+== 두 번째 시도 19:58:50
+== start 2026-11-30 19:58:50
+7d9c6a5 manual/08 담당자 회신 양식 — 1차(설치 전 허락·장비) · 2차(결과 tar 두 개 + 눈 확인)
+laya-edge
+laya-edge 멈춤 19:59:01
+
+== 1/7 젯슨 상태 기록 → /home/helphyai/laya-check/env.txt
+  ❌ L4T R35 가 아니다 — 
+'import sitecustomize' failed; use -v for traceback
+  ❌ Python 이 3.8 이 아니다 (Python 2.7.18) — venv 를 켰는가?
+  ✅ 여유 메모리 5864 MB
+
+== 2/7 onnxruntime-gpu
+  ⛔ onnxruntime 을 못 불러온다: 'import sitecustomize' failed; use -v for traceback
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ImportError: No module named onnxruntime — manual/05 §4 휠 설치 — 여기서 멈춘다 (manual/04 젯슨 GPU · manual/05 §13)
+quicktest 종료 코드 2
+ls: cannot access '/home/helphyai/jetson_result_2026-11-30_r3.tar': No such file or directory
+laya-edge
+laya-edge 다시 켬 19:59:07
+== end 2026-11-30 19:59:07
+== 세 번째 시도(고친 판) 20:00:06
+== start 2026-11-30 20:00:06
+7d9c6a5 manual/08 담당자 회신 양식 — 1차(설치 전 허락·장비) · 2차(결과 tar 두 개 + 눈 확인)
+laya-edge
+laya-edge 멈춤 20:00:18
+
+== 1/7 젯슨 상태 기록 → /home/helphyai/laya-check/env.txt
+  ✅ L4T R35 (JetPack 5)
+  ✅ Python 3.8
+  ✅ 여유 메모리 5853 MB
+
+== 2/7 onnxruntime-gpu
+  1.16.1 TensorrtExecutionProvider,CUDAExecutionProvider,CPUExecutionProvider
+  ✅ CUDA 실행 제공자 있음
+
+== 3/7 받은 파일 해시 (/data/laya/incoming)
+  ✅ 묶음 해시 일치
+  ✅ 꾸러미 해시 일치
+
+== 4/7 풀기 (/data/laya/models/2026-11-30_r3 · /home/helphyai/laya-check) — current 링크는 그대로
+  ✅ 묶음 안 파일 해시 OK
+  ✅ precision fp16, revision 2026-11-30_r3
+  ✅ 꾸러미 → /home/helphyai/laya-check
+
+== 5/7 키트 시험 (Python 3.8)
+  ✅ tests.test_onnx_sequence OK
+
+== 6/7 실측 A — CUDA (필수, 약 10 분)
+장비 # R35 (release), REVISION: 6.5, GCID: 46196569, BOARD: t186ref, EABI: aarch64, DATE: Wed Jul  1 09:42:50 UTC 2026 · python 3.8.10 · onnxruntime 1.16.1
+있는 실행 제공자: ['TensorrtExecutionProvider', 'CUDAExecutionProvider', 'CPUExecutionProvider']
+Traceback (most recent call last):
+  File "edge/gpu_bench.py", line 178, in <module>
+    sys.exit(main())
+  File "edge/gpu_bench.py", line 112, in main
+    p = OnnxPredictor(a.model_dir, providers=[x.strip() for x in a.providers.split(",") if x.strip()],
+  File "/home/helphyai/helpai-decision/helpai_decide/onnx_predictor.py", line 301, in __init__
+    self.session = ort.InferenceSession(str(d / "laya.onnx"), sess_options=so, providers=use)
+  File "/opt/laya-noopt/sitecustomize.py", line 12, in _session
+    return _real(path, sess_options=so, providers=providers, *a, **k)
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 419, in __init__
+    self._create_inference_session(providers, provider_options, disabled_optimizers)
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 452, in _create_inference_session
+    sess = C.InferenceSession(session_options, self._model_path, True, self._read_config_from_model)
+onnxruntime.capi.onnxruntime_pybind11_state.Fail: [ONNXRuntimeError] : 1 : FAIL : Load model from /data/laya/models/2026-11-30_r3/laya.onnx failed:/tmp/onnxruntime/onnxruntime/core/graph/model.cc:149 onnxruntime::Model::Model(onnx::ModelProto&&, const PathString&, const IOnnxRuntimeOpSchemaRegistryList*, const onnxruntime::logging::Logger&, const onnxruntime::ModelOptions&) Unsupported model IR version: 10, max supported IR version: 9
+
+  ❌ bench_cuda 판정 미달 — /home/helphyai/laya-check/bench_cuda.json
+  ❌ predict 실패 — /home/helphyai/laya-check/predict_cuda.log
+  ❌ 집 PC 와 일치 미달 — /home/helphyai/laya-check/compare_cuda.txt
+FileNotFoundError: [Errno 2] No such file or directory: '/home/helphyai/laya-check/pred_jetson_cuda.jsonl'
+
+== 7/7 결과 묶기 → /home/helphyai/jetson_result_2026-11-30_r3.tar
+적재 뒤 장비 여유 메모리: None MB — ❌
+  ❌ 적재 뒤 여유 메모리 < 1,024 MB 또는 못 읽음 — summary.txt
+tar: bench_*.json: Cannot stat: No such file or directory
+tar: pred_jetson_*.jsonl: Cannot stat: No such file or directory
+tar: Exiting with failure status due to previous errors
+
+결과: ❌ 미달 4 건 — 그래도 /home/helphyai/jetson_result_2026-11-30_r3.tar 를 그대로 돌려준다 (판정은 manual/05 §11).
+quicktest 종료 코드 4
+-rw-r--r-- 1 helphyai helphyai 20480 11월 30 20:00 /home/helphyai/jetson_result_2026-11-30_r3.tar
+laya-edge
+laya-edge 다시 켬 20:01:00
+== end 2026-11-30 20:01:00

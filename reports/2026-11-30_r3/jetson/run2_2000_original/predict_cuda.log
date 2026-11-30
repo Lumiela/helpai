@@ -1,0 +1,21 @@
+Traceback (most recent call last):
+  File "/usr/lib/python3.8/runpy.py", line 194, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/usr/lib/python3.8/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/home/helphyai/helpai-decision/helpai_decide/__main__.py", line 5, in <module>
+    sys.exit(main())
+  File "/home/helphyai/helpai-decision/helpai_decide/cli.py", line 377, in main
+    rc = a.fn(a)
+  File "/home/helphyai/helpai-decision/helpai_decide/cli.py", line 137, in cmd_predict
+    p = OnnxPredictor(a.onnx_dir, providers=[x.strip() for x in a.providers.split(",") if x.strip()],
+  File "/home/helphyai/helpai-decision/helpai_decide/onnx_predictor.py", line 301, in __init__
+    self.session = ort.InferenceSession(str(d / "laya.onnx"), sess_options=so, providers=use)
+  File "/opt/laya-noopt/sitecustomize.py", line 12, in _session
+    return _real(path, sess_options=so, providers=providers, *a, **k)
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 419, in __init__
+    self._create_inference_session(providers, provider_options, disabled_optimizers)
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 452, in _create_inference_session
+    sess = C.InferenceSession(session_options, self._model_path, True, self._read_config_from_model)
+onnxruntime.capi.onnxruntime_pybind11_state.Fail: [ONNXRuntimeError] : 1 : FAIL : Load model from /data/laya/models/2026-11-30_r3/laya.onnx failed:/tmp/onnxruntime/onnxruntime/core/graph/model.cc:149 onnxruntime::Model::Model(onnx::ModelProto&&, const PathString&, const IOnnxRuntimeOpSchemaRegistryList*, const onnxruntime::logging::Logger&, const onnxruntime::ModelOptions&) Unsupported model IR version: 10, max supported IR version: 9
+
