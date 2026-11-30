@@ -1,14 +1,14 @@
-# 젯슨 GPU 실측 체크리스트 — r3 (`2026-11-30_r3`, FP16) · 한 장
+# 젯슨 GPU 실측 체크리스트 — r3 (`2026-11-30_r3-op17`, FP16) · 한 장
 
 자세한 설명·문제 해결은 [manual/05](05_젯슨_GPU_실측.md)(§ 번호) · [manual/04 "젯슨 — GPU 실측"](04_문제해결.md). **운영(laya-edge·`current`·수집기)은 바꾸지 않는다.**
 ②~⑤ 는 `bash scripts/jetson_quicktest.sh` 가 한 번에 한다(venv·휠 설치 뒤) — 담당자에게 넘길 때는 [manual/07](07_담당자_인수인계_젯슨_테스트.md).
 
 ## ① 출발 전 — 집 PC (§1)
 - [ ] 코드 push 됨 (`decision_model`, r3 로 갱신한 커밋 이후 — `edge/gpu_server.py` 가 있어야 함) — 젯슨은 `git pull` 로 받는다
-- [ ] 묶음 `bundles/2026-11-30_r3.tar` (810 MB) · 꾸러미 `bundles/2026-11-30_r3_jetson_check.tar` (1 MB) 있음 — 없으면 `python scripts\jetson_check_kit.py --rev 2026-11-30_r3 --data data\dataset_r3 --n 200`
+- [ ] 묶음 `bundles/2026-11-30_r3-op17.tar` (810 MB) · 꾸러미 `bundles/2026-11-30_r3-op17_jetson_check.tar` (1 MB) 있음 — 없으면 `python scripts\jetson_check_kit.py --rev 2026-11-30_r3-op17 --data data\dataset_r3 --n 200`
 - [ ] 두 tar 를 젯슨 `/data/laya/incoming/` 로 (`scp` 또는 USB)
 - [ ] 젯슨 관리자 허락(Q13): onnxruntime-gpu 휠 설치 · 필요하면 `nvidia-jetpack` · 측정 중 전원 모드
-- 묶음 SHA256 = `97ea80b62b52b15c5cf3dfb07619d2803d1f35124e1b5b29bd110e6dda6436fd`
+- 묶음 SHA256 = `e6048ef063aff34f26b4cc53c0e4e7c1c9e54d68f6265decf276c1ad2cef7bc0`
 
 ## ② 젯슨 준비 (§2~6)
 - [ ] `cat /etc/nv_tegra_release` → **R35.x** · `python3 --version` → **3.8.x**
@@ -20,13 +20,13 @@
 - [ ] Jetson Zoo 의 JetPack 5.1.x · cp38 **onnxruntime_gpu** 휠 설치 (`cp38m` 이면 `cp38` 로 이름 바꿈)
 - [ ] `python -c "import onnxruntime as o; print(o.get_available_providers())"` → **`CUDAExecutionProvider` 있음**
 - [ ] `cd ~/helpai-decision && git pull` → `ls edge/gpu_bench.py` 있음
-- [ ] `sha256sum /data/laya/incoming/2026-11-30_r3.tar` = 위 값
-- [ ] `cd /data/laya/models && sudo tar -xf /data/laya/incoming/2026-11-30_r3.tar` → `(cd 2026-11-30_r3 && sha256sum -c --quiet SHA256SUMS && echo 해시 OK)`
-- [ ] `mkdir -p ~/laya-check && tar -xf /data/laya/incoming/2026-11-30_r3_jetson_check.tar -C ~/laya-check --strip-components=1`
+- [ ] `sha256sum /data/laya/incoming/2026-11-30_r3-op17.tar` = 위 값
+- [ ] `cd /data/laya/models && sudo tar -xf /data/laya/incoming/2026-11-30_r3-op17.tar` → `(cd 2026-11-30_r3-op17 && sha256sum -c --quiet SHA256SUMS && echo 해시 OK)`
+- [ ] `mkdir -p ~/laya-check && tar -xf /data/laya/incoming/2026-11-30_r3-op17_jetson_check.tar -C ~/laya-check --strip-components=1`
 - [ ] `python -m unittest tests.test_onnx_sequence` → **14 개 OK**
 - [ ] ⚠ `current` 링크는 **그대로**
 
-## ③ 실측 A — CUDA, 필수 (§7) · `M=/data/laya/models/2026-11-30_r3; C=~/laya-check`
+## ③ 실측 A — CUDA, 필수 (§7) · `M=/data/laya/models/2026-11-30_r3-op17; C=~/laya-check`
 - [ ] 창 2: `tegrastats --interval 1000 | tee $C/tegrastats_cuda.log`
 - [ ] `python edge/gpu_bench.py --model-dir $M --providers cuda,cpu --rows $C/test200.jsonl --n 50 --out $C/bench_cuda.json`
 - [ ] `python -m helpai_decide predict --onnx-dir $M --providers cuda,cpu --data $C/test200.jsonl --out $C/pred_jetson_cuda.jsonl`
@@ -41,12 +41,12 @@
 | 적재 뒤 장비 여유 메모리 | **≥ 1,024 MB** | — | | ☐ |
 
 ## ④ 선택 (§8~9)
-- [ ] TensorRT: `--providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-30_r3` 로 bench **두 번**(1 번째 = 엔진 만들기, 2 번째 값을 씀) → predict · compare
+- [ ] TensorRT: `--providers tensorrt,cuda,cpu --trt-cache /data/laya/trt_cache/2026-11-30_r3-op17` 로 bench **두 번**(1 번째 = 엔진 만들기, 2 번째 값을 씀) → predict · compare
 - [ ] CPU 참고: `gpu_bench.py --providers cpu --threads 6 --warmup 1 --n 5`
 - [ ] (선택) 최대 전원 모드로 A 다시 — 전후 `jetson_clocks --store` / `--restore`
 
 ## ⑤ 마무리 (§10~12)
-- [ ] `cd $C && tar -cf ~/jetson_result_2026-11-30_r3.tar bench_*.json compare_*.txt tegrastats_*.log pred_jetson_*.jsonl`
+- [ ] `cd $C && tar -cf ~/jetson_result_2026-11-30_r3-op17.tar bench_*.json compare_*.txt tegrastats_*.log pred_jetson_*.jsonl`
 - [ ] 집 PC 로 가져와 `reports/2026-11-30_r3/jetson/` 에 풀고 `README.md` 기록 표(§10) 채움 → 커밋 (push 는 승인 뒤)
 - [ ] 전원 모드를 바꿨다면 되돌림 · `deactivate`
 - [ ] docs/06 §2 상태표 · §8 결정 기록에 판정

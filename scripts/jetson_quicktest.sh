@@ -11,9 +11,20 @@
 # 끝나면 ~/jetson_result_<rev>.tar 하나가 남는다 → 그 파일만 돌려준다.
 set -uo pipefail
 
-REV="${REV:-2026-11-30_r3}"
-BUNDLE_SHA="97ea80b62b52b15c5cf3dfb07619d2803d1f35124e1b5b29bd110e6dda6436fd"
-KIT_SHA="b5494a50368eb4f8b0eb2f6f6efc53c503929bdf76c1e597430f58ad70f8290e"
+# 2026-12-01: r3 와 같은 가중치를 opset 17 · IR 9 로 다시 내보낸 묶음 — 젯슨 onnxruntime 1.16 이 그래프 최적화를 켠 채 읽는다
+# (원래 r3 묶음은 IR 10 이라 1.16 이 못 읽었다 · reports/2026-11-30_r3/jetson). 원래 것을 재려면 REV=2026-11-30_r3
+REV="${REV:-2026-11-30_r3-op17}"
+case "$REV" in
+  2026-11-30_r3-op17) BUNDLE_SHA="e6048ef063aff34f26b4cc53c0e4e7c1c9e54d68f6265decf276c1ad2cef7bc0"
+                      KIT_SHA="2d19d1e1dd2e1d7a7141b4fd3b0afb69d012ac40008654e84095ea523d74dfc2" ;;
+  2026-11-30_r3)      BUNDLE_SHA="97ea80b62b52b15c5cf3dfb07619d2803d1f35124e1b5b29bd110e6dda6436fd"
+                      KIT_SHA="b5494a50368eb4f8b0eb2f6f6efc53c503929bdf76c1e597430f58ad70f8290e" ;;
+  *) BUNDLE_SHA="${BUNDLE_SHA:?REV=$REV 의 BUNDLE_SHA 를 주어야 한다}"; KIT_SHA="${KIT_SHA:?KIT_SHA 도}" ;;
+esac
+# 컨테이너 안처럼 python 이 2.7 이면 python3 을 쓴다 (11-30 담당자 실측에서 막힌 곳)
+if python -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null; then :; else
+  python() { python3 "$@"; }
+fi
 INCOMING="${1:-/data/laya/incoming}"
 MODELS="${MODELS:-/data/laya/models}"
 M="$MODELS/$REV"
