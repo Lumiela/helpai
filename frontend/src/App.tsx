@@ -44,11 +44,11 @@ import {
 // 장치가 보고한 출력 상태가 진실이다. 명령이 거부되면 화면도 장치 상태로 되돌린다.
 
 const DEV_TOOLS_KEY = 'smartcube-dev-tools';
-// 2026-11-30 개발자 모드 비밀번호: 배포 서버 빌드 설정(.env)의 VITE_DEV_TOOLS_HASH(SHA-256). 없으면 배포에서는 잠김, 로컬 개발 서버는 열림
+// 2026-11-30 개발자 모드 비밀번호: 배포 서버 빌드 설정(.env)의 VITE_DEV_TOOLS_HASH(SHA-256). 없으면 비밀번호 없이 열림(2026-11-30 사용자 결정)
 const DEV_UNLOCK_KEY = 'smartcube-dev-unlock';
 const BUILD_ENV = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {};
 const DEV_HASH = normalizeHash(typeof BUILD_ENV.VITE_DEV_TOOLS_HASH === 'string' ? BUILD_ENV.VITE_DEV_TOOLS_HASH : null);
-const DEV_GATE = devGate(DEV_HASH, BUILD_ENV.DEV === true);
+const DEV_GATE = devGate(DEV_HASH);
 
 function devUnlocked(): boolean {
   try {

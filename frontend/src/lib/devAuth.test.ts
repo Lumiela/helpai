@@ -9,12 +9,11 @@ test('sha256Hex 는 표준 SHA-256 16진수', async () => {
   assert.equal(await sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 });
 
-test('해시가 있으면 비밀번호, 없으면 로컬만 열림 · 배포는 잠김', () => {
-  assert.equal(devGate(H, false), 'password');
-  assert.equal(devGate(H, true), 'password');
-  assert.equal(devGate('', true), 'open');
-  assert.equal(devGate(undefined, false), 'locked');
-  assert.equal(devGate('cube1234', false), 'locked'); // 해시가 아닌 값(평문)은 무시
+test('해시가 있으면 비밀번호, 없으면 비밀번호 없이 열림', () => {
+  assert.equal(devGate(H), 'password');
+  assert.equal(devGate(''), 'open');
+  assert.equal(devGate(undefined), 'open');
+  assert.equal(devGate('cube1234'), 'open'); // 해시가 아닌 값(평문)은 무시
   assert.equal(normalizeHash(` ${H.toUpperCase()} `), H);
 });
 

@@ -1,7 +1,7 @@
 // 개발자 모드 비밀번호 (2026-11-30 사용자 결정: 서버 설정값으로).
 // 비밀번호 자체는 저장소에 두지 않는다. 배포 서버의 빌드 설정(.env)에 SHA-256 해시만 넣는다:
 //   VITE_DEV_TOOLS_HASH=<64자리 16진수>   (만들기: node 개발용도구/개발자비번해시.mjs 비밀번호)
-// 해시가 없으면 배포 사이트에서는 개발자 모드가 잠긴다. 로컬 개발 서버(npm run dev)에서는 그냥 열린다.
+// 해시가 없으면 비밀번호 없이 열린다(2026-11-30 사용자 결정: "비밀번호는 일단 넣지 말고 풀어줘"). 해시를 넣으면 그때부터 비밀번호를 묻는다.
 // 주의: 화면에서만 막는 장치다. 실제 권한(촬영 · 조작 등)은 서버가 따로 확인한다.
 
 export type DevGate = 'open' | 'password' | 'locked';
@@ -13,10 +13,9 @@ export function normalizeHash(hash: string | null | undefined): string | null {
   return HEX64.test(h) ? h : null;
 }
 
-// open: 비밀번호 없이 켜짐(로컬 개발) · password: 비밀번호를 물음 · locked: 켤 수 없음(배포인데 해시 없음)
-export function devGate(hash: string | null | undefined, localDev: boolean): DevGate {
-  if (normalizeHash(hash)) return 'password';
-  return localDev ? 'open' : 'locked';
+// open: 비밀번호 없이 켜짐(해시 없음) · password: 비밀번호를 물음. locked 는 지금 쓰지 않는다(잠그려면 여기서 돌려주면 됨)
+export function devGate(hash: string | null | undefined): DevGate {
+  return normalizeHash(hash) ? 'password' : 'open';
 }
 
 // 한 번 맞히면 이 브라우저에 해시를 기억해 둔다. 서버 해시가 바뀌면 다시 묻는다.
