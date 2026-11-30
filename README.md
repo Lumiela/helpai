@@ -52,7 +52,7 @@ docker compose up -d --build
 
 ```bash
 cd agent
-python -m unittest discover -s tests -t .      # 136 개. Windows 는 PYTHONUTF8=1
+python -m unittest discover -s tests -t .      # 144 개. Windows 는 PYTHONUTF8=1
 ```
 가짜 Shelly(`tests/fake_shelly.py`)·가짜 브로커(`tests/fake_broker.py`)는 설계가 기대는 동작만 흉내 낸다 — 실기 동작을 보증하지 않는다.
 
@@ -71,12 +71,14 @@ docker compose run --rm plug-agent python -m plugagent <명령>
 | `status --cube CUBE001` | 한 플러그 상태 |
 | `rpc --cube CUBE001 [--via lan\|mqtt] Method [key=value …]` | RPC 하나 (실기 확인용) |
 | `watch --cube CUBE001 [--seconds 60]` | 클라우드에서 플러그 토픽 받아 보기 |
+| `report [--since YYYY-MM-DD] [--out DIR]` | 기록으로 단계 C 근거 표 + MAC·주소·이름을 가린 기록 (`scripts/plug_check.sh` 가 부른다) |
 
 ## 폴더
 
 | | |
 |---|---|
 | `device/helpai-estop.js` | 플러그에 올리는 래치 스크립트 (v3) |
+| `scripts/plug_check.sh` | 젯슨에서 확인 결과를 tar 하나로 묶기 (docs/02 §6-1) — 읽기만 |
 | `agent/plugagent/` | plug-agent — LAN·MQTT 제어, 감시, 기록, 화면, 프로비저닝, 자동 탐색, Laya 경보 |
 | `agent/tests/` | 가짜 Shelly·가짜 브로커 시험 |
 | `verify/` | 실기 확인용 RPC 인자(JSON) · `verify.env.example` · `run_stage_b.ps1` |

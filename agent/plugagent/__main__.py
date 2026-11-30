@@ -8,6 +8,7 @@
   python -m plugagent rpc       --cube CUBE001 [--via lan|mqtt] [--host <주소>] [--no-auth] Method [key=value …]
   python -m plugagent watch     --cube CUBE001 [--seconds 60]   (클라우드에서 플러그 토픽 받아 보기)
   python -m plugagent discover  [--subnet 192.168.0.0/24]       (LAN 의 Shelly 를 훑어 MAC·주소 표로)
+  python -m plugagent report    [--since 2026-12-01] [--out DIR] (기록으로 단계 C 근거 표 + 가린 기록, 돌려줄 결과용)
 
 공통: --env <파일> 로 KEY=VALUE 파일을 읽는다(노트북에서 .env 그대로).
 설정은 환경변수(.env)와 PLUGS_FILE(기본 $DATA_DIR/plugs.yaml). 비밀은 명령줄 인자로 받지 않는다.
@@ -16,6 +17,7 @@ import argparse
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 from .config import ConfigError, load_plugs, load_settings, plugs_by_cube, read_script
 from .controller import Plug
@@ -196,6 +198,9 @@ def main(argv=None):
     w = sub.add_parser("watch")
     w.add_argument("--cube", required=True)
     w.add_argument("--seconds", type=float, default=60)
+    rp = sub.add_parser("report")
+    rp.add_argument("--since", help="이 날짜(YYYY-MM-DD, KST) 기록부터")
+    rp.add_argument("--out", help="결과 폴더 (기본 $DATA_DIR/report)")
     a = ap.parse_args(argv)
     try:
         if a.env:
@@ -217,6 +222,12 @@ def main(argv=None):
             asyncio.run(_watch(a, s))
         elif a.cmd == "discover":
             asyncio.run(_discover(a, s))
+        elif a.cmd == "report":
+            from .report import build
+            out = Path(a.out) if a.out else s.data_dir / "report"
+            res = build(s, out, since=a.since)
+            print((out / "summary.txt").read_text(encoding="utf-8"), end="")
+            print("결과 폴더: %s (기록 %d 줄)" % (out, res["lines"]))
     except (ConfigError, ProvisionError, ShellyError, RuntimeError, ValueError, OSError) as e:
         print("오류: %s" % e, file=sys.stderr)
         return 2
