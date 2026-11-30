@@ -716,33 +716,7 @@ const GLOBAL = [
     provisionConnect(p, board);
     return provisionView(p);
   }],
-  // 2026-11-30 큐브 전원 플러그(서버 nginx /plug-api/ → plug-agent) 흉내. 플러그는 첫 큐브에만.
-  //   critical 모드 = Laya 센서·배선 이상 경보 + 자동으로 끔, offline 모드 = 플러그에 닿지 않음
-  ['GET', /^\/plug-api\/health$/, () => ({ ok: true, version: 'mock', plugs: 1, locked: false })],
-  ['GET', /^\/plug-api\/plugs\/([^/]+)$/, (ctx) => plugView(sn(ctx))],
-  ['POST', /^\/plug-api\/plugs\/([^/]+)\/(on|off)$/, (ctx) => {
-    if (sn(ctx) !== CUBE_SNS[0]) return notFound(`허용 목록에 없는 큐브: ${sn(ctx)}`);
-    if (offline()) return status({ detail: '플러그에 닿지 않는다' }, 502);
-    plug.output = ctx.m[2] === 'on';
-    plug.source = 'WS_in';
-    if (plug.output) plug.autoOff = false;
-    log(`플러그 ${sn(ctx)} → ${ctx.m[2]} (by ${ctx.body.by ?? '?'})`);
-    return { cube: sn(ctx), ok: true, output: plug.output, path: 'mqtt' };
-  }],
-  ['GET', /^\/plug-api\/alerts$/, () => {
-    if (MODE === 'critical' && plug.output && !plug.autoOff) { plug.output = false; plug.source = 'WS_in'; plug.autoOff = true; }
-    const alerts = plug.autoOff ? [{ t: nowS() - 90, cube: CUBE_SNS[0], reason: 'data_suspect', kind: 'stop_suggest', confidence: 0.93, action: { auto_off: 'ok' } }] : [];
-    return { enabled: true, auto_off_laya: true, alerts, suppressed: plug.output ? {} : { [CUBE_SNS[0]]: 'power_off' } };
-  }],
 ];
-
-const plug = { output: true, source: 'init', autoOff: false };
-function plugView(cube) {
-  if (cube !== CUBE_SNS[0]) return notFound(`허용 목록에 없는 큐브: ${cube}`);
-  if (offline()) return { cube, reachable: false, error: 'unreachable: mqtt timeout' };
-  return { cube, reachable: true, path: 'mqtt', output: plug.output, source: plug.source,
-    apower: plug.output ? 42.5 + Math.random() * 3 : 0, voltage: 228.6, current: plug.output ? 0.19 : 0, errors: [], estop: false, at: nowS() };
-}
 
 const INSTANCE = [
   ['GET', /^\/me$/, () => me()],
