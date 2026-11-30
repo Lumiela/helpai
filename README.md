@@ -36,6 +36,7 @@ ONNX 묶음 → 젯슨 Xavier NX 에서 **추론만** 하는 `laya-edge` → 규
 | | [**manual/05_젯슨_GPU_실측.md**](manual/05_젯슨_GPU_실측.md) | **젯슨 GPU(FP16) 실측** — 집 PC 준비물 · onnxruntime-gpu(Jetson Zoo) · CUDA/TensorRT/CPU 측정 · 집 PC 와 답 비교 · 기록 양식 · 판정 |
 | | [manual/05_젯슨_GPU_실측_체크리스트.md](manual/05_젯슨_GPU_실측_체크리스트.md) | 위 실측의 **한 장 체크리스트** (현장용) |
 | | [**manual/06_이식_배포_한눈에.md**](manual/06_이식_배포_한눈에.md) | **젯슨에 한 번 가서 끝내는 순서** — 옮길 것·허락별 분기·실측 → GPU laya-edge → 수집기 → plug-agent · 전체 확인 · 되돌리기 · 다른 현장으로 이식 |
+| | [**07_담당자_인수인계_젯슨_테스트.md**](manual/07_담당자_인수인계_젯슨_테스트.md) | **담당자에게 넘길 때** — 코드는 git · 모델은 MYBOX · `scripts/jetson_quicktest.sh` 한 번으로 GPU 실측 → 결과 tar 하나 돌려받기 |
 | 회차 | [reports/2026-11-28_r1/README.md](reports/2026-11-28_r1/README.md) | 학습 1회차 진행 기록 — 환경·학습·내보내기·GPU FP16 평가(§9)·다음 일 |
 | | [reports/2026-11-29_r2/README.md](reports/2026-11-29_r2/README.md) | 2회차 — 합성 조도 경계 보강, 실데이터 B 헛경보 해소 |
 | | [**reports/2026-11-30_r3/README.md**](reports/2026-11-30_r3/README.md) | **3회차 (지금 묶음)** — 규칙 밖 온도 이상, 고장 주입 결과, 알려진 약점(조도계 고장) |
@@ -59,7 +60,7 @@ edge/              gpu_server.py — GPU 판 laya-edge (Python 3.8 · onnxruntim
                    docker-compose.yml (collector + Node 판 laya-edge, CPU) · docker-compose.gpu.yml (수집기 → 호스트 GPU 판)
                    gpu_bench.py — ONNX GPU 실측 (Python 3.8, manual/05)
 collector/         shadow 수집기 이미지 (helpai_decide collect — 서버 읽기만, 명령 없음)
-scripts/           pipeline.sh (집 PC 전 과정) · jetson_check_kit.py (젯슨 실측 꾸러미)
+scripts/           pipeline.sh (집 PC 전 과정) · jetson_check_kit.py (젯슨 실측 꾸러미) · jetson_quicktest.sh (젯슨 실측 한 번에)
 tests/             시험 — python -m unittest discover -s tests -t .
 docs/ manual/      문서
 reports/<rev>/     회차별 작은 결과(JSON·YAML) — git 으로 공유
@@ -79,4 +80,4 @@ data/ models/ runs/ bundles/   큰 파일 — git 에 넣지 않는다(.gitignor
 - ⚠️ r3 약점: 조도계 고장(LED 높음·조도 0~100 lux) 7/107 — shadow 단계엔 영향 없음, 경보(D2) 전에 메운다(docs/07 C3b)
 - ✅ GPU 판 laya-edge(`edge/gpu_server.py`) — 집 PC GPU 로 r3 묶음 확인(200/200 일치, 중앙 51 ms)
 - ✅ shadow 수집기 코드 — 가짜 서버로 읽기 전용·토큰 갱신·기록 확인
-- ⏳ **젯슨**: GPU 실측(manual/05) → GPU laya-edge → 수집기 → plug-agent, 순서는 [manual/06](manual/06_이식_배포_한눈에.md). 막힌 것: 젯슨 사용 허락(Q3·Q13) · 수집기 계정(Q4)
+- ⏳ **젯슨**: GPU 실측(manual/05) → GPU laya-edge → 수집기 → plug-agent, 순서는 [manual/06](manual/06_이식_배포_한눈에.md), 담당자 인수인계는 [manual/07](manual/07_담당자_인수인계_젯슨_테스트.md)(모델은 MYBOX). 막힌 것: 젯슨 사용 허락(Q3·Q13) · 수집기 계정(Q4)

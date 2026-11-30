@@ -1,6 +1,7 @@
 # 젯슨 GPU 실측 체크리스트 — r3 (`2026-11-30_r3`, FP16) · 한 장
 
 자세한 설명·문제 해결은 [manual/05](05_젯슨_GPU_실측.md)(§ 번호) · [manual/04 "젯슨 — GPU 실측"](04_문제해결.md). **운영(laya-edge·`current`·수집기)은 바꾸지 않는다.**
+②~⑤ 는 `bash scripts/jetson_quicktest.sh` 가 한 번에 한다(venv·휠 설치 뒤) — 담당자에게 넘길 때는 [manual/07](07_담당자_인수인계_젯슨_테스트.md).
 
 ## ① 출발 전 — 집 PC (§1)
 - [ ] 코드 push 됨 (`decision_model`, r3 로 갱신한 커밋 이후 — `edge/gpu_server.py` 가 있어야 함) — 젯슨은 `git pull` 로 받는다

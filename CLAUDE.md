@@ -24,8 +24,8 @@ git log --oneline -10
 - `edge/` 젯슨 laya-edge 추론 서버(Node, CPU, `/v1/systemone`) + 젯슨 compose · `edge/gpu_bench.py` GPU 실측
 - `helpai_decide/onnx_predictor.py` Node laya-edge 전·후처리의 파이썬 판(ONNX Runtime CUDA/TensorRT/CPU). **Python 3.8 문법만**(젯슨 JetPack 5). 바꾸면 `tests/test_onnx_sequence.py` 와 Node 판 대조(manual/05)
 - `helpai_decide/collector.py` shadow 수집기 — 서버 GET 만(values·status·auto·history), `ApiClient` 에 쓰기 경로를 더하지 말 것
-- `scripts/pipeline.sh` 집 PC 학습 전 과정 · `scripts/jetson_check_kit.py` 젯슨 실측 꾸러미
-- `docs/00~06`, `manual/01~05`, 회차 기록 `reports/<rev>/README.md`
+- `scripts/pipeline.sh` 집 PC 학습 전 과정 · `scripts/jetson_check_kit.py` 젯슨 실측 꾸러미 · `scripts/jetson_quicktest.sh` 젯슨 실측 한 번에(manual/07)
+- `docs/00~07`, `manual/01~07`, 회차 기록 `reports/<rev>/README.md`
 
 ## 환경
 - 서버: 네이버 클라우드 `smartcubens.duckdns.org` (api·InfluxDB, 조회 창구 `/influx`)
