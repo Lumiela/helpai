@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowUpRight, Bell, Camera, Droplets, Fan, Activity, LayoutGrid, Lightbulb, Loader2, Menu, OctagonAlert,
   Search, SlidersHorizontal, Wind, WifiOff, CircleAlert,
+  Sprout,
 } from 'lucide-react';
 import type { ActuatorState, NotificationLogItem, ZoneConfig } from '../types/smartfarm';
 import type { CropProfile } from '../lib/backend';
@@ -208,7 +209,8 @@ const PlantList: React.FC<{ zones: ZoneConfig[]; crops: CropProfile[]; userEmail
   return (
     <section className="a2-list" aria-labelledby="a2-mine">
       <div className="a2-greet">
-        <span className="a2-avatar" aria-hidden="true">{(name ?? '나').slice(0, 1).toUpperCase()}</span>
+        {/* 2026-11-30 사용자 결정: 웹 대시보드처럼 나뭇잎 로고(이름 첫 글자 동그라미 대신) */}
+        <span className="a2-brand" role="img" aria-label="스마트큐브"><Sprout aria-hidden="true" strokeWidth={1.8} /></span>
         <div className="min-w-0 flex-1">
           <p className="a2-greet-hi">안녕하세요{name ? `, ${name}님` : ''}</p>
           <small className="a2-label">오늘도 새로 자란 잎을 찾아봐요</small>

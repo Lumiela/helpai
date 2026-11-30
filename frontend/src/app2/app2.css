@@ -522,3 +522,20 @@
 
 /* 2026-11-30 연결이 끊겼을 때: 마지막 값을 흐리게(그 밖의 숫자 칸) */
 .a2-root:has(.cx.is-off) .sc-badge, .a2-root:has(.cx.is-off) .a2-big-num { opacity: .6; }
+
+/* 2026-11-30 사용자 결정: 모바일도 웹 대시보드처럼 짙은 초록 바탕 + 둥근 테두리 패널 + 나뭇잎 로고 */
+.a2-root {
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 12% 0%, #394e31 0%, var(--smartcube-green) 46%, #151f19 100%);
+  background-attachment: fixed;
+}
+.a2-app {
+  min-height: calc(100dvh - 20px);
+  background: var(--smartcube-light-gray);
+  border: 1px solid #d7dbe0;
+  border-radius: 24px;
+  box-shadow: 0 18px 48px #0d180e66;
+}
+.a2-tabbar { bottom: calc(22px + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 44px)); }
+.a2-brand { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; background: var(--smartcube-interior-green); color: #f8faef; }
+.a2-brand svg { width: 22px; height: 22px; }
