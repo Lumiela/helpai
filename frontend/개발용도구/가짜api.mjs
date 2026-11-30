@@ -332,6 +332,41 @@ function anchors() {
   return now < today ? { last: today - 86400e3, next: today } : { last: today, next: today + 86400e3 };
 }
 
+// LLM 답 흉내 (2026-11-30): 실제로는 crop_monitor 의 llm_summary 노드가 Gemini 로 쓴다. 형식은 기획\LLM_생육리포트_지시문_초안 참고.
+// 숫자는 environment 에 있는 값만 쓴다.
+function mockNarrative(crop, env, hours, pumpRuns) {
+  const t = env.temperature, h = env.humidity, m = env.soil_moisture;
+  const name = crop ? crop.name : '식물';
+  const hot = t && t.in_range_pct < 90 && crop && t.max > crop.temp_day.max;
+  const cold = t && t.in_range_pct < 90 && crop && t.min < crop.temp_night.min;
+  const dry = m && m.in_range_pct < 90 && crop && m.min < crop.soil_moisture.min;
+  const wet = m && m.in_range_pct < 90 && crop && m.max > crop.soil_moisture.max;
+  const humid = h && h.in_range_pct < 90;
+  const issues = [hot && '오후에 조금 더웠고', cold && '밤에 조금 추웠고', dry && '흙이 한때 말랐어요', wet && '흙이 한때 너무 촉촉했어요'].filter(Boolean);
+  const headline = issues.length ? `어제는 ${issues.join(', ').replace(/고$/, '어요')}` : `어제 ${name}는 편안한 하루를 보냈어요`;
+  const summary = [
+    t ? `큐브 안 온도는 평균 ${t.avg}°C였고, 최고 ${t.max}°C까지 올라갔어요.` : '',
+    m ? `흙은 ${m.min}%에서 ${m.max}% 사이였어요.` : '',
+    `조명은 ${Math.round(hours * 16 / 24)}시간 켜졌고, 물은 ${pumpRuns}번 줬어요.`,
+  ].filter(Boolean).join(' ');
+  const good = [`조명이 ${Math.round(hours * 16 / 24)}시간 켜져 낮 동안 빛은 충분했어요`];
+  if (!humid && h) good.push(`습도는 대부분 알맞았어요`);
+  const watch = [];
+  if (hot) watch.push({ text: `오후에 온도가 좋아하는 범위(${crop.temp_day.min}~${crop.temp_day.max}°C)보다 높았어요`, evidence: `범위 안 시간 ${t.in_range_pct}%` });
+  if (cold) watch.push({ text: `밤에 온도가 좋아하는 범위보다 낮았어요`, evidence: `최저 ${t.min}°C` });
+  if (dry) watch.push({ text: `흙이 한때 ${m.min}%까지 말랐어요`, evidence: `범위 안 시간 ${m.in_range_pct}%` });
+  if (wet) watch.push({ text: `흙이 한때 ${m.max}%까지 촉촉했어요`, evidence: `범위 안 시간 ${m.in_range_pct}%` });
+  if (humid) watch.push({ text: `습도가 좋아하는 범위를 벗어난 때가 있었어요`, evidence: `범위 안 시간 ${h.in_range_pct}%` });
+  const todo = [];
+  if (hot) todo.push(`오후에는 환기를 '강'으로 켜 주세요`);
+  if (dry) todo.push(`물통에 물이 충분한지 확인해 주세요`);
+  if (wet) todo.push(`다음 물 주기는 조금 미뤄 주세요`);
+  return {
+    headline, summary, good: good.slice(0, 2), watch: watch.slice(0, 3), todo: todo.slice(0, 3),
+    compare: '', source: 'llm', model: 'mock (가짜 api)',
+  };
+}
+
 function reportResult(c, startMs, endMs, atMs) {
   const crop = cropOf(c.crop_id);
   const keys = ['temperature', 'humidity', 'lux', 'moisture_pct'];
@@ -361,6 +396,7 @@ function reportResult(c, startMs, endMs, atMs) {
   if (findings.length === 0) findings.push('모든 항목이 작물 허용 범위 안에 있었음');
   const hours = (endMs - startMs) / 3600e3;
   const pumpRuns = Math.max(1, Math.round(hours / 6));
+  const narrative = mockNarrative(crop, env, hours, pumpRuns);
   return {
     schema: 'smartcube-report/v1',
     cube: c.sn, instance: IID,
@@ -369,6 +405,7 @@ function reportResult(c, startMs, endMs, atMs) {
     environment: env,
     control: { led_on_hours: r1(hours * 16 / 24), fan1_level_changes: 4, fan2_level_changes: 2, pump_runs: pumpRuns, pump_seconds_total: pumpRuns * 30, auto_mode: c.auto.enabled },
     findings,
+    narrative,
     recommendations: [
       '주간 습도가 상한에 가까워지는 오후에는 순환팬을 2단 이상으로 유지',
       '급수 직후 토양 수분이 상한을 넘지 않도록 1회 급수 시간은 30초 유지',

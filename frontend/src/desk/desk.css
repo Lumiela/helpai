@@ -627,3 +627,44 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 /* 2026-11-29 큐브 상태 요약 문장 */
 .dk-sum small { font-size: 12.5px; line-height: 1.55; }
 .dk-sum b { font-size: 15.5px; }
+
+/* 2026-11-30 LLM 생육 리포트: 카드 제목 · 요약 · 속도 · 자세히 보기 */
+.dk-report-period { margin: -4px 0 6px; font-size: 11.5px; opacity: .85; }
+.dk-report-head { font-size: 15.5px; font-weight: 700; line-height: 1.4; letter-spacing: -0.01em; margin-bottom: 4px; }
+.dk-report .dk-report-text { font-size: 12.5px; line-height: 1.55; }
+.dk-report-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.dk-report-foot .dk-report-meta { margin: 0; }
+.dk-rate { height: 24px; padding: 0 8px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .22); color: inherit; font-size: 11.5px; font-weight: 700; }
+.dk-report-more { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: #fff; color: var(--dk-interior-green) !important; font-size: 12px; font-weight: 700; }
+.dk-report-more svg { width: 14px; height: 14px; }
+.dk-report-todo { padding: 1px 7px; border-radius: 999px; background: var(--dk-warn-bg); color: var(--dk-warn); font-size: 11px; }
+
+.dk-rd { width: min(460px, calc(100vw - 40px)); overflow-y: auto; }
+.dk-rd .dk-report-period { margin: 0 0 8px; color: var(--dk-muted); opacity: 1; }
+.dk-rd-head { font-size: 19px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; color: var(--dk-ink); }
+.dk-rd-sum { margin-top: 6px; font-size: 14px; line-height: 1.6; color: #3a453f; }
+.dk-rd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+.dk-rd-stat { padding: 9px 10px; border-radius: 14px; background: var(--dk-card); box-shadow: inset 0 0 0 1px rgba(28, 33, 31, .06); }
+.dk-rd-stat small { display: block; font-size: 11px; color: var(--dk-muted); }
+.dk-rd-stat b { font-size: 16px; font-weight: 600; color: var(--dk-ink); }
+.dk-rd-sec { margin-top: 16px; }
+.dk-rd-sec h3 { margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--dk-muted); }
+.dk-rd-sec ul, .dk-rd-sec ol { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: todo; }
+.dk-rd-sec li { position: relative; padding: 9px 12px 9px 34px; border-radius: 14px; background: var(--dk-card); font-size: 13.5px; line-height: 1.5; color: var(--dk-ink); }
+.dk-rd-sec li small { color: var(--dk-muted); font-size: 12px; }
+.dk-rd-sec li.is-good svg { position: absolute; left: 11px; top: 11px; width: 15px; height: 15px; color: var(--dk-interior-green); }
+.dk-rd-sec li.is-watch { background: var(--dk-warn-bg); }
+.dk-rd-sec li.is-watch::before { content: '!'; position: absolute; left: 12px; top: 9px; width: 16px; height: 16px; border-radius: 50%; background: var(--dk-warn); color: #fff; font-size: 11px; font-weight: 700; text-align: center; line-height: 16px; }
+.dk-rd-sec ol li { counter-increment: todo; }
+.dk-rd-sec ol li::before { content: counter(todo); position: absolute; left: 11px; top: 9px; width: 17px; height: 17px; border-radius: 50%; background: var(--dk-interior-green); color: #fff; font-size: 11px; font-weight: 700; text-align: center; line-height: 17px; }
+.dk-rd-compare { margin-top: 14px; padding: 10px 12px; border-radius: 14px; background: #e6efe7; color: var(--dk-interior-green); font-size: 13px; }
+.dk-rd-note { margin-top: 14px; font-size: 11.5px; color: var(--dk-muted); }
+.dk-report-foot { flex-wrap: wrap; row-gap: 6px; }
+.dk-report-foot .dk-report-meta, .dk-report-more, .dk-report-todo { white-space: nowrap; }
+.dk-report-more { margin-left: 0; width: 100%; justify-content: center; height: 32px; }
+
+/* 2026-11-30 카메라 점검(관리자) */
+.cam-guide { padding: 14px 18px; }
+.cam-guide b { font-size: 14px; color: var(--dk-ink); }
+.cam-guide ol { margin: 8px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: var(--dk-muted); list-style: decimal; }
+.cam-log { padding: 10px 14px; border-radius: 14px; background: #e6efe7; color: var(--dk-interior-green); font-size: 12.5px; }

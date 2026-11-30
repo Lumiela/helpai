@@ -764,7 +764,8 @@ export default function App() {
 
         {activeTab === 'notification-lab' && devMode && (
           <div className="flex flex-col gap-5">
-            <NotificationConsole />
+            {/* 2026-11-30: 알림 라이브러리 시험은 팀 개발용이라 배포(AWS · 젯슨)에서는 빼고 로컬 개발 서버에서만 */}
+            {(import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV && <NotificationConsole />}
             {/* 2026-09-29 사용자 지시: 즉시 촬영·최신 사진 조회는 개발자 모드의 알림 API 테스트 안에서만 */}
             {authed && <CameraLab cubes={cubes} />}
           </div>

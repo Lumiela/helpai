@@ -152,13 +152,23 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
   };
 
   return (
-    <section className="panel p-5 space-y-4" aria-labelledby="api-camera">
-      <div className="flex items-center justify-between gap-3">
-        <h3 id="api-camera" className="text-base font-semibold text-ink-strong font-mono">
-          camera.snapshot
-        </h3>
-        <span className="text-sm text-ink-muted">즉시 촬영 · 최신 사진 조회 (학습용, 고객 화면에는 없음)</span>
+    <section className="cam-lab space-y-4" aria-labelledby="api-camera">
+      {/* 2026-11-30: 관리자용 '카메라 점검' 페이지. 고객 화면에는 없다 */}
+      <div>
+        <h2 id="api-camera" className="text-lg font-semibold text-ink-strong">카메라 점검</h2>
+        <p className="text-sm text-ink-muted mt-1">카메라가 잘 찍히는지 확인하고, 높이 측정용 두 카메라(스테레오)를 맞출 사진을 찍어요. 관리자만 보는 화면이에요.</p>
       </div>
+      <div className="cam-guide panel">
+        <b>스테레오 맞추기 순서</b>
+        <ol>
+          <li>체커보드(바둑판 종이)를 큐브 안에 세워요.</li>
+          <li>아래 '동시 촬영'으로 두 카메라를 함께 찍어요.</li>
+          <li>체커보드를 기울이거나 위치를 바꿔 가며 15장 이상 찍어요.</li>
+          <li>찍은 사진은 높이 측정(crop_monitor) 보정에 써요.</li>
+        </ol>
+      </div>
+      <div className="panel p-5 space-y-3">
+      <h3 className="text-sm font-semibold text-ink-strong">한 장 찍기</h3>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-2">
@@ -206,9 +216,10 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
           <span>{busy === 'list' ? '조회 중…' : '최신 사진 조회'}</span>
         </button>
       </div>
+      </div>
       {cams.length >= 2 && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-ink-muted">동시 촬영(2대, 스테레오 시험)</span>
+        <div className="panel p-5 flex flex-wrap items-center gap-2 text-sm">
+          <h3 className="text-sm font-semibold text-ink-strong w-full">동시 촬영 (두 카메라 · 스테레오)</h3>
           <label className="flex items-center gap-2">
             <span className="text-ink-muted">A</span>
             <select value={camA} onChange={(e) => setCamA(e.target.value)} aria-label="동시 촬영 카메라 A">
@@ -245,7 +256,7 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
       <p className="text-xs text-ink-muted">
         배율은 펌웨어 cube-cam-0.6-zoom 카메라에서만, 이 촬영 한 번에만 적용됩니다. 센서 가운데를 잘라 원본 화소 그대로 보내므로 늘려서 흐려지지는 않고 화소 수만 줄어듭니다.
       </p>
-      {log && <pre className="text-xs whitespace-pre-wrap">{log}</pre>}
+      {log && <p className="cam-log">{log}</p>}
 
       {pair && (
         <div className="rounded border border-line p-3 text-xs space-y-2">
@@ -275,12 +286,15 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes }) => {
       )}
 
       {rows.length > 0 && (
+        <h3 className="text-sm font-semibold text-ink-strong">최근 사진</h3>
+      )}
+      {rows.length > 0 && (
         <ul className="grid grid-cols-2 md:grid-cols-3 gap-3">
           {rows.map((row) => {
             const key = `${row.camera}/${row.path}`;
             const url = thumbs[key];
             return (
-              <li key={key} className="rounded border border-line p-2 text-xs flex flex-col gap-1">
+              <li key={key} className="panel p-2 text-xs flex flex-col gap-1">
                 {url ? (
                   <img src={url} alt={`${row.camera} ${row.file}`} className="w-full rounded" />
                 ) : (

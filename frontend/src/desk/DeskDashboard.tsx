@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
+import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { rangeOf } from '../lib/zoneRanges';
 import { DEFAULT_ACTUATOR, fmt, relativeTime } from '../lib/deviceMap';
@@ -75,18 +76,6 @@ const word = (m: Metric) => { const lv = levelOf(m.value, m.range); return lv ==
 const val = (m: Metric) => (m.value === null ? '—' : fmt(m.value, m.decimals));
 
 // 리포트 결과(JSON)에서 사람이 읽을 요약 한두 줄을 찾는다
-function reportSummary(result: unknown): string | null {
-  if (typeof result === 'string') return result.trim() || null;
-  if (!result || typeof result !== 'object') return null;
-  const o = result as Record<string, unknown>;
-  for (const k of ['summary', 'headline', 'overview', '요약', 'text', 'content']) {
-    const x = o[k];
-    if (typeof x === 'string' && x.trim()) return x.trim();
-    if (x && typeof x === 'object') { const inner = reportSummary(x); if (inner) return inner; }
-  }
-  for (const x of Object.values(o)) if (typeof x === 'string' && x.trim().length > 20) return x.trim();
-  return null;
-}
 const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
 export interface DeskDashboardProps {
@@ -746,9 +735,15 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
 
 // ---------- 오른쪽 카드 c: 오늘의 생육 리포트 ----------
 const ReportCard: React.FC<{ zone: ZoneConfig }> = ({ zone }) => {
-  const [state, setState] = useState<'loading' | 'none' | 'ok' | 'error'>('loading');
-  const [text, setText] = useState('');
+  // 2026-11-30 LLM 리포트 1단계: 결과의 narrative(LLM 이 쓴 글)를 제목 · 요약으로 보여 주고, 듣기는 듣기용 문장(speech)을 읽는다.
+  //   narrative 가 없거나 형식이 틀리면 findings · recommendations 로 만든 규칙 문장(reportNarrative.ts)
+  const [state, setState] = useState<'loading' | 'none' | 'ok'>('loading');
+  const [n, setN] = useState<Narrative | null>(null);
+  const [stats, setStats] = useState<ReportStats | null>(null);
+  const [period, setPeriod] = useState('');
+  const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState<1 | 1.2>(1);
   const [progress, setProgress] = useState(0);
   const startedAt = useRef(0);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -762,9 +757,12 @@ const ReportCard: React.FC<{ zone: ZoneConfig }> = ({ zone }) => {
         const job = list.reports.find((r: ReportJob) => r.status === 'done' && r.date === today);
         if (!job) { if (alive) setState('none'); return; }
         const full = await getReport(zone.id, job.job_id);
-        const s = reportSummary(full.result);
+        const nn = narrativeOf(full.result);
         if (!alive) return;
-        if (s) { setText(s); setState('ok'); } else setState('none');
+        const md = (iso: string) => { const d = new Date(Date.parse(iso) + 9 * 3600_000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:00`; };
+        setPeriod(`${md(job.period_start)} ~ ${md(job.period_end)}`);
+        setStats(reportStats(full.result));
+        if (nn) { setN(nn); setState('ok'); } else setState('none');
       } catch {
         if (alive) setState('none'); // 리포트 기능이 없거나 실패하면 "아직 없어요"로 보인다
       }
@@ -772,18 +770,21 @@ const ReportCard: React.FC<{ zone: ZoneConfig }> = ({ zone }) => {
     return () => { alive = false; window.speechSynthesis?.cancel(); };
   }, [zone.id]);
 
-  const seconds = Math.max(5, Math.round(text.length / 6)); // 한국어 읽기 속도(초당 약 6자)로 어림한 길이
+  const speech = n?.speech ?? '';
+  const seconds = Math.max(5, Math.round(speech.length / 6 / rate)); // 한국어 읽기 속도(초당 약 6자)로 어림한 길이
   useEffect(() => {
     if (!playing) return;
     const t = setInterval(() => setProgress(Math.min(1, (Date.now() - startedAt.current) / (seconds * 1000))), 200);
     return () => clearInterval(t);
   }, [playing, seconds]);
 
+  const stop = () => { window.speechSynthesis?.cancel(); setPlaying(false); };
   const toggle = () => {
     if (!canSpeak || state !== 'ok') return;
-    if (playing) { window.speechSynthesis.cancel(); setPlaying(false); return; }
-    const u = new SpeechSynthesisUtterance(text);
+    if (playing) { stop(); return; }
+    const u = new SpeechSynthesisUtterance(speech);
     u.lang = 'ko-KR';
+    u.rate = rate;
     u.onend = () => { setPlaying(false); setProgress(1); };
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
@@ -801,17 +802,83 @@ const ReportCard: React.FC<{ zone: ZoneConfig }> = ({ zone }) => {
           {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
         </button>
       </div>
-      <p className={`dk-report-text ${state === 'ok' ? '' : 'is-empty'}`}>
-        {state === 'loading' ? '리포트를 확인하는 중…' : state === 'ok' ? text : '아직 오늘 리포트가 없어요'}
-      </p>
+      {state === 'ok' && n ? (
+        <>
+          <p className="dk-report-period">{period}{n.source === 'llm' ? ' · AI 요약' : ''}</p>
+          <p className="dk-report-head">{n.headline}</p>
+          <p className="dk-report-text">{n.summary}</p>
+        </>
+      ) : (
+        <p className="dk-report-text is-empty">{state === 'loading' ? '리포트를 확인하는 중…' : '아직 오늘 리포트가 없어요'}</p>
+      )}
       {/* 재생 진행 표시(소리 크기가 아니라 읽은 만큼 막대가 밝아진다) */}
       <div className="dk-wave" aria-hidden="true">
         {Array.from({ length: BARS }, (_, j) => (
           <span key={j} className={j / BARS < progress ? 'is-done' : ''} style={{ height: `${30 + ((j * 37) % 70)}%` }} />
         ))}
       </div>
-      <p className="dk-report-meta">1x · {state === 'ok' ? `${mmss(Math.round(progress * seconds))} / 약 ${mmss(seconds)}` : '—'}</p>
+      <div className="dk-report-foot">
+        <button type="button" className="dk-rate" onClick={() => { stop(); setRate((r) => (r === 1 ? 1.2 : 1)); }} disabled={state !== 'ok'} aria-label={`읽기 속도 ${rate}배, 바꾸기`}>{rate}x</button>
+        <span className="dk-report-meta">{state === 'ok' ? `${mmss(Math.round(progress * seconds))} / 약 ${mmss(seconds)}` : '—'}</span>
+        {state === 'ok' && n && (
+          <button type="button" className="dk-report-more" onClick={() => setOpen(true)}>
+            {n.todo.length > 0 && <span className="dk-report-todo">할 일 {n.todo.length}개</span>}
+            자세히 보기<ArrowUpRight aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {open && n && <ReportDetail n={n} stats={stats} period={period} crop={zone.cropId ? zone.crop : null} onClose={() => setOpen(false)} />}
     </section>
+  );
+};
+
+// ---------- 리포트 자세히 보기 (2026-11-30) ----------
+const ReportDetail: React.FC<{ n: Narrative; stats: ReportStats | null; period: string; crop: string | null; onClose: () => void }> = ({ n, stats, period, crop, onClose }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const cell = (label: string, v: number | null, unit: string) => (
+    <div className="dk-rd-stat"><small>{label}</small><b>{v === null ? '—' : `${v}${unit}`}</b></div>
+  );
+  return (
+    <div className="dk-drawer-back" onClick={onClose}>
+      <aside className="dk-drawer dk-rd" role="dialog" aria-modal="true" aria-labelledby="dk-rd-title" onClick={(e) => e.stopPropagation()}>
+        <div className="dk-card-head">
+          <h2 id="dk-rd-title">생육 리포트{crop ? ` · ${crop}` : ''}</h2>
+          <button type="button" className="dk-round" onClick={onClose} aria-label="닫기"><X aria-hidden="true" /></button>
+        </div>
+        <p className="dk-report-period">{period}{n.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}</p>
+        <p className="dk-rd-head">{n.headline}</p>
+        <p className="dk-rd-sum">{n.summary}</p>
+        {stats && (
+          <div className="dk-rd-stats">
+            {cell('온도 범위 안', stats.tempInRange, '%')}
+            {cell('흙 범위 안', stats.soilInRange, '%')}
+            {cell('조명', stats.ledHours, '시간')}
+            {cell('물 주기', stats.pumpRuns, '회')}
+          </div>
+        )}
+        {n.good.length > 0 && (
+          <section className="dk-rd-sec"><h3>잘된 점</h3>
+            <ul>{n.good.map((g) => <li key={g} className="is-good"><Sprout aria-hidden="true" />{g}</li>)}</ul>
+          </section>
+        )}
+        {n.watch.length > 0 && (
+          <section className="dk-rd-sec"><h3>살펴볼 점</h3>
+            <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul>
+          </section>
+        )}
+        {n.todo.length > 0 && (
+          <section className="dk-rd-sec"><h3>오늘 할 일</h3>
+            <ol>{n.todo.map((t) => <li key={t}>{t}</li>)}</ol>
+          </section>
+        )}
+        {n.compare && <p className="dk-rd-compare">{n.compare}</p>}
+        <p className="dk-rd-note">{n.source === 'llm' ? 'AI가 큐브 기록을 바탕으로 쓴 요약이에요. 숫자는 센서 기록 그대로예요.' : '큐브 기록으로 만든 요약이에요.'}</p>
+      </aside>
+    </div>
   );
 };
 

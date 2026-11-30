@@ -14,7 +14,8 @@ const ITEMS: Array<{ key: TabId; label: string; sub: string; dev?: boolean }> = 
   { key: 'logs', label: '알림 이력', sub: '알림 · 서버 상태 · 조작 기록' },
   { key: 'actuators', label: '프리셋', sub: '자주 쓰는 제어 값' },
   { key: 'reports', label: 'AI 리포트', sub: '리포트 간격 · 회차 목록', dev: true },
-  { key: 'notification-lab', label: '알림 API 테스트', sub: '카메라 촬영 · 줌 · 동시 촬영', dev: true },
+  // 2026-11-30: '알림 API 테스트' → '카메라 점검'. 알림 시험(NotificationConsole)은 로컬 개발(npm run dev)에서만 보인다
+  { key: 'notification-lab', label: '카메라 점검', sub: '즉시 촬영 · 동시 촬영(스테레오) · 최근 사진', dev: true },
 ];
 
 export function appMenu(iid: string | null, devMode: boolean): AppMenuItem[] {
