@@ -668,3 +668,10 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .cam-guide b { font-size: 14px; color: var(--dk-ink); }
 .cam-guide ol { margin: 8px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: var(--dk-muted); list-style: decimal; }
 .cam-log { padding: 10px 14px; border-radius: 14px; background: #e6efe7; color: var(--dk-interior-green); font-size: 12.5px; }
+
+/* 2026-11-30 연결이 끊겼을 때: 회색으로 지우지 않고 마지막 값을 흐리게 */
+.dk-canvas.is-stale .dk-co b, .dk-co-cards .dk-co-card b { transition: opacity .2s; }
+.dk-canvas.is-stale .dk-co b { opacity: .5; }
+.dk-panel:has(.dk-canvas.is-stale) .dk-co-card b { opacity: .5; }
+.dk-tiles.is-stale .dk-tile b, .dk-tiles.is-stale .dk-ph-row b { opacity: .5; }
+.dk-canvas.is-stale .dk-cube-hit { cursor: default; }

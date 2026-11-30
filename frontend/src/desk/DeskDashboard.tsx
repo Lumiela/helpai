@@ -63,7 +63,8 @@ function metricsOf(zone: ZoneConfig): Record<MetricKey, Metric> {
   const [h, hg] = pick('humidity', GENERAL.air);
   const [s, sg] = pick('soil', GENERAL.soil);
   const [l, lg] = pick('lux', GENERAL.light, 1 / 1000);
-  const v = (x: number | null) => (zone.live ? x : null);
+  // 2026-11-30: 연결이 끊겨도 마지막으로 받은 값을 그대로 둔다. 화면이 흐리게 + 'N분 전 값'으로 알려 준다
+  const v = (x: number | null) => x;
   return {
     temp: { key: 'temp', label: '온도', value: v(zone.sensors.temperature), unit: '°C', decimals: 1, range: t, general: tg, field: 'temperature' },
     air: { key: 'air', label: '습도', value: v(zone.sensors.humidity), unit: '%', decimals: 0, range: h, general: hg, field: 'humidity' },
@@ -141,6 +142,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   const off = Object.values(m).filter((x) => { const lv = levelOf(x.value, x.range); return lv === 'low' || lv === 'high'; });
   // 부제는 한 줄만: 큐브 번호 · 연결 상태 · 마지막 수신. 범위 밖 값은 콜아웃이 주황으로 알려 준다.
   const subtitle = `${zone.code} · ${zone.live ? `연결됨 · ${relativeTime(zone.lastSeen, p.now)}` : `연결 끊김 · 마지막 수신 ${zone.lastSeen ? relativeTime(zone.lastSeen, p.now) : '—'}`}`;
+  const ago = zone.lastSeen ? relativeTime(zone.lastSeen, p.now) : null; // 끊겼을 때 '마지막 값' 표시용
   const q = query.trim();
   const hit = (...words: string[]) => q.length > 0 && words.some((w) => w.includes(q) || q.includes(w));
 
@@ -163,12 +165,12 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
           <Rail view={view} onView={setView} onControls={() => setDrawer(true)} onMenu={() => setMenuOpen(true)} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
           <main className="dk-main">
             {view === 'cube'
-              ? <Hero zone={zone} a={a} m={m} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onPickCrop={() => setDrawer(true)}
+              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onPickCrop={() => setDrawer(true)}
                 quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => setDrawer(true)} camera={camera} onCamera={() => setCamera((v) => !v)} />} />
               : <Analysis zone={zone} m={m} />}
             <aside className="dk-cards">
               <TrendCard zone={zone} m={m} />
-              <StatusCard zone={zone} a={a} m={m} onOpen={() => setDrawer(true)} />
+              <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => setDrawer(true)} />
               <ReportCard zone={zone} />
             </aside>
           </main>
@@ -282,8 +284,8 @@ interface Callout { key: string; label: string; value: string; warn?: boolean; d
 const isOffM = (x: Metric) => { const lv = levelOf(x.value, x.range); return lv === 'low' || lv === 'high'; };
 const withWord = (x: Metric, unit: string) => (x.value === null ? '—' : `${val(x)}${unit} ${word(x)}`);
 
-const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onPickCrop: () => void; quick: React.ReactNode }> = ({
-  zone, a, m, plant, subtitle, anyGeneral, hit, off, devMode, camera, onCamera, onPickCrop, quick,
+const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onPickCrop: () => void; quick: React.ReactNode }> = ({
+  zone, a, m, ago, plant, subtitle, anyGeneral, hit, off, devMode, camera, onCamera, onPickCrop, quick,
 }) => {
   const lensUrl = useSnapshot(zone.id);
   const live = zone.live;
@@ -311,9 +313,9 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
         </div>
         <p>{subtitle}</p>
       </div>
-      {!live && <div className="dk-offline" role="alert"><WifiOff aria-hidden="true" />큐브와 연락이 안 돼요 · 전원과 와이파이를 확인해 주세요</div>}
+      {!live && <div className="dk-offline" role="alert"><WifiOff aria-hidden="true" />큐브와 연락이 끊겼어요 · 아래 숫자는 {ago ? `${ago} ` : ''}마지막으로 받은 값이에요</div>}
       {camera ? <div className="dk-cam"><LiveCameraView cubeSn={zone.id} devMode={devMode} /></div> : (
-      <div className={`dk-canvas ${live ? '' : 'is-off'}`}>
+      <div className={`dk-canvas ${live ? '' : 'is-stale'}`}>
         <svg viewBox="0 0 1000 700" className="dk-canvas-svg" aria-hidden="true">
           <ellipse cx={cx(725)} cy={cy(1214) + 6} rx="230" ry="14" fill="#1c211f" opacity=".1" />
           {/* 모바일 앱과 같은 시뮬레이션 그림: 제어함 없음, 아래 칸 물통·펌프·호스, 조명·팬·물이 보고 상태를 따라 움직인다 */}
@@ -649,7 +651,7 @@ const TrendCard: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = 
 };
 
 // ---------- 오른쪽 카드 b: 큐브 상태 ----------
-const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; onOpen: () => void }> = ({ zone, a, m, onOpen }) => {
+const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; onOpen: () => void }> = ({ zone, a, m, ago, onOpen }) => {
   // 2026-11-29 사용자 결정: 맨 위에 '현재 큐브 상태'를 문장으로 요약(제목 한 줄 + 설명 두세 문장), 아래에 숫자 칸 4개 + 흙 pH.
   //   pH 는 센서 값이 있을 때만 칸을 보여 준다(0~14 막대). 작물표에 pH 범위가 없으면 일반 기준 5.5~7.0.
   const live = zone.live;
@@ -662,7 +664,7 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
   const led = reportedOf(a, 'led') as number, inner = reportedOf(a, 'inner') as number, outer = reportedOf(a, 'outer') as number;
 
   // 제목: 가장 먼저 챙길 것 하나(흙 → 온도 → 습도 → 빛 → pH 순). 없으면 잘 지낸다는 말
-  const head = !live ? '큐브와 연락이 안 돼요'
+  const head = !live ? '큐브와 연락이 끊겼어요'
     : lv(m.soil) === 'low' ? '흙이 말라서 물이 필요해요'
       : lv(m.soil) === 'high' ? '흙이 너무 촉촉해요'
         : lv(m.temp) === 'high' ? '큐브 안이 조금 더워요'
@@ -677,7 +679,7 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
 
   // 설명: 숫자는 아래 칸에만 두고, 문장은 두 줄로 — ① 큐브 안 공기(흙이 괜찮으면 흙도) ② 장치가 하는 일
   const lines: string[] = [];
-  if (!live) lines.push('전원과 와이파이를 확인해 주세요.');
+  if (!live) lines.push('전원과 와이파이를 확인해 주세요.', `아래 숫자는 ${ago ? `${ago} ` : ''}마지막으로 받은 값이에요.`);
   else {
     if (m.temp.value !== null || m.air.value !== null) {
       // 둘 다 벗어나면 "조금 덥고 건조해요"처럼 이어 쓴다
@@ -694,14 +696,14 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
   return (
     <section className="dk-card dk-status" aria-labelledby="dk-status-title">
       <div className="dk-card-head">
-        <h2 id="dk-status-title">큐브 상태 <span>· {live ? '실시간' : '연결 끊김'}</span></h2>
+        <h2 id="dk-status-title">큐브 상태 <span>· {live ? '실시간' : `연결 끊김${ago ? ` · ${ago} 값` : ''}`}</span></h2>
         <button type="button" className="dk-open-ctl" onClick={onOpen} aria-label="조작 서랍 열기">조작<ArrowUpRight aria-hidden="true" /></button>
       </div>
       <div className={`dk-sum ${!live ? 'is-off' : warn ? 'is-warn' : 'is-ok'}`} role="status">
         <b>{head}</b>
         <small>{lines.join(' ')}</small>
       </div>
-      <div className="dk-tiles">
+      <div className={`dk-tiles ${live ? '' : 'is-stale'}`}>
         <div className={`dk-tile ${off(m.soil) ? 'is-warn' : ''}`}>
           <small>흙 촉촉함</small>
           <b>{m.soil.value === null ? '—' : `${val(m.soil)}%`}</b>
