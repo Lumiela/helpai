@@ -11,6 +11,7 @@ test('인스턴스 안 주소 → 탭', () => {
   assert.deepEqual(parseInstanceRoute('/i/jetson-01/devices'), { iid: 'jetson-01', tab: 'devices', sn: null, known: true });
   assert.deepEqual(parseInstanceRoute('/i/jetson-01/logs'), { iid: 'jetson-01', tab: 'logs', sn: null, known: true });
   assert.deepEqual(parseInstanceRoute('/i/jetson-01/lab'), { iid: 'jetson-01', tab: 'notification-lab', sn: null, known: true });
+  assert.deepEqual(parseInstanceRoute('/i/jetson-01/notify-lab'), { iid: 'jetson-01', tab: 'notify-lab', sn: null, known: true });
   assert.deepEqual(parseInstanceRoute('/i/jetson-01/reports'), { iid: 'jetson-01', tab: 'reports', sn: null, known: true });
 });
 
@@ -27,6 +28,7 @@ test('탭 → 주소', () => {
   assert.equal(pathForTab('jetson-01', 'zone-detail', null), '/i/jetson-01/');
   assert.equal(pathForTab('jetson-01', 'actuators'), '/i/jetson-01/presets');
   assert.equal(pathForTab('jetson-01', 'notification-lab'), '/i/jetson-01/lab');
+  assert.equal(pathForTab('jetson-01', 'notify-lab'), '/i/jetson-01/notify-lab');
   assert.equal(pathForTab('jetson-01', 'reports'), '/i/jetson-01/reports');
   // 왕복
   for (const p of ['/i/jetson-01/', '/i/jetson-01/cubes/CUBE001', '/i/jetson-01/presets', '/i/jetson-01/logs']) {

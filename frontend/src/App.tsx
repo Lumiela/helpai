@@ -36,6 +36,9 @@ import {
   type TelemetrySample, type ZoneProfile,
 } from './lib/deviceMap';
 
+// 로컬 개발 서버(npm run dev)인지. 배포 빌드(AWS · 젯슨)에서는 false (2026-11-30)
+const LOCAL_DEV = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+
 // 2026-09-22: 모의 데이터를 걷어내고 젯슨 api 서비스에 붙였다.
 //   /cubes 목록 → 큐브마다 SSE(/stream)로 텔레메트리 → 화면 모델(buildZone)
 //   화면 조작 → 장치 명령(POST /control) → 펌웨어 응답을 알림으로
@@ -181,6 +184,8 @@ export default function App() {
       // 저장 공간을 못 쓰는 환경에서는 설정을 기억하지 않는다.
     }
     if (!devMode && (activeTab === 'notification-lab' || activeTab === 'reports')) setActiveTab('overview');
+    // 알림 API 테스트는 로컬 개발 서버 + 개발자 도구일 때만(배포에서는 주소로 들어와도 Home 으로)
+    if (activeTab === 'notify-lab' && (!devMode || !LOCAL_DEV)) setActiveTab('overview');
   }, [devMode, activeTab, setActiveTab]);
 
   // 모르는 주소 조각(/i/x/nope)은 Home 으로 고쳐 쓴다
@@ -659,7 +664,7 @@ export default function App() {
   // 2026-11-25 사용자 결정: 주소를 나누지 않고 화면 폭으로 모바일 앱과 웹 대시보드를 바꾼다.
   //   기존 관제 화면(Home·큐브 상세)과 고르는 화면은 뺐다. 장치 연결·알림 이력·프리셋 등은 메뉴에서 들어가며 아래의 예전 틀을 쓴다.
   if (isHome) {
-    const menu = appMenu(route.iid, devMode);
+    const menu = appMenu(route.iid, devMode, LOCAL_DEV);
     const devicesHref = route.iid ? pathForTab(route.iid, 'devices') : null;
     const empty: EmptyState = backend.state === 'ok' ? 'none' : backend.state === 'error' ? 'error' : 'loading';
     return wide ? (
@@ -719,7 +724,7 @@ export default function App() {
     <DeskPageFrame
       activeTab={activeTab as TabId}
       homeHref={route.iid ? instanceHome(route.iid) : '/'}
-      menu={appMenu(route.iid, devMode)}
+      menu={appMenu(route.iid, devMode, LOCAL_DEV)}
       alertsCount={unhandledAlertsCount}
       userEmail={accessText}
       instanceLabel={iidLabel}
@@ -762,14 +767,11 @@ export default function App() {
           <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
         ))}
 
-        {activeTab === 'notification-lab' && devMode && (
-          <div className="flex flex-col gap-5">
-            {/* 2026-11-30: 알림 라이브러리 시험은 팀 개발용이라 배포(AWS · 젯슨)에서는 빼고 로컬 개발 서버에서만 */}
-            {(import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV && <NotificationConsole />}
-            {/* 2026-09-29 사용자 지시: 즉시 촬영·최신 사진 조회는 개발자 모드의 알림 API 테스트 안에서만 */}
-            {authed && <CameraLab cubes={cubes} />}
-          </div>
-        )}
+        {/* 2026-11-30: 카메라 점검(/lab)과 알림 API 테스트(/notify-lab)를 다른 페이지로 나눔 */}
+        {activeTab === 'notification-lab' && devMode && authed && <CameraLab cubes={cubes} />}
+
+        {/* 알림 라이브러리 시험은 팀 개발용이라 배포(AWS · 젯슨)에서는 빼고 로컬 개발 서버에서만 */}
+        {activeTab === 'notify-lab' && devMode && LOCAL_DEV && <NotificationConsole />}
       </div>
       {devMode && <QuickNoticeFloatingTester zones={zones} onSimulateAlert={handleSimulateAlert} />}
     </DeskPageFrame>
