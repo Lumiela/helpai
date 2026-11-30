@@ -94,9 +94,111 @@ export function ruleNarrative(result: unknown): Narrative | null {
   };
 }
 
+// ── 젯슨이 지금 쓰는 형식(2026-10 ~ 11, "임시 1단계"): result.steps.draft 에 LLM 이 쓴 마크다운 한 편 ──
+// 제목 · 표 · 목록 모양이 회차마다 조금씩 다르므로 느슨하게 읽는다.
+//   요약: '요약'이 들어간 절의 첫 문단(없으면 처음 나오는 문단) · 살펴볼 점/잘된 점: 표 각 줄의 마지막 칸(상태)
+//   할 일: '권고 · 권장 · 조치'가 들어간 절의 번호 · 글머리 항목
+const stripInline = (s: string): string => s.replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+// 목록 표시(-, *, 1., ①)는 뒤에 빈칸이 있을 때만 뗀다("18.80" 같은 숫자는 그대로)
+const stripMd = (s: string): string => stripInline(s.replace(/^\s*(?:[-*•]|\d+[.)]|[①-⑳])\s+/, ''));
+const GOOD_STATUS = /정상|적정|양호|안정|문제\s*없/;
+const firstSentences = (s: string, n: number): string => {
+  const parts = s.split(/(?<=[.!?다요])\s+/).filter(Boolean);
+  return parts.slice(0, n).join(' ');
+};
+// 받침이 있으면 '은', 없으면 '는'
+const eunNeun = (w: string): string => {
+  const c = w.charCodeAt(w.length - 1);
+  if (c < 0xac00 || c > 0xd7a3) return `${w}은(는)`;
+  return (c - 0xac00) % 28 ? `${w}은` : `${w}는`;
+};
+
+export function draftNarrative(result: unknown): Narrative | null {
+  const draft = str(obj(obj(result).steps).draft);
+  if (!draft) return null;
+  const lines = draft.split(/\r?\n/);
+  type Sec = { title: string; body: string[] };
+  const secs: Sec[] = [{ title: '', body: [] }];
+  for (const l of lines) {
+    // '## 제목' 과 '**2. 제목**' 처럼 굵은 글씨 한 줄짜리 제목을 모두 절로 본다
+    if (/^#{1,4}\s/.test(l) || /^\s*\*\*[^*]{2,40}\*\*\s*$/.test(l)) secs.push({ title: stripMd(l.replace(/^#+\s*/, '')), body: [] });
+    else secs[secs.length - 1].body.push(l);
+  }
+  const paragraph = (body: string[]): string => {
+    const out: string[] = [];
+    for (const l of body) {
+      const t = l.trim();
+      if (!t) { if (out.length) break; continue; }
+      if (t.startsWith('|') || /^-{3,}$/.test(t) || /^\*\*[^*]+:\*\*/.test(t) || /^[^:]{1,12}:\s/.test(stripMd(t))) { if (out.length) break; continue; }
+      out.push(stripMd(t));
+    }
+    return out.join(' ');
+  };
+  const sumSec = secs.find((s) => /요약/.test(s.title));
+  let summary = sumSec ? paragraph(sumSec.body) : '';
+  if (summary.length < 40) {
+    // 요약 절이 표뿐이면: 글 전체에서 처음 나오는 문장 두 개('항목:' 꼬리표는 뗀다)
+    const prose: string[] = [];
+    for (const l of lines) {
+      const t = l.trim();
+      if (!t || t.startsWith('|') || /^#/.test(t) || /^\*\*[^*]+\*\*$/.test(t)) continue;
+      const s = stripMd(t).replace(/^[^:：]{1,24}[:：]\s*/, '');
+      if (s.length >= 40 && /[다요음]\.?$|[다요]\./.test(s)) prose.push(s);
+      if (prose.join(' ').length > 120) break;
+    }
+    if (prose.length) summary = prose.join(' ');
+  }
+  summary = firstSentences(summary, 3);
+
+  const watch: NarrativeWatch[] = [];
+  const good: string[] = [];
+  let tableRows = 0;
+  for (const l of lines) {
+    const t = l.trim();
+    if (!t.startsWith('|') || /^\|\s*:?-{2,}/.test(t)) continue;
+    const cells = t.split('|').slice(1, -1).map((c) => stripInline(c));
+    if (cells.length < 3 || /항목|지표|구분/.test(cells[0])) continue;
+    const item = cells[0].replace(/\s*\(.*?\)\s*/g, '').trim();
+    const status = cells[cells.length - 1];
+    if (!item || !status) continue;
+    tableRows += 1;
+    if (GOOD_STATUS.test(status) && !/낮|높|부족|과|주의|미달|초과/.test(status)) good.push(`${eunNeun(item)} 알맞았어요`);
+    else watch.push({ text: `${item}: ${status.replace(/\s*\(.*?\)\s*/g, ' ').trim()}`, evidence: cells.slice(1, -1).filter(Boolean).join(' · ') });
+  }
+
+  const todo: string[] = [];
+  const todoSec = secs.filter((s) => /권고|권장|조치|개선/.test(s.title));
+  for (const s of todoSec) {
+    for (const l of s.body) {
+      const t = l.trim();
+      if (!/^(?:\d+[.)]|[-*•]|[①-⑳])\s+/.test(t)) continue;
+      if (/^\s{2,}/.test(l) && todo.length) continue; // 들여쓴 하위 항목은 건너뜀
+      const item = stripMd(t).replace(/:$/, '');
+      if (item) todo.push(firstSentences(item, 1));
+      if (todo.length >= 3) break;
+    }
+    if (todo.length >= 3) break;
+  }
+
+  if (!summary && watch.length === 0) return null;
+  // 표가 없는 회차(글머리 목록만)는 좋고 나쁨을 가를 수 없으므로 중립 제목
+  const headline = tableRows === 0 ? '어제 하루를 정리했어요'
+    : watch.length > 0 ? `어제 살펴볼 점이 ${watch.length}개 있었어요` : '어제는 모든 항목이 알맞았어요';
+  return {
+    headline,
+    summary: summary || '어제 큐브 기록을 정리했어요.',
+    good: good.slice(0, 2),
+    watch: watch.slice(0, 3),
+    todo,
+    compare: '',
+    speech: toSpeech(`${headline}. ${summary}`),
+    source: 'llm',
+  };
+}
+
 export function narrativeOf(result: unknown): Narrative | null {
   const o = obj(result);
-  return parseNarrative(o.narrative) ?? ruleNarrative(result);
+  return parseNarrative(o.narrative) ?? draftNarrative(result) ?? ruleNarrative(result);
 }
 
 // 자세히 보기의 숫자 4칸 (environment · control 에서 그대로)

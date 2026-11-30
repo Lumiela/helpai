@@ -852,7 +852,7 @@ const ReportDetail: React.FC<{ n: Narrative; stats: ReportStats | null; period: 
         <p className="dk-report-period">{period}{n.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}</p>
         <p className="dk-rd-head">{n.headline}</p>
         <p className="dk-rd-sum">{n.summary}</p>
-        {stats && (
+        {stats && Object.values(stats).some((v) => v !== null) && (
           <div className="dk-rd-stats">
             {cell('온도 범위 안', stats.tempInRange, '%')}
             {cell('흙 범위 안', stats.soilInRange, '%')}
