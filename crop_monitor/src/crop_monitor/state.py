@@ -28,5 +28,11 @@ class PipelineState(TypedDict, total=False):
     crop_data: dict[str, Any]
     report: str
 
+    # ── LLM 요약 (2026-11-30, nodes/llm_summary.py) ──
+    sensor_report: dict[str, Any] | None       # 입력(선택): 젯슨 smartcube-report/v1 의 하루 센서 통계
+    previous_narrative: dict[str, Any] | None  # 입력(선택): 어제 narrative (어제와 비교용)
+    narrative: dict[str, Any] | None           # 출력: headline · summary · good · watch · todo · compare · speech · source
+    llm_meta: dict[str, Any]                   # 출력: 모델 · 시도 횟수 · 검사에서 걸린 점 · 토큰
+
     # 여러 노드가 동시에 경고를 추가할 수 있도록 리스트를 합침
     warnings: Annotated[list[str], operator.add]
