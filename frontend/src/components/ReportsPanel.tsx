@@ -205,7 +205,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-base font-bold text-ink-strong">AI 리포트</h2>
+        <h2 className="text-lg font-semibold text-ink-strong">AI 리포트</h2>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-ink-muted">큐브</span>
           <select value={cube} onChange={(e) => setCube(e.target.value)} aria-label="큐브">
@@ -255,7 +255,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
       </section>
 
       <section className="panel p-4">
-        <h3 className="text-sm font-semibold text-ink-strong mb-3">리포트 간격</h3>
+        <h3 className="text-base font-semibold text-ink-strong mb-3">리포트 간격</h3>
         {!settings ? (
           <p className="text-sm text-ink-muted">{cube ? '불러오는 중…' : '큐브가 없습니다.'}</p>
         ) : (
@@ -306,12 +306,12 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
       </section>
 
       <section className="panel p-4">
-        <h3 className="text-sm font-semibold text-ink-strong mb-2">회차</h3>
+        <h3 className="text-base font-semibold text-ink-strong mb-2">회차</h3>
         {reports.length === 0 ? (
           <p className="text-sm text-ink-muted">아직 작성된 회차가 없습니다.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm [&_th]:pr-4 [&_th]:pb-1 [&_th]:whitespace-nowrap [&_td]:pr-4 [&_td]:py-1 [&_tr>*:last-child]:pr-0">
+            <table className="w-full text-[15px] [&_th]:pr-4 [&_th]:pb-1 [&_th]:whitespace-nowrap [&_td]:pr-4 [&_td]:py-1 [&_tr>*:last-child]:pr-0">
               <thead>
                 <tr className="text-ink-muted text-left">
                   <th>작성 시각</th>
@@ -341,7 +341,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
                       <span className={STATUS_BADGE[job.status] ?? 'badge'}>{statusText(job)}</span>
                     </td>
                     <td>{job.attempt_count}</td>
-                    <td className="text-xs min-w-[14rem]">{note(job)}</td>
+                    <td className="text-sm min-w-[14rem]">{note(job)}</td>
                     <td className="text-right whitespace-nowrap">
                       {job.status === 'done' && (
                         <button

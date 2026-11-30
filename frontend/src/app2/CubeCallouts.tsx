@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
-import { CubeScene, type CubeSceneState } from './CubeScene';
+import { CubeScene, IMG, VIEW, type CubeSceneState } from './CubeScene';
 
 // 2026-11-24 상태 화면 큐브: "제품 사진 + 주석 콜아웃 + 돋보기 렌즈".
 // 좌표는 모두 이 상자 기준 단위(가로 100 × 세로 120)로 둔다. 상자가 같은 비율로 커지고 줄어서
 // 화면 폭이 달라도 점이 부품 위에 그대로 붙어 있다. 큐브 그림 좌표(1295×1214 원본)에서 변환한다.
 
 const BOX_H = 120;
-const CUBE = { x: 24, y: 15.6, w: 56 }; // 그림이 놓이는 자리(단위)
-const VIEW = { x: 219, y: 22, w: 1012 }; // CubeScene 의 viewBox 와 같아야 한다
+const CUBE = { x: 25, y: 15.6, w: 54 }; // 그림이 놓이는 자리(단위). 2026-11-30 새 그림(세로가 조금 길다)에 맞춰 폭을 살짝 줄임
 const K = CUBE.w / VIEW.w;
 const at = (X: number, Y: number) => ({ x: CUBE.x + (X - VIEW.x) * K, y: CUBE.y + (Y - VIEW.y) * K });
 
@@ -22,18 +21,18 @@ export interface CalloutItem {
 
 // 점 위치(원본 그림 좌표), 꺾은선, 라벨 자리
 const PLACES: Record<CalloutKey, { dot: { x: number; y: number }; path: (d: { x: number; y: number }) => string; label: React.CSSProperties; align: 'left' | 'right' | 'center' }> = {
-  camera: { dot: at(750, 214), path: (d) => `M${d.x} ${d.y}V7H31`, label: { left: '4%', top: '1%' }, align: 'left' },
-  light: { dot: at(1010, 184), path: (d) => `M${d.x} ${d.y}V14`, label: { right: '2%', top: '1%' }, align: 'right' },
-  air: { dot: at(1050, 430), path: (d) => `M${d.x} ${d.y}H90V${BOX_H * 0.735}`, label: { right: '2%', top: '74%' }, align: 'right' },
-  soil: { dot: at(822, 772), path: (d) => `M${d.x} ${d.y}V86H52V${BOX_H * 0.735}`, label: { left: '36%', top: '74%', width: '32%' }, align: 'center' },
-  water: { dot: at(700, 1060), path: (d) => `M${d.x} ${d.y}V84H14V${BOX_H * 0.735}`, label: { left: '3%', top: '74%' }, align: 'left' },
+  camera: { dot: at(627, 243), path: (d) => `M${d.x} ${d.y}V7H31`, label: { left: '4%', top: '1%' }, align: 'left' },
+  light: { dot: at(980, 190), path: (d) => `M${d.x} ${d.y}V14`, label: { right: '2%', top: '1%' }, align: 'right' },
+  air: { dot: at(1000, 430), path: (d) => `M${d.x} ${d.y}H90V${BOX_H * 0.735}`, label: { right: '2%', top: '74%' }, align: 'right' },
+  soil: { dot: at(839, 648), path: (d) => `M${d.x} ${d.y}V86H52V${BOX_H * 0.735}`, label: { left: '36%', top: '74%', width: '32%' }, align: 'center' },
+  water: { dot: at(620, 1070), path: (d) => `M${d.x} ${d.y}V84H14V${BOX_H * 0.735}`, label: { left: '3%', top: '74%' }, align: 'left' },
 };
 const ORDER: CalloutKey[] = ['camera', 'light', 'air', 'soil', 'water'];
 
 // 렌즈: 왼쪽 가운데. 큐브 그림 속 식물 한 곳을 크게 보여 준다(카메라 사진이 생기면 그걸로 바꾼다)
 const LENS = { cx: 16, cy: 45, r: 15 };
-const LENS_TARGET = at(540, 560);
-const LENS_SRC = { x: 420, y: 430, size: 250 };
+const LENS_TARGET = at(440, 560);
+const LENS_SRC = { x: 320, y: 430, size: 260 };
 
 export const CubeCallouts: React.FC<{
   scene: CubeSceneState;
@@ -105,7 +104,7 @@ export const CubeCallouts: React.FC<{
       <div className={`cx-lens ${lens.alert && !offline ? 'is-alert' : ''}`} style={{ left: `${LENS.cx - LENS.r}%`, top: `${((LENS.cy - LENS.r) / BOX_H) * 100}%`, width: `${LENS.r * 2}%` }} aria-hidden="true">
         {lens.alert && !offline && <span className="cx-lens-lamp" />}
         <svg viewBox={`${LENS_SRC.x} ${LENS_SRC.y} ${LENS_SRC.size} ${LENS_SRC.size}`} preserveAspectRatio="xMidYMid slice">
-          <image href="/smart-cube-front.webp" x="0" y="0" width="1295" height="1214" />
+          <image href={IMG.src} x="0" y="0" width={IMG.w} height={IMG.h} />
         </svg>
       </div>
       <div className={`cx-label is-left cx-lens-label ${lens.alert && !offline ? 'is-alert' : ''}`} role={lens.alert && !offline ? 'status' : undefined} style={{ left: '3%', top: `${((LENS.cy + LENS.r) / BOX_H) * 100 + 3}%`, animationDelay: '0.6s' }}>

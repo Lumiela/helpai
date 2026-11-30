@@ -38,3 +38,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sc *, .sc { animation: none !important; transition-duration: 0.01s !important; }
 }
+/* 2026-11-30 v3 그림: 호스는 그림에 있고, 물 줄 때만 파랗게 채워 흐르게 */
+.sc-hose-fill { stroke: #4aa3da; opacity: 0; transition: opacity 0.4s ease; }
+.sc.is-pumping .sc-hose-fill { opacity: 0.75; }

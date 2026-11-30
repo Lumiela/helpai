@@ -91,7 +91,7 @@
 .dk-co em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--dk-interior-green); }
 .dk-co.is-hit { background: rgba(var(--smartcube-interior-green-rgb), 0.35); border-radius: 10px; padding: 4px 8px; }
 .dk-lens { position: absolute; left: 15%; top: 32%; width: 22%; aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.95); background: rgba(255, 255, 255, 0.22); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 12px 30px rgba(28, 33, 31, 0.14), inset 0 0 0 6px rgba(255, 255, 255, 0.25); overflow: hidden; }
-.dk-lens-crop { position: absolute; inset: 8px; border-radius: 50%; background-image: url('/smart-cube-front.webp'); background-size: 520% auto; background-position: 47% 56%; background-repeat: no-repeat; }
+.dk-lens-crop { position: absolute; inset: 8px; border-radius: 50%; background-image: url('/smart-cube-v3.webp'); background-size: 520% auto; background-position: 40% 45%; background-repeat: no-repeat; }
 .dk-lens-tag { position: absolute; bottom: 10%; left: 50%; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(28, 33, 31, 0.6); color: #fff; font-size: 11px; white-space: nowrap; }
 .dk-co-cards { display: none; }
 
@@ -686,3 +686,73 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-lock-input:focus { outline: 2px solid #2f7a52; outline-offset: 1px; }
 .dk-lock-err { font-size: 12px; color: #c2410c; margin-top: 6px; }
 .dk-lock-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* 2026-11-30 왼쪽 아이콘 줄: 마우스를 올리면 이름이 펼쳐짐(본문 위에 겹침) */
+.dk-rail.dk-rail-x { position: relative; z-index: 20; flex: 0 0 76px; width: 76px; padding: 0; }
+.dk-rail-x .dk-rail-in { position: absolute; top: 0; left: 0; bottom: 0; display: flex; flex-direction: column; gap: 6px; width: 76px; padding: 18px 14px 20px; border-radius: 0 22px 22px 0; overflow: hidden; transition: width .18s ease, background .18s, box-shadow .18s; }
+.dk-rail-x:hover .dk-rail-in, .dk-rail-x:focus-within .dk-rail-in { width: 220px; background: #fff; box-shadow: 12px 0 32px rgba(28, 33, 31, .12); }
+.dk-rail-x .dk-rail-btn { display: flex; align-items: center; gap: 14px; flex-shrink: 0; width: 100%; height: 46px; padding: 0 13.5px; border: 0; border-radius: 23px; white-space: nowrap; }
+.dk-rail-x .dk-rail-btn span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 14px; font-weight: 600; color: var(--dk-ink); opacity: 0; transition: opacity .12s; }
+.dk-rail-x:hover .dk-rail-btn span, .dk-rail-x:focus-within .dk-rail-btn span { opacity: 1; transition-delay: .06s; }
+.dk-rail-x .dk-rail-btn:hover { background: var(--dk-card); }
+.dk-rail-x .dk-rail-ctl { color: var(--dk-interior-green); }
+.dk-rail-x .dk-rail-sep { flex-shrink: 0; height: 1px; margin: 4px 10px; background: var(--dk-border); }
+.dk-rail-x .dk-rail-out { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) { .dk-rail-x .dk-rail-in, .dk-rail-x .dk-rail-btn span { transition: none; } }
+
+/* 왼쪽 줄에서 여는 패널은 왼쪽에서 열린다 */
+.dk-drawer-left { left: 20px; right: auto; box-shadow: 10px 0 40px rgba(28, 33, 31, 0.14); animation: dk-in-left 0.22s ease-out; }
+@keyframes dk-in-left { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.dk-rail-x .dk-rail-btn.is-on { background: var(--dk-interior-green); color: #fff; }
+.dk-rail-x .dk-rail-btn.is-on span { color: #fff; }
+/* 2026-11-30 리포트 서랍: 출력하기(초록 관찰 노트) */
+.dk-rd-print { display: inline-flex; align-items: center; gap: 7px; height: 36px; margin-top: 12px; padding: 0 14px; border: 1px solid var(--dk-interior-green); border-radius: 999px; background: #fff; color: var(--dk-interior-green); font-size: 13px; font-weight: 700; }
+.dk-rd-print svg { width: 16px; height: 16px; }
+.dk-rd-print:hover:not(:disabled) { background: var(--dk-interior-green); color: #fff; }
+.dk-rd-print:disabled { opacity: .6; }
+.dk-rd-printnote { margin-top: 6px; font-size: 12px; color: var(--dk-warn); }
+/* 2026-11-30 기능 페이지(카메라 · 카메라 점검 · AI 리포트 등): 넓은 화면에서 오른쪽이 비지 않게 폭을 화면에 맞춤 */
+.dk-page-inner { max-width: none; }
+.dk-page .cam-lab > ul.grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.dk-rail-x .dk-rail-dev + .dk-rail-out { margin-top: 0; }
+/* 점검(2026-11-30): 창 높이가 낮으면 왼쪽 줄 안에서 스크롤 · 읽어 주기와 출력하기 버튼 한 줄 */
+.dk-rail-x .dk-rail-in { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+.dk-rail-x .dk-rail-in::-webkit-scrollbar { display: none; }
+.dk-rd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.dk-rd-actions .dk-rd-print { margin-top: 0; }
+/* 2026-11-30 창 모드(낮은 창)에서도 오른쪽 생육 추이 · 큐브 상태가 스크롤 없이 들어가게: 높이에 따라 단계적으로 촘촘하게 */
+@media (min-width: 1024px) and (max-height: 880px) {
+  .dk-cards { gap: 10px; }
+  .dk-cards .dk-card { padding: 14px 16px; }
+  .dk-cards .dk-card-head { margin-bottom: 8px; }
+  .dk-trend-keys { margin-bottom: 4px; }
+  .dk-trend-read { margin-top: 4px; }
+  .dk-sum { margin-bottom: 8px; padding: 8px 11px; }
+  .dk-status .dk-tiles { gap: 6px; }
+  .dk-status .dk-tile { padding: 7px 11px; }
+  .dk-status .dk-tile b { font-size: 16px; }
+}
+@media (min-width: 1024px) and (max-height: 760px) {
+  .dk-trend-read small { display: none; }
+  .dk-sum small { display: none; }
+  .dk-sum { padding: 7px 11px; }
+  .dk-trend-read b { font-size: 17px; }
+}
+/* 2026-11-30 실시간 카메라: 오른쪽 위 X 로 바로 닫기 */
+.dk-cam-x { position: absolute; z-index: 3; top: 12px; right: 12px; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(27, 42, 32, .86); color: #fff; box-shadow: 0 6px 16px rgba(13, 24, 14, .25); cursor: pointer; }
+.dk-cam-x svg { width: 18px; height: 18px; }
+.dk-cam-x:hover { background: var(--dk-interior-green); }
+.dk-cam > div:first-child > div:first-child { padding-right: 48px; }
+.dk-root .dk-cam-x { color: #fff; }
+/* X 를 윗줄(카메라 이름 줄) 높이에 맞춰 작게: 사진 위로 넘어가지 않게, 사진 오른쪽 끝선에 맞춤 */
+.dk-cam-x { top: 12px; right: 14px; width: 28px; height: 28px; box-shadow: none; }
+.dk-cam-x svg { width: 15px; height: 15px; }
+.dk-cam > div:first-child > div:first-child { padding-right: 36px; min-height: 24px; }
+/* 2026-11-30 생육 추이 그래프: 값 말풍선(퍼센트)은 마우스를 올렸을 때만 */
+.dk-trend .dk-chart-pill { opacity: 0; transition: opacity .15s; }
+.dk-trend .dk-chart:hover .dk-chart-pill, .dk-trend .dk-chart:focus-within .dk-chart-pill { opacity: 1; }
+.dk-trend .dk-chart-guide { opacity: 0; transition: opacity .15s; }
+.dk-trend .dk-chart:hover .dk-chart-guide { opacity: 1; }
+/* 알림 이력 페이지에서는 오른쪽 위 종 아이콘이 켜진 모양 */
+.dk-circle.is-on { background: var(--dk-interior-green); color: #fff; }

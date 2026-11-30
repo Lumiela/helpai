@@ -5,7 +5,6 @@ import { ActuatorControl } from './components/ActuatorControl';
 import { NotificationConsole } from './components/NotificationConsole';
 import { EdgeDevicesList } from './components/EdgeDevicesList';
 import { AlarmRulesAndLogs } from './components/AlarmRulesAndLogs';
-import { QuickNoticeFloatingTester } from './components/QuickNoticeFloatingTester';
 import { ActuatorState, EdgeDevice, NotificationLogItem, ZoneConfig } from './types/smartfarm';
 import { AG, EdgeNotice, AGIcon, formatKoreanTime, onNotificationLog, onNotificationHandled, onDeviceRegistered } from './lib/agToolkit';
 import { updateActuator } from './lib/actuatorControl';
@@ -580,61 +579,6 @@ export default function App() {
     );
   };
 
-  // 큐브 단위 이상 상황 모의 (개발자 도구에서 호출)
-  const handleSimulateAlert = (zoneId: string, alertType: string) => {
-    const zone = zones.find((z) => z.id === zoneId) || zones[0];
-    if (!zone) {
-      EdgeNotice.toast('연결된 큐브가 없어 모의 알림을 만들 수 없습니다.');
-      return;
-    }
-
-    if (alertType === 'high_temp') {
-      EdgeNotice.info(
-        `${zone.code} 고온 (모의)`,
-        `현재 34.5°C, 상한 ${zone.targetTemp.max.toFixed(1)}°C 초과. 냉각 댐퍼가 가동 중이며 목표 온도를 낮추는 것을 권장합니다.`,
-        4000
-      );
-    } else if (alertType === 'humidity_trap') {
-      const markup = `
-        <group-row class="background-white">
-          <row-start class="background-gray-light padding-4">
-            <span class="ag-icon">${AGIcon.water}</span>
-            <div class="text-bold">${zone.code} 과습, 결로 위험 (모의)</div>
-            <span class="margin-left-auto text-time">${formatKoreanTime()}</span>
-          </row-start>
-          <div class="padding-6">
-            <p class="message-body">상대습도 94.2%로 곰팡이병 위험이 있습니다. 배기팬과 순환팬을 3단으로 올릴까요?</p>
-            <row-between class="margin-top-4 justify-end">
-              <button type="button" data-action="close" class="button button-small color-gray">무시</button>
-              <button type="button" data-action="fan-on" class="button button-small color-indigo">팬 3단 가동</button>
-            </row-between>
-          </div>
-        </group-row>
-      `;
-
-      AG.Notification.Message(markup, function () {
-        const item = this;
-        item.querySelector('[data-action="fan-on"]')?.addEventListener(
-          'click',
-          () => {
-            handleUpdateActuator(zoneId, { outerFan: true, outerFanSpeed: 3, innerFan: true, innerFanSpeed: 3 });
-            item.remove();
-          },
-          { once: true }
-        );
-        item.querySelector('[data-action="close"]')?.addEventListener('click', () => item.remove(), { once: true });
-      });
-    } else if (alertType === 'ec_spike') {
-      EdgeNotice.dangerAlert(
-        `${zone.code} 양액 EC 급상승 (모의)`,
-        `현재 배지 EC 3.45 dS/m, 상한 ${zone.targetEc.max} dS/m 초과. 급수를 일시 차단해 뿌리 염류 장해를 막습니다.`,
-        () => {
-          handleUpdateActuator(zoneId, { irrigationPump: false, nutrientValve: false });
-        },
-        '급수 차단'
-      );
-    }
-  };
 
   // 시설 단위 시나리오 (개발자 도구에서 호출)
   const handleSimulateAlarmScenario = (scenario: string) => {
@@ -805,7 +749,6 @@ export default function App() {
         {/* 알림 라이브러리 시험(2026-11-30 사용자 결정: 배포에서도 개발자 도구를 켜면 보임) */}
         {activeTab === 'notify-lab' && devMode && <NotificationConsole />}
       </div>
-      {devMode && <QuickNoticeFloatingTester zones={zones} onSimulateAlert={handleSimulateAlert} />}
       {askDev && <DevUnlockDialog gate={DEV_GATE} hash={DEV_HASH} onUnlock={unlockDev} onClose={() => setAskDev(false)} />}
     </DeskPageFrame>
   );

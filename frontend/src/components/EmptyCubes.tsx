@@ -13,7 +13,7 @@ export const EmptyCubes: React.FC<{ state: EmptyState; devicesHref: string | nul
       : '큐브 전원을 켜고, 아래 버튼을 눌러 연결해 주세요.';
   return (
     <div className="empty-cubes">
-      <img src="/smart-cube-front.webp" alt="" aria-hidden="true" className={`empty-cubes-img ${state === 'none' ? '' : 'is-dim'}`} />
+      <img src="/smart-cube-v3.webp" alt="" aria-hidden="true" className={`empty-cubes-img ${state === 'none' ? '' : 'is-dim'}`} />
       <p className="empty-cubes-title">{title}</p>
       <p className="empty-cubes-sub">{sub}</p>
       {state === 'none' && devicesHref && (

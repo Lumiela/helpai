@@ -2,11 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bell, ChevronDown, ChevronRight, Droplets, Fan, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
-  Sprout, Waves, Wind, ArrowUpRight, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
+  Sprout, Waves, Wind, ArrowUpRight, Printer, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
+  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText,
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
+import { buildJournal } from '../lib/reportJournal';
+import { openBlank, writeJournal } from './reportPrint';
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { rangeOf } from '../lib/zoneRanges';
 import { DEFAULT_ACTUATOR, fmt, relativeTime } from '../lib/deviceMap';
@@ -23,9 +26,8 @@ import './desk.css';
 // 수치는 모두 실제 API 값(SSE 텔레메트리·이력·리포트). 값이 없으면 "—". 가짜 숫자·예시 데이터 없음.
 // 표시와 애니메이션은 장치가 보고한 상태(reported)를 따른다. 제어 명령은 App 이 바뀐 값만 보낸다.
 
-const IMG = { src: '/smart-cube-front.webp', w: 1295, h: 1214 };
-// 히어로 캔버스(1000×700) 안의 큐브 그림 위치
-const C = { x: 280, y: 60, s: 0.413 };
+// 히어로 캔버스(1000×700) 안의 큐브 그림 위치. 2026-11-30 새 그림(smart-cube-v2.webp, 1254×1254)에 맞춤: 예전과 같은 높이 · 가운데
+const C = { x: 324, y: 64, s: 0.405 };
 const cx = (x: number) => C.x + x * C.s;
 const cy = (y: number) => C.y + y * C.s;
 
@@ -115,7 +117,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<PendingMap>({});
   const [waterAsk, setWaterAsk] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false); // 2026-11-30: 왼쪽 줄 '오늘의 생육 리포트' → 오른쪽 서랍(자세히 보기 모양)
 
   // 큐브를 바꾸면 이전 큐브의 응답 대기·열린 창을 비운다
   useEffect(() => {
@@ -162,16 +164,15 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
         <TopBar {...p} zone={zone} view={view} onView={setView} query={query} onQuery={setQuery}
           onSearch={() => { if (hit('조명', '팬', '바람', '급수', '물', '환기', '조작')) setDrawer(true); }} />
         <div className="dk-body">
-          <Rail view={view} onView={setView} onControls={() => setDrawer(true)} onMenu={() => setMenuOpen(true)} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
+          <Rail items={p.menu} onControls={() => setDrawer(true)} onReport={() => setReportOpen(true)} reportOn={reportOpen} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
           <main className="dk-main">
             {view === 'cube'
-              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onPickCrop={() => setDrawer(true)}
+              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => setDrawer(true)}
                 quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => setDrawer(true)} camera={camera} onCamera={() => setCamera((v) => !v)} />} />
               : <Analysis zone={zone} m={m} />}
             <aside className="dk-cards">
               <TrendCard zone={zone} m={m} />
               <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => setDrawer(true)} />
-              <ReportCard zone={zone} />
             </aside>
           </main>
         </div>
@@ -188,7 +189,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
           </div>
         </div>
       )}
-      {menuOpen && <MenuDrawer items={p.menu} onClose={() => setMenuOpen(false)} />}
+      {reportOpen && <ReportDrawer zone={zone} crop={zone.cropId ? zone.crop : null} onClose={() => setReportOpen(false)} />}
       {drawer && (
         <Drawer zone={zone} a={a} canControl={p.canControl} crops={p.crops} cropAssigned={Boolean(zone.cropId)}
           onClose={() => setDrawer(false)} send={send} pendState={pendState}
@@ -227,10 +228,7 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
       </label>
     )}
     <div className="dk-top-right">
-      <form className="dk-search" role="search" onSubmit={(e) => { e.preventDefault(); onSearch(); }}>
-        <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder="온도, 흙, 조명… 찾기" aria-label="큐브 항목 찾기" />
-        <button type="submit" aria-label="찾기"><Search aria-hidden="true" /></button>
-      </form>
+      {/* 2026-11-30 사용자 결정: 검색창 없앰 */}
       {logsHref && (
         <Link className="dk-circle" to={logsHref} aria-label={`알림 이력${alertsCount ? `, 확인할 알림 ${alertsCount}건` : ''}`}>
           <Bell aria-hidden="true" />{alertsCount > 0 && <span className="dk-badge">{alertsCount}</span>}
@@ -243,36 +241,27 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
   );
 };
 
-// ---------- 메뉴: 기능 페이지(장치 연결 등)로 ----------
-const MenuDrawer: React.FC<{ items: AppMenuItem[]; onClose: () => void }> = ({ items, onClose }) => {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return (
-    <div className="dk-drawer-back" onClick={onClose}>
-      <aside className="dk-drawer" role="dialog" aria-modal="true" aria-labelledby="dk-menu-title" onClick={(e) => e.stopPropagation()}>
-        <div className="dk-card-head">
-          <h2 id="dk-menu-title">메뉴</h2>
-          <button type="button" className="dk-round" onClick={onClose} aria-label="닫기"><X aria-hidden="true" /></button>
-        </div>
-        {items.map((x) => <Link key={x.key} className="dk-menu-item" to={x.to}><b>{x.label}</b><small>{x.sub}</small><ChevronRight aria-hidden="true" /></Link>)}
-      </aside>
-    </div>
-  );
-};
-
 // ---------- 왼쪽 아이콘 레일 (640px 미만에서는 하단 탭 바) ----------
-const Rail: React.FC<{ view: 'cube' | 'analysis'; onView: (v: 'cube' | 'analysis') => void; onControls: () => void; onMenu: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
-  view, onView, onControls, onMenu, canSignOut, onSignOut,
+// 2026-11-30 사용자 결정: 평소엔 아이콘만, 마우스를 올리면 이름이 펼쳐진다(내용을 밀지 않고 위에 겹쳐서).
+// 내 큐브 · 분석은 위 탭에 있으므로 여기서 뺐고, 메뉴 서랍을 거치지 않고 기능 페이지로 바로 간다.
+const RAIL_ICON: Partial<Record<string, React.ElementType>> = {
+  devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical,
+};
+const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; onReport: () => void; reportOn: boolean; canSignOut: boolean; onSignOut: () => void }> = ({
+  items, onControls, onReport, reportOn, canSignOut, onSignOut,
 }) => (
-  <nav className="dk-rail" aria-label="주 메뉴">
-    <button type="button" className={`dk-rail-btn ${view === 'cube' ? 'is-on' : ''}`} aria-current={view === 'cube' ? 'page' : undefined} onClick={() => onView('cube')}><Leaf aria-hidden="true" /><span>내 큐브</span></button>
-    <button type="button" className={`dk-rail-btn ${view === 'analysis' ? 'is-on' : ''}`} aria-current={view === 'analysis' ? 'page' : undefined} onClick={() => onView('analysis')}><LineChart aria-hidden="true" /><span>기록</span></button>
-    <button type="button" className="dk-rail-btn" onClick={onControls}><SlidersHorizontal aria-hidden="true" /><span>조작</span></button>
-    <button type="button" className="dk-rail-btn" onClick={onMenu} title="메뉴"><Menu aria-hidden="true" /><span>메뉴</span></button>
-    {canSignOut && <button type="button" className="dk-rail-btn dk-rail-out" onClick={onSignOut} aria-label="로그아웃"><LogOut aria-hidden="true" /><span>로그아웃</span></button>}
+  <nav className="dk-rail dk-rail-x" aria-label="주 메뉴">
+    <div className="dk-rail-in">
+      <button type="button" className="dk-rail-btn dk-rail-ctl" onClick={onControls}><SlidersHorizontal aria-hidden="true" /><span>조작</span></button>
+      <button type="button" className={`dk-rail-btn dk-rail-ctl ${reportOn ? 'is-on' : ''}`} aria-current={reportOn ? 'page' : undefined} onClick={onReport}><NotebookText aria-hidden="true" /><span>오늘의 생육 리포트</span></button>
+      <span className="dk-rail-sep" aria-hidden="true" />
+      {/* 알림 이력은 오른쪽 위 종 아이콘(확인할 알림 수 표시)에 있으므로 왼쪽 줄에서는 뺀다(2026-11-30 중복 정리) */}
+      {items.filter((x) => x.key !== 'logs').map((x) => {
+        const Icon = RAIL_ICON[x.key] ?? ChevronRight;
+        return <Link key={x.key} className="dk-rail-btn" to={x.to}><Icon aria-hidden="true" /><span>{x.label}</span></Link>;
+      })}
+      {canSignOut && <button type="button" className="dk-rail-btn dk-rail-out" onClick={onSignOut}><LogOut aria-hidden="true" /><span>로그아웃</span></button>}
+    </div>
   </nav>
 );
 
@@ -284,8 +273,8 @@ interface Callout { key: string; label: string; value: string; warn?: boolean; d
 const isOffM = (x: Metric) => { const lv = levelOf(x.value, x.range); return lv === 'low' || lv === 'high'; };
 const withWord = (x: Metric, unit: string) => (x.value === null ? '—' : `${val(x)}${unit} ${word(x)}`);
 
-const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onPickCrop: () => void; quick: React.ReactNode }> = ({
-  zone, a, m, ago, plant, subtitle, anyGeneral, hit, off, devMode, camera, onCamera, onPickCrop, quick,
+const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onCloseCamera: () => void; onPickCrop: () => void; quick: React.ReactNode }> = ({
+  zone, a, m, ago, plant, subtitle, anyGeneral, hit, off, devMode, camera, onCamera, onCloseCamera, onPickCrop, quick,
 }) => {
   const lensUrl = useSnapshot(zone.id);
   const live = zone.live;
@@ -295,10 +284,10 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
     : isOffM(m.temp) ? withWord(m.temp, '°C') : isOffM(m.air) ? withWord(m.air, '%')
       : `${m.temp.value === null ? '—' : `${val(m.temp)}°C`} · ${m.air.value === null ? '—' : `${val(m.air)}%`}`;
   const callouts: Callout[] = [
-    { key: 'light', label: '빛', value: withWord(m.light, ' klx'), warn: isOffM(m.light), dot: [cx(470), cy(214)], at: [250, 70], side: 'l', words: ['빛', '조도', '밝기'] },
-    { key: 'water', label: '급수', value: !live ? '—' : a.irrigationPump ? '물 올리는 중' : '저면관수 · 대기', dot: [cx(640), cy(1085)], at: [250, 580], side: 'l', words: ['급수', '물'] },
-    { key: 'air', label: '온도 · 습도', value: tempAir, warn: isOffM(m.temp) || isOffM(m.air), dot: [cx(1110), cy(450)], at: [848, 170], side: 'r', words: ['온도', '습도', '덥', '춥', '공기'] },
-    { key: 'soil', label: '흙 촉촉함', value: withWord(m.soil, '%'), warn: isOffM(m.soil), dot: [cx(668), cy(748)], at: [848, 420], side: 'r', words: ['흙', '수분', '촉촉'] },
+    { key: 'light', label: '빛', value: withWord(m.light, ' klx'), warn: isOffM(m.light), dot: [cx(360), cy(190)], at: [250, 70], side: 'l', words: ['빛', '조도', '밝기'] },
+    { key: 'water', label: '급수', value: !live ? '—' : a.irrigationPump ? '물 올리는 중' : '저면관수 · 대기', dot: [cx(560), cy(1070)], at: [250, 580], side: 'l', words: ['급수', '물'] },
+    { key: 'air', label: '온도 · 습도', value: tempAir, warn: isOffM(m.temp) || isOffM(m.air), dot: [cx(1040), cy(450)], at: [848, 170], side: 'r', words: ['온도', '습도', '덥', '춥', '공기'] },
+    { key: 'soil', label: '흙 촉촉함', value: withWord(m.soil, '%'), warn: isOffM(m.soil), dot: [cx(839), cy(648)], at: [848, 420], side: 'r', words: ['흙', '수분', '촉촉'] },
   ];
   // 선 끝: 왼쪽 라벨은 오른쪽 끝, 오른쪽 라벨은 왼쪽 끝, 가운데 라벨은 아래 가운데
   const end = (c: Callout): [number, number] => (c.side === 'c' ? [c.at[0], c.at[1] + 30] : [c.at[0] + (c.side === 'r' ? -10 : 10), c.at[1] + 24]);
@@ -314,10 +303,16 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
         <p>{subtitle}</p>
       </div>
       {!live && <div className="dk-offline" role="alert"><WifiOff aria-hidden="true" />큐브와 연락이 끊겼어요 · 아래 숫자는 {ago ? `${ago} ` : ''}마지막으로 받은 값이에요</div>}
-      {camera ? <div className="dk-cam"><LiveCameraView cubeSn={zone.id} devMode={devMode} /></div> : (
+      {camera ? (
+        <div className="dk-cam">
+          <LiveCameraView cubeSn={zone.id} devMode={devMode} />
+          {/* 2026-11-30 사용자 결정: 오른쪽 위 X 로 실시간 카메라를 바로 닫고 큐브 그림으로 */}
+          <button type="button" className="dk-cam-x" onClick={onCloseCamera} aria-label="실시간 카메라 닫기" title="닫기"><X aria-hidden="true" /></button>
+        </div>
+      ) : (
       <div className={`dk-canvas ${live ? '' : 'is-stale'}`}>
         <svg viewBox="0 0 1000 700" className="dk-canvas-svg" aria-hidden="true">
-          <ellipse cx={cx(725)} cy={cy(1214) + 6} rx="230" ry="14" fill="#1c211f" opacity=".1" />
+          <ellipse cx={cx(627)} cy={cy(1205) + 6} rx="230" ry="14" fill="#1c211f" opacity=".1" />
           {/* 모바일 앱과 같은 시뮬레이션 그림: 제어함 없음, 아래 칸 물통·펌프·호스, 조명·팬·물이 보고 상태를 따라 움직인다 */}
           <CubeScene s={scene} label={sceneLabel} box={{ x: cx(SCENE.x), y: cy(SCENE.y), w: SCENE.w * C.s, h: SCENE.h * C.s }} />
           {callouts.map((c) => {
@@ -331,8 +326,8 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
             );
           })}
           <g className={`dk-co-line ${leafAlert ? 'is-alert' : ''}`}>
-            <path d={`M370 334L${cx(560)} ${cy(640)}`} />
-            <circle cx={cx(560)} cy={cy(640)} r="5" />
+            <path d={`M370 334L${cx(440)} ${cy(560)}`} />
+            <circle cx={cx(440)} cy={cy(560)} r="5" />
           </g>
         </svg>
         {/* 2026-11-26 미리보기: 큐브 그림을 누르면 실시간 카메라로 넘어간다. 마우스를 올리면 안내가 뜬다 */}
@@ -735,112 +730,93 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
   );
 };
 
-// ---------- 오른쪽 카드 c: 오늘의 생육 리포트 ----------
-const ReportCard: React.FC<{ zone: ZoneConfig }> = ({ zone }) => {
-  // 2026-11-30 LLM 리포트 1단계: 결과의 narrative(LLM 이 쓴 글)를 제목 · 요약으로 보여 주고, 듣기는 듣기용 문장(speech)을 읽는다.
-  //   narrative 가 없거나 형식이 틀리면 findings · recommendations 로 만든 규칙 문장(reportNarrative.ts)
+// ---------- 오늘의 생육 리포트 (2026-11-30 사용자 결정: 왼쪽 줄에서 열고, 오른쪽 서랍으로 · 출력은 초록 관찰 노트) ----------
+// 결과의 narrative(LLM 이 쓴 글)를 제목 · 요약으로, 없거나 형식이 틀리면 규칙 문장(reportNarrative.ts)
+function useTodayReport(sn: string) {
   const [state, setState] = useState<'loading' | 'none' | 'ok'>('loading');
   const [n, setN] = useState<Narrative | null>(null);
   const [stats, setStats] = useState<ReportStats | null>(null);
   const [period, setPeriod] = useState('');
-  const [open, setOpen] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const [rate, setRate] = useState<1 | 1.2>(1);
-  const [progress, setProgress] = useState(0);
-  const startedAt = useRef(0);
-  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
-
+  const [raw, setRaw] = useState<{ result: unknown; periodEnd: string } | null>(null);
   useEffect(() => {
     let alive = true;
+    setState('loading');
     (async () => {
       try {
-        const list = await getReports(zone.id, 20);
+        const list = await getReports(sn, 20);
         const today = kstToday();
         const job = list.reports.find((r: ReportJob) => r.status === 'done' && r.date === today);
         if (!job) { if (alive) setState('none'); return; }
-        const full = await getReport(zone.id, job.job_id);
+        const full = await getReport(sn, job.job_id);
         const nn = narrativeOf(full.result);
         if (!alive) return;
         const md = (iso: string) => { const d = new Date(Date.parse(iso) + 9 * 3600_000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:00`; };
         setPeriod(`${md(job.period_start)} ~ ${md(job.period_end)}`);
         setStats(reportStats(full.result));
+        setRaw({ result: full.result, periodEnd: job.period_end });
         if (nn) { setN(nn); setState('ok'); } else setState('none');
       } catch {
-        if (alive) setState('none'); // 리포트 기능이 없거나 실패하면 "아직 없어요"로 보인다
+        if (alive) setState('none'); // 리포트 기능이 없거나 실패하면 "아직 없어요"
       }
     })();
-    return () => { alive = false; window.speechSynthesis?.cancel(); };
-  }, [zone.id]);
+    return () => { alive = false; };
+  }, [sn]);
+  return { state, n, stats, period, raw };
+}
 
-  const speech = n?.speech ?? '';
-  const seconds = Math.max(5, Math.round(speech.length / 6 / rate)); // 한국어 읽기 속도(초당 약 6자)로 어림한 길이
-  useEffect(() => {
-    if (!playing) return;
-    const t = setInterval(() => setProgress(Math.min(1, (Date.now() - startedAt.current) / (seconds * 1000))), 200);
-    return () => clearInterval(t);
-  }, [playing, seconds]);
+// 큐브 카메라 최근 사진 → data URL(출력용). 없으면 null
+async function latestPhoto(sn: string): Promise<string | null> {
+  try {
+    const row = (await getSnapshots(sn, { limit: 1 })).rows[0];
+    if (!row) return null;
+    const blob = await getSnapshotBlob(sn, row.camera, row.date, row.file);
+    return await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(blob); });
+  } catch {
+    return null;
+  }
+}
 
-  const stop = () => { window.speechSynthesis?.cancel(); setPlaying(false); };
-  const toggle = () => {
-    if (!canSpeak || state !== 'ok') return;
-    if (playing) { stop(); return; }
-    const u = new SpeechSynthesisUtterance(speech);
-    u.lang = 'ko-KR';
-    u.rate = rate;
-    u.onend = () => { setPlaying(false); setProgress(1); };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-    startedAt.current = Date.now();
-    setProgress(0);
-    setPlaying(true);
-  };
-  const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  const BARS = 34;
-  return (
-    <section className="dk-card dk-report" aria-labelledby="dk-report-title">
-      <div className="dk-card-head">
-        <h2 id="dk-report-title">오늘의 생육 리포트</h2>
-        <button type="button" className="dk-play" onClick={toggle} disabled={state !== 'ok' || !canSpeak} aria-label={playing ? '읽기 멈추기' : '리포트 읽어 주기'}>
-          {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-        </button>
-      </div>
-      {state === 'ok' && n ? (
-        <>
-          <p className="dk-report-period">{period}{n.source === 'llm' ? ' · AI 요약' : ''}</p>
-          <p className="dk-report-head">{n.headline}</p>
-          <p className="dk-report-text">{n.summary}</p>
-        </>
-      ) : (
-        <p className="dk-report-text is-empty">{state === 'loading' ? '리포트를 확인하는 중…' : '아직 오늘 리포트가 없어요'}</p>
-      )}
-      {/* 재생 진행 표시(소리 크기가 아니라 읽은 만큼 막대가 밝아진다) */}
-      <div className="dk-wave" aria-hidden="true">
-        {Array.from({ length: BARS }, (_, j) => (
-          <span key={j} className={j / BARS < progress ? 'is-done' : ''} style={{ height: `${30 + ((j * 37) % 70)}%` }} />
-        ))}
-      </div>
-      <div className="dk-report-foot">
-        <button type="button" className="dk-rate" onClick={() => { stop(); setRate((r) => (r === 1 ? 1.2 : 1)); }} disabled={state !== 'ok'} aria-label={`읽기 속도 ${rate}배, 바꾸기`}>{rate}x</button>
-        <span className="dk-report-meta">{state === 'ok' ? `${mmss(Math.round(progress * seconds))} / 약 ${mmss(seconds)}` : '—'}</span>
-        {state === 'ok' && n && (
-          <button type="button" className="dk-report-more" onClick={() => setOpen(true)}>
-            {n.todo.length > 0 && <span className="dk-report-todo">할 일 {n.todo.length}개</span>}
-            자세히 보기<ArrowUpRight aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      {open && n && <ReportDetail n={n} stats={stats} period={period} crop={zone.cropId ? zone.crop : null} onClose={() => setOpen(false)} />}
-    </section>
-  );
-};
-
-// ---------- 리포트 자세히 보기 (2026-11-30) ----------
-const ReportDetail: React.FC<{ n: Narrative; stats: ReportStats | null; period: string; crop: string | null; onClose: () => void }> = ({ n, stats, period, crop, onClose }) => {
+// 오늘의 생육 리포트 서랍 (2026-11-30 사용자 결정: 예전 '자세히 보기' 모양 + 출력하기)
+const ReportDrawer: React.FC<{ zone: ZoneConfig; crop: string | null; onClose: () => void }> = ({ zone, crop, onClose }) => {
+  const { state, n, stats, period, raw } = useTodayReport(zone.id);
+  const [printing, setPrinting] = useState(false);
+  const [note, setNote] = useState('');
+  const [playing, setPlaying] = useState(false);
+  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); window.speechSynthesis?.cancel(); };
   }, [onClose]);
+  // 읽어 주기: 듣기용 문장(speech)을 브라우저 음성으로
+  const speak = () => {
+    if (!canSpeak || !n) return;
+    if (playing) { window.speechSynthesis.cancel(); setPlaying(false); return; }
+    const u = new SpeechSynthesisUtterance(n.speech || n.summary);
+    u.lang = 'ko-KR';
+    u.onend = () => setPlaying(false);
+    u.onerror = () => setPlaying(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    setPlaying(true);
+  };
+  const print = async () => {
+    if (!n || !raw) return;
+    setNote('');
+    const w = openBlank(); // 누른 즉시 창부터(팝업 차단 방지)
+    if (!w) { setNote('새 창이 막혔어요. 브라우저 주소창 오른쪽에서 팝업을 허용해 주세요.'); return; }
+    setPrinting(true);
+    try {
+      const image = await latestPhoto(zone.id);
+      const j = buildJournal({ result: raw.result, n, plant: crop ?? '내 식물', plantSub: zone.code, periodEnd: raw.periodEnd, period });
+      if (!w.closed) writeJournal(w, j, image); // 기다리는 동안 창을 닫았으면 그만
+    } catch {
+      if (!w.closed) w.close();
+      setNote('출력 화면을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    } finally {
+      setPrinting(false);
+    }
+  };
   const cell = (label: string, v: number | null, unit: string) => (
     <div className="dk-rd-stat"><small>{label}</small><b>{v === null ? '—' : `${v}${unit}`}</b></div>
   );
@@ -851,34 +827,49 @@ const ReportDetail: React.FC<{ n: Narrative; stats: ReportStats | null; period: 
           <h2 id="dk-rd-title">생육 리포트{crop ? ` · ${crop}` : ''}</h2>
           <button type="button" className="dk-round" onClick={onClose} aria-label="닫기"><X aria-hidden="true" /></button>
         </div>
-        <p className="dk-report-period">{period}{n.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}</p>
-        <p className="dk-rd-head">{n.headline}</p>
-        <p className="dk-rd-sum">{n.summary}</p>
-        {stats && Object.values(stats).some((v) => v !== null) && (
-          <div className="dk-rd-stats">
-            {cell('온도 범위 안', stats.tempInRange, '%')}
-            {cell('흙 범위 안', stats.soilInRange, '%')}
-            {cell('조명', stats.ledHours, '시간')}
-            {cell('물 주기', stats.pumpRuns, '회')}
-          </div>
+        {state !== 'ok' || !n ? (
+          <p className="dk-rd-sum">{state === 'loading' ? '리포트를 확인하는 중…' : '아직 오늘 리포트가 없어요. 큐브가 하루 기록을 모으면 다음 날 새벽에 만들어져요.'}</p>
+        ) : (
+          <>
+            <p className="dk-report-period">{period}{n.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}</p>
+            <p className="dk-rd-head">{n.headline}</p>
+            <p className="dk-rd-sum">{n.summary}</p>
+            <div className="dk-rd-actions">
+              <button type="button" className="dk-rd-print" onClick={speak} disabled={!canSpeak} aria-pressed={playing}>
+                {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{playing ? '읽기 멈추기' : '읽어 주기'}
+              </button>
+              <button type="button" className="dk-rd-print" onClick={() => void print()} disabled={printing}>
+                <Printer aria-hidden="true" />{printing ? '출력 화면을 만드는 중…' : '출력하기 · 초록 관찰 노트(A4)'}
+              </button>
+            </div>
+            {note && <p className="dk-rd-printnote" role="alert">{note}</p>}
+            {stats && Object.values(stats).some((v) => v !== null) && (
+              <div className="dk-rd-stats">
+                {cell('온도 범위 안', stats.tempInRange, '%')}
+                {cell('흙 범위 안', stats.soilInRange, '%')}
+                {cell('조명', stats.ledHours, '시간')}
+                {cell('물 주기', stats.pumpRuns, '회')}
+              </div>
+            )}
+            {n.good.length > 0 && (
+              <section className="dk-rd-sec"><h3>잘된 점</h3>
+                <ul>{n.good.map((g) => <li key={g} className="is-good"><Sprout aria-hidden="true" />{g}</li>)}</ul>
+              </section>
+            )}
+            {n.watch.length > 0 && (
+              <section className="dk-rd-sec"><h3>살펴볼 점</h3>
+                <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul>
+              </section>
+            )}
+            {n.todo.length > 0 && (
+              <section className="dk-rd-sec"><h3>오늘 할 일</h3>
+                <ol>{n.todo.map((t) => <li key={t}>{t}</li>)}</ol>
+              </section>
+            )}
+            {n.compare && <p className="dk-rd-compare">{n.compare}</p>}
+            <p className="dk-rd-note">{n.source === 'llm' ? 'AI가 큐브 기록을 바탕으로 쓴 요약이에요. 숫자는 센서 기록 그대로예요.' : '큐브 기록으로 만든 요약이에요.'}</p>
+          </>
         )}
-        {n.good.length > 0 && (
-          <section className="dk-rd-sec"><h3>잘된 점</h3>
-            <ul>{n.good.map((g) => <li key={g} className="is-good"><Sprout aria-hidden="true" />{g}</li>)}</ul>
-          </section>
-        )}
-        {n.watch.length > 0 && (
-          <section className="dk-rd-sec"><h3>살펴볼 점</h3>
-            <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul>
-          </section>
-        )}
-        {n.todo.length > 0 && (
-          <section className="dk-rd-sec"><h3>오늘 할 일</h3>
-            <ol>{n.todo.map((t) => <li key={t}>{t}</li>)}</ol>
-          </section>
-        )}
-        {n.compare && <p className="dk-rd-compare">{n.compare}</p>}
-        <p className="dk-rd-note">{n.source === 'llm' ? 'AI가 큐브 기록을 바탕으로 쓴 요약이에요. 숫자는 센서 기록 그대로예요.' : '큐브 기록으로 만든 요약이에요.'}</p>
       </aside>
     </div>
   );

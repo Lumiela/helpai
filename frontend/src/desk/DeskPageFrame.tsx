@@ -55,7 +55,7 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
             </span>
             <button type="button" className="dk-circle" onClick={p.onRefresh} aria-label="큐브 목록 다시 불러오기"><RefreshCw aria-hidden="true" /></button>
             {logsHref && (
-              <Link className="dk-circle" to={logsHref} aria-label={`알림 이력${p.alertsCount ? `, 확인할 알림 ${p.alertsCount}건` : ''}`}>
+              <Link className={`dk-circle ${p.activeTab === 'logs' ? 'is-on' : ''}`} to={logsHref} aria-current={p.activeTab === 'logs' ? 'page' : undefined} aria-label={`알림 이력${p.alertsCount ? `, 확인할 알림 ${p.alertsCount}건` : ''}`}>
                 <Bell aria-hidden="true" />{p.alertsCount > 0 && <span className="dk-badge">{p.alertsCount}</span>}
               </Link>
             )}
@@ -65,9 +65,12 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
         </header>
         {p.banner}
         <div className="dk-body">
-          <nav className="dk-rail" aria-label="주 메뉴">
+          {/* 2026-11-30: 메인과 같이 마우스를 올리면 이름이 펼쳐진다 */}
+          <nav className="dk-rail dk-rail-x" aria-label="주 메뉴">
+            <div className="dk-rail-in">
             <Link className="dk-rail-btn" to={p.homeHref}><Leaf aria-hidden="true" /><span>내 큐브</span></Link>
-            {p.menu.map((x) => {
+            {/* 알림 이력은 오른쪽 위 종 아이콘에 있으므로 왼쪽 줄에서는 뺀다(2026-11-30 중복 정리) */}
+            {p.menu.filter((x) => x.key !== 'logs').map((x) => {
               const Icon = ICON[x.key] ?? SlidersHorizontal;
               const on = x.key === p.activeTab;
               return (
@@ -80,6 +83,7 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
               <Code2 aria-hidden="true" /><span>개발자 도구</span>
             </button>
             {p.canSignOut && <button type="button" className="dk-rail-btn dk-rail-out" onClick={p.onSignOut} aria-label="로그아웃"><LogOut aria-hidden="true" /><span>로그아웃</span></button>}
+            </div>
           </nav>
           <main className="dk-page">{p.children}</main>
         </div>

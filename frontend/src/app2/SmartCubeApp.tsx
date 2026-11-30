@@ -23,7 +23,7 @@ import './app2.css';
 // ① 첫 화면 = 내 화분 목록 → ② 화분을 누르면 그 화분의 상태 화면(상태/조절/기록/알림 탭). 뒤로 가면 언제나 ①.
 // 수치는 실제 API 값만. 표시는 장치가 보고한 상태(reported)를 따른다. 제어는 App 이 바뀐 값만 보낸다.
 
-const CUBE_IMG = '/smart-cube-front.webp';
+const CUBE_IMG = '/smart-cube-v3.webp'; // 2026-11-30 실제 큐브 모습
 const RESPONSE_TIMEOUT_MS = 10_000;
 
 export interface SmartCubeAppProps {
