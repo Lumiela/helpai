@@ -11,6 +11,8 @@ export interface AppMenuItem {
 
 // dev: 개발자 도구가 켜졌을 때만
 const ITEMS: Array<{ key: TabId; label: string; sub: string; dev?: boolean }> = [
+  // 2026-12-01 사용자 결정: 오늘의 생육 리포트는 따로 페이지로(읽어 주기 · 출력)
+  { key: 'growth', label: '생육 리포트', sub: '오늘의 리포트 · 읽어 주기 · 출력' },
   { key: 'devices', label: '장치 연결', sub: '장치 추가 · 연결 초기화 · 장치 제거' },
   { key: 'logs', label: '알림 이력', sub: '알림 · 서버 상태 · 조작 기록' },
   { key: 'actuators', label: '프리셋', sub: '자주 쓰는 제어 값' },

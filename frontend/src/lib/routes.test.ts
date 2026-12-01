@@ -30,6 +30,8 @@ test('탭 → 주소', () => {
   assert.equal(pathForTab('jetson-01', 'notification-lab'), '/i/jetson-01/lab');
   assert.equal(pathForTab('jetson-01', 'notify-lab'), '/i/jetson-01/notify-lab');
   assert.equal(pathForTab('jetson-01', 'camera'), '/i/jetson-01/camera');
+  assert.equal(pathForTab('jetson-01', 'growth'), '/i/jetson-01/report');
+  assert.deepEqual(parseInstanceRoute('/i/jetson-01/report'), { iid: 'jetson-01', tab: 'growth', sn: null, known: true });
   assert.deepEqual(parseInstanceRoute('/i/jetson-01/camera'), { iid: 'jetson-01', tab: 'camera', sn: null, known: true });
   assert.equal(pathForTab('jetson-01', 'reports'), '/i/jetson-01/reports');
   // 왕복

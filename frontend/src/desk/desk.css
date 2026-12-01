@@ -688,24 +688,12 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-lock-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 /* 2026-11-30 왼쪽 아이콘 줄: 마우스를 올리면 이름이 펼쳐짐(본문 위에 겹침) */
-.dk-rail.dk-rail-x { position: relative; z-index: 20; flex: 0 0 76px; width: 76px; padding: 0; }
-.dk-rail-x .dk-rail-in { position: absolute; top: 0; left: 0; bottom: 0; display: flex; flex-direction: column; gap: 6px; width: 76px; padding: 18px 14px 20px; border-radius: 0 22px 22px 0; overflow: hidden; transition: width .18s ease, background .18s, box-shadow .18s; }
-.dk-rail-x:hover .dk-rail-in, .dk-rail-x:focus-within .dk-rail-in { width: 220px; background: #fff; box-shadow: 12px 0 32px rgba(28, 33, 31, .12); }
-.dk-rail-x .dk-rail-btn { display: flex; align-items: center; gap: 14px; flex-shrink: 0; width: 100%; height: 46px; padding: 0 13.5px; border: 0; border-radius: 23px; white-space: nowrap; }
-.dk-rail-x .dk-rail-btn span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 14px; font-weight: 600; color: var(--dk-ink); opacity: 0; transition: opacity .12s; }
-.dk-rail-x:hover .dk-rail-btn span, .dk-rail-x:focus-within .dk-rail-btn span { opacity: 1; transition-delay: .06s; }
-.dk-rail-x .dk-rail-btn:hover { background: var(--dk-card); }
-.dk-rail-x .dk-rail-ctl { color: var(--dk-interior-green); }
-.dk-rail-x .dk-rail-sep { flex-shrink: 0; height: 1px; margin: 4px 10px; background: var(--dk-border); }
-.dk-rail-x .dk-rail-out { margin-top: auto; }
 @media (prefers-reduced-motion: reduce) { .dk-rail-x .dk-rail-in, .dk-rail-x .dk-rail-btn span { transition: none; } }
 
 /* 왼쪽 줄에서 여는 패널은 왼쪽에서 열린다 */
 .dk-drawer-left { left: 20px; right: auto; box-shadow: 10px 0 40px rgba(28, 33, 31, 0.14); animation: dk-in-left 0.22s ease-out; }
 @keyframes dk-in-left { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-.dk-rail-x .dk-rail-btn.is-on { background: var(--dk-interior-green); color: #fff; }
-.dk-rail-x .dk-rail-btn.is-on span { color: #fff; }
 /* 2026-11-30 리포트 서랍: 출력하기(초록 관찰 노트) */
 .dk-rd-print { display: inline-flex; align-items: center; gap: 7px; height: 36px; margin-top: 12px; padding: 0 14px; border: 1px solid var(--dk-interior-green); border-radius: 999px; background: #fff; color: var(--dk-interior-green); font-size: 13px; font-weight: 700; }
 .dk-rd-print svg { width: 16px; height: 16px; }
@@ -715,10 +703,7 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 /* 2026-11-30 기능 페이지(카메라 · 카메라 점검 · AI 리포트 등): 넓은 화면에서 오른쪽이 비지 않게 폭을 화면에 맞춤 */
 .dk-page-inner { max-width: none; }
 .dk-page .cam-lab > ul.grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-.dk-rail-x .dk-rail-dev + .dk-rail-out { margin-top: 0; }
 /* 점검(2026-11-30): 창 높이가 낮으면 왼쪽 줄 안에서 스크롤 · 읽어 주기와 출력하기 버튼 한 줄 */
-.dk-rail-x .dk-rail-in { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
-.dk-rail-x .dk-rail-in::-webkit-scrollbar { display: none; }
 .dk-rd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .dk-rd-actions .dk-rd-print { margin-top: 0; }
 /* 2026-11-30 창 모드(낮은 창)에서도 오른쪽 생육 추이 · 큐브 상태가 스크롤 없이 들어가게: 높이에 따라 단계적으로 촘촘하게 */
@@ -756,3 +741,58 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-trend .dk-chart:hover .dk-chart-guide { opacity: 1; }
 /* 알림 이력 페이지에서는 오른쪽 위 종 아이콘이 켜진 모양 */
 .dk-circle.is-on { background: var(--dk-interior-green); color: #fff; }
+/* 2026-12-01 생육 리포트 페이지 */
+.gr { display: flex; flex-direction: column; gap: 14px; }
+.gr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.gr-top h2 { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--dk-ink); }
+.gr-top small { display: block; margin-top: 2px; font-size: 13px; color: var(--dk-muted); }
+.gr-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gr-acts select { height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--dk-border); background: var(--dk-card); font-size: 13.5px; }
+.gr-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px; border: 1px solid var(--dk-interior-green); border-radius: 999px; background: #fff; color: var(--dk-interior-green); font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.gr-btn.is-main { background: var(--dk-interior-green); color: #fff; }
+.gr-btn:disabled { opacity: .5; cursor: default; }
+.gr-btn svg { width: 16px; height: 16px; }
+.gr-note { font-size: 12.5px; color: var(--dk-warn); }
+.gr-hero { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 20px; padding: 22px 24px; border-radius: 22px; background: var(--dk-card); border: 2px solid var(--dk-interior-green); }
+.gr-hero h3 { font-size: 24px; font-weight: 700; line-height: 1.35; letter-spacing: -0.02em; color: var(--dk-ink); }
+.gr-hero p { margin-top: 8px; font-size: 15px; line-height: 1.7; color: #3a453f; }
+.gr-photo { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; object-fit: cover; background: #e3ebdb; display: grid; place-items: center; font-size: 12.5px; color: #607851; }
+.gr-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.gr-metric { padding: 12px 14px; border-radius: 16px; background: var(--dk-card); border: 1px solid var(--dk-border); }
+.gr-metric small { display: block; font-size: 12px; color: var(--dk-muted); }
+.gr-metric b { font-size: 22px; font-weight: 700; color: var(--dk-ink); font-variant-numeric: tabular-nums; }
+.gr-metric b span { margin-left: 2px; font-size: 12px; font-weight: 500; color: var(--dk-muted); }
+.gr-metric em { margin-left: 6px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--dk-interior-green); }
+.gr-metric em.is-warn { color: var(--dk-orange, #c9772b); }
+.gr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.gr-grid .dk-rd-sec { margin: 0; padding: 18px; border-radius: 20px; background: var(--dk-card); border: 1px solid var(--dk-border); }
+.gr-grid .dk-rd-sec h3 { font-size: 15px; color: var(--dk-ink); }
+.gr-grid .dk-rd-sec li { background: #fff; }
+.gr-grid .dk-rd-sec li.is-watch { background: var(--dk-warn-bg); }
+.gr-empty { font-size: 13px; color: var(--dk-muted); }
+.gr-foot { font-size: 12px; color: var(--dk-muted); }
+@media (max-width: 1023px) { .gr-hero { grid-template-columns: 1fr; } .gr-grid { grid-template-columns: 1fr; } .gr-metrics { grid-template-columns: 1fr 1fr; } }
+/* 2026-12-01: 마우스를 올리면 펼쳐지는 왼쪽 줄은 640px 이상에서만. 휴대폰에서는 예전처럼 아래 탭 바 */
+@media (min-width: 640px) {
+  .dk-rail.dk-rail-x { position: relative; z-index: 20; flex: 0 0 76px; width: 76px; padding: 0; }
+  .dk-rail-x .dk-rail-in { position: absolute; top: 0; left: 0; bottom: 0; display: flex; flex-direction: column; gap: 6px; width: 76px; padding: 18px 14px 20px; border-radius: 0 22px 22px 0; overflow: hidden; transition: width .18s ease, background .18s, box-shadow .18s; }
+  .dk-rail-x:hover .dk-rail-in, .dk-rail-x:focus-within .dk-rail-in { width: 220px; background: #fff; box-shadow: 12px 0 32px rgba(28, 33, 31, .12); }
+  .dk-rail-x .dk-rail-btn { display: flex; align-items: center; gap: 14px; flex-shrink: 0; width: 100%; height: 46px; padding: 0 13.5px; border: 0; border-radius: 23px; white-space: nowrap; }
+  .dk-rail-x .dk-rail-btn span { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 14px; font-weight: 600; color: var(--dk-ink); opacity: 0; transition: opacity .12s; }
+  .dk-rail-x:hover .dk-rail-btn span, .dk-rail-x:focus-within .dk-rail-btn span { opacity: 1; transition-delay: .06s; }
+  .dk-rail-x .dk-rail-btn:hover { background: var(--dk-card); }
+  .dk-rail-x .dk-rail-ctl { color: var(--dk-interior-green); }
+  .dk-rail-x .dk-rail-sep { flex-shrink: 0; height: 1px; margin: 4px 10px; background: var(--dk-border); }
+  .dk-rail-x .dk-rail-out { margin-top: auto; }
+  .dk-rail-x .dk-rail-btn.is-on { background: var(--dk-interior-green); color: #fff; }
+  .dk-rail-x .dk-rail-btn.is-on span { color: #fff; }
+  .dk-rail-x .dk-rail-dev + .dk-rail-out { margin-top: 0; }
+  .dk-rail-x .dk-rail-in { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+  .dk-rail-x .dk-rail-in::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 639px) {
+  .dk-rail-x .dk-rail-in { display: contents; }
+  .dk-rail-x .dk-rail-sep { display: none; }
+}
+/* 2026-12-01 메인을 뺀 모든 기능 페이지 양쪽 여백(생육 리포트 · 카메라 · 장치 연결 · 알림 이력 등) */
+@media (min-width: 640px) { .dk-page-inner { padding: 6px 32px 8px; } }

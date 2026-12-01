@@ -8,8 +8,6 @@ import {
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
-import { averageMetric, buildJournal, type JournalMetric } from '../lib/reportJournal';
-import { openBlank, writeJournal } from './reportPrint';
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { rangeOf } from '../lib/zoneRanges';
 import { DEFAULT_ACTUATOR, fmt, relativeTime } from '../lib/deviceMap';
@@ -32,7 +30,7 @@ const cx = (x: number) => C.x + x * C.s;
 const cy = (y: number) => C.y + y * C.s;
 
 type Level = 'low' | 'ok' | 'high' | 'none';
-type MetricKey = 'temp' | 'air' | 'soil' | 'light';
+export type MetricKey = 'temp' | 'air' | 'soil' | 'light';
 const GENERAL: Record<MetricKey, ValueRange> = { temp: { min: 18, max: 28 }, air: { min: 40, max: 70 }, soil: { min: 35, max: 70 }, light: { min: 5, max: 20 } };
 const WORDS: Record<MetricKey, Record<Exclude<Level, 'none'>, string>> = {
   temp: { low: '조금 추워요', ok: '좋아요', high: '조금 더워요' },
@@ -44,7 +42,7 @@ const levelOf = (v: number | null, r: ValueRange): Level => (v === null ? 'none'
 const FAN_WORDS = ['끔', '약', '중', '강'];
 const RESPONSE_TIMEOUT_MS = 10_000;
 
-interface Metric {
+export interface Metric {
   key: MetricKey;
   label: string;
   value: number | null;
@@ -56,7 +54,7 @@ interface Metric {
   scale?: number;
 }
 
-function metricsOf(zone: ZoneConfig): Record<MetricKey, Metric> {
+export function metricsOf(zone: ZoneConfig): Record<MetricKey, Metric> {
   const pick = (key: 'temp' | 'soil' | 'humidity' | 'lux', general: ValueRange, scale = 1): [ValueRange, boolean] => {
     const r = rangeOf(zone, key);
     return r ? [{ min: Math.round(r.min * scale * 10) / 10, max: Math.round(r.max * scale * 10) / 10 }, false] : [general, true];
@@ -79,7 +77,7 @@ const word = (m: Metric) => { const lv = levelOf(m.value, m.range); return lv ==
 const val = (m: Metric) => (m.value === null ? '—' : fmt(m.value, m.decimals));
 
 // 리포트 결과(JSON)에서 사람이 읽을 요약 한두 줄을 찾는다
-const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+export const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
 export interface DeskDashboardProps {
   zones: ZoneConfig[];
@@ -117,7 +115,6 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<PendingMap>({});
   const [waterAsk, setWaterAsk] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false); // 2026-11-30: 왼쪽 줄 '오늘의 생육 리포트' → 오른쪽 서랍(자세히 보기 모양)
 
   // 큐브를 바꾸면 이전 큐브의 응답 대기·열린 창을 비운다
   useEffect(() => {
@@ -164,7 +161,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
         <TopBar {...p} zone={zone} view={view} onView={setView} query={query} onQuery={setQuery}
           onSearch={() => { if (hit('조명', '팬', '바람', '급수', '물', '환기', '조작')) setDrawer(true); }} />
         <div className="dk-body">
-          <Rail items={p.menu} onControls={() => setDrawer(true)} onReport={() => setReportOpen(true)} reportOn={reportOpen} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
+          <Rail items={p.menu} onControls={() => setDrawer(true)} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
           <main className="dk-main">
             {view === 'cube'
               ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => setDrawer(true)}
@@ -189,7 +186,6 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
           </div>
         </div>
       )}
-      {reportOpen && <ReportDrawer zone={zone} crop={zone.cropId ? zone.crop : null} onClose={() => setReportOpen(false)} />}
       {drawer && (
         <Drawer zone={zone} a={a} canControl={p.canControl} crops={p.crops} cropAssigned={Boolean(zone.cropId)}
           onClose={() => setDrawer(false)} send={send} pendState={pendState}
@@ -245,15 +241,14 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
 // 2026-11-30 사용자 결정: 평소엔 아이콘만, 마우스를 올리면 이름이 펼쳐진다(내용을 밀지 않고 위에 겹쳐서).
 // 내 큐브 · 분석은 위 탭에 있으므로 여기서 뺐고, 메뉴 서랍을 거치지 않고 기능 페이지로 바로 간다.
 const RAIL_ICON: Partial<Record<string, React.ElementType>> = {
-  devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical,
+  growth: NotebookText, devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical,
 };
-const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; onReport: () => void; reportOn: boolean; canSignOut: boolean; onSignOut: () => void }> = ({
-  items, onControls, onReport, reportOn, canSignOut, onSignOut,
+const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
+  items, onControls, canSignOut, onSignOut,
 }) => (
   <nav className="dk-rail dk-rail-x" aria-label="주 메뉴">
     <div className="dk-rail-in">
       <button type="button" className="dk-rail-btn dk-rail-ctl" onClick={onControls}><SlidersHorizontal aria-hidden="true" /><span>조작</span></button>
-      <button type="button" className={`dk-rail-btn dk-rail-ctl ${reportOn ? 'is-on' : ''}`} aria-current={reportOn ? 'page' : undefined} onClick={onReport}><NotebookText aria-hidden="true" /><span>오늘의 생육 리포트</span></button>
       <span className="dk-rail-sep" aria-hidden="true" />
       {/* 알림 이력은 오른쪽 위 종 아이콘(확인할 알림 수 표시)에 있으므로 왼쪽 줄에서는 뺀다(2026-11-30 중복 정리) */}
       {items.filter((x) => x.key !== 'logs').map((x) => {
@@ -727,175 +722,6 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
         )}
       </div>
     </section>
-  );
-};
-
-// ---------- 오늘의 생육 리포트 (2026-11-30 사용자 결정: 왼쪽 줄에서 열고, 오른쪽 서랍으로 · 출력은 초록 관찰 노트) ----------
-// 결과의 narrative(LLM 이 쓴 글)를 제목 · 요약으로, 없거나 형식이 틀리면 규칙 문장(reportNarrative.ts)
-function useTodayReport(sn: string) {
-  const [state, setState] = useState<'loading' | 'none' | 'ok'>('loading');
-  const [n, setN] = useState<Narrative | null>(null);
-  const [stats, setStats] = useState<ReportStats | null>(null);
-  const [period, setPeriod] = useState('');
-  const [raw, setRaw] = useState<{ result: unknown; periodStart: string; periodEnd: string } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    setState('loading');
-    (async () => {
-      try {
-        const list = await getReports(sn, 20);
-        const today = kstToday();
-        const job = list.reports.find((r: ReportJob) => r.status === 'done' && r.date === today);
-        if (!job) { if (alive) setState('none'); return; }
-        const full = await getReport(sn, job.job_id);
-        const nn = narrativeOf(full.result);
-        if (!alive) return;
-        const md = (iso: string) => { const d = new Date(Date.parse(iso) + 9 * 3600_000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:00`; };
-        setPeriod(`${md(job.period_start)} ~ ${md(job.period_end)}`);
-        setStats(reportStats(full.result));
-        setRaw({ result: full.result, periodStart: job.period_start, periodEnd: job.period_end });
-        if (nn) { setN(nn); setState('ok'); } else setState('none');
-      } catch {
-        if (alive) setState('none'); // 리포트 기능이 없거나 실패하면 "아직 없어요"
-      }
-    })();
-    return () => { alive = false; };
-  }, [sn]);
-  return { state, n, stats, period, raw };
-}
-
-// 리포트 기간의 하루 평균을 센서 기록으로 직접 구한다(출력용, 2026-12-01). 실패한 항목은 비워 두고 리포트 글 값을 쓴다
-async function measuredAverages(zone: ZoneConfig, from: string, to: string): Promise<Partial<Record<'temp' | 'humidity' | 'light' | 'soil', JournalMetric>>> {
-  const a = Date.parse(from);
-  const b = Date.parse(to);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return {};
-  const hours = Math.min(24 * 30, Math.ceil((Date.now() - a) / 3600_000) + 1); // 기간 시작부터 지금까지 받아서 기간만 거른다
-  const m = metricsOf(zone);
-  const one = async (field: string, range: ValueRange, scale: number, positiveOnly = false): Promise<JournalMetric | undefined> => {
-    try {
-      const r = await getHistory(zone.id, field, `-${hours}h`, '10m');
-      return averageMetric(pointsFromRows(r.rows), a, b, [range.min * scale, range.max * scale], positiveOnly);
-    } catch {
-      return undefined;
-    }
-  };
-  const [temp, humidity, light, soil] = await Promise.all([
-    one('temperature', m.temp.range, 1),
-    one('humidity', m.air.range, 1),
-    one('lux', m.light.range, 1000, true), // 빛 범위는 klx 로 들고 있으므로 lx 로
-    one('moisture_pct', m.soil.range, 1),
-  ]);
-  return { temp, humidity, light, soil };
-}
-
-// 큐브 카메라 최근 사진 → data URL(출력용). 없으면 null
-async function latestPhoto(sn: string): Promise<string | null> {
-  try {
-    const row = (await getSnapshots(sn, { limit: 1 })).rows[0];
-    if (!row) return null;
-    const blob = await getSnapshotBlob(sn, row.camera, row.date, row.file);
-    return await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(blob); });
-  } catch {
-    return null;
-  }
-}
-
-// 오늘의 생육 리포트 서랍 (2026-11-30 사용자 결정: 예전 '자세히 보기' 모양 + 출력하기)
-const ReportDrawer: React.FC<{ zone: ZoneConfig; crop: string | null; onClose: () => void }> = ({ zone, crop, onClose }) => {
-  const { state, n, stats, period, raw } = useTodayReport(zone.id);
-  const [printing, setPrinting] = useState(false);
-  const [note, setNote] = useState('');
-  const [playing, setPlaying] = useState(false);
-  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); window.speechSynthesis?.cancel(); };
-  }, [onClose]);
-  // 읽어 주기: 듣기용 문장(speech)을 브라우저 음성으로
-  const speak = () => {
-    if (!canSpeak || !n) return;
-    if (playing) { window.speechSynthesis.cancel(); setPlaying(false); return; }
-    const u = new SpeechSynthesisUtterance(n.speech || n.summary);
-    u.lang = 'ko-KR';
-    u.onend = () => setPlaying(false);
-    u.onerror = () => setPlaying(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-    setPlaying(true);
-  };
-  const print = async () => {
-    if (!n || !raw) return;
-    setNote('');
-    const w = openBlank(); // 누른 즉시 창부터(팝업 차단 방지)
-    if (!w) { setNote('새 창이 막혔어요. 브라우저 주소창 오른쪽에서 팝업을 허용해 주세요.'); return; }
-    setPrinting(true);
-    try {
-      const [image, measured] = await Promise.all([latestPhoto(zone.id), measuredAverages(zone, raw.periodStart, raw.periodEnd)]);
-      const j = buildJournal({ result: raw.result, n, plant: crop ?? '내 식물', plantSub: zone.code, periodEnd: raw.periodEnd, period, measured });
-      if (!w.closed) writeJournal(w, j, image); // 기다리는 동안 창을 닫았으면 그만
-    } catch {
-      if (!w.closed) w.close();
-      setNote('출력 화면을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.');
-    } finally {
-      setPrinting(false);
-    }
-  };
-  const cell = (label: string, v: number | null, unit: string) => (
-    <div className="dk-rd-stat"><small>{label}</small><b>{v === null ? '—' : `${v}${unit}`}</b></div>
-  );
-  return (
-    <div className="dk-drawer-back" onClick={onClose}>
-      <aside className="dk-drawer dk-rd" role="dialog" aria-modal="true" aria-labelledby="dk-rd-title" onClick={(e) => e.stopPropagation()}>
-        <div className="dk-card-head">
-          <h2 id="dk-rd-title">생육 리포트{crop ? ` · ${crop}` : ''}</h2>
-          <button type="button" className="dk-round" onClick={onClose} aria-label="닫기"><X aria-hidden="true" /></button>
-        </div>
-        {state !== 'ok' || !n ? (
-          <p className="dk-rd-sum">{state === 'loading' ? '리포트를 확인하는 중…' : '아직 오늘 리포트가 없어요. 큐브가 하루 기록을 모으면 다음 날 새벽에 만들어져요.'}</p>
-        ) : (
-          <>
-            <p className="dk-report-period">{period}{n.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}</p>
-            <p className="dk-rd-head">{n.headline}</p>
-            <p className="dk-rd-sum">{n.summary}</p>
-            <div className="dk-rd-actions">
-              <button type="button" className="dk-rd-print" onClick={speak} disabled={!canSpeak} aria-pressed={playing}>
-                {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{playing ? '읽기 멈추기' : '읽어 주기'}
-              </button>
-              <button type="button" className="dk-rd-print" onClick={() => void print()} disabled={printing}>
-                <Printer aria-hidden="true" />{printing ? '출력 화면을 만드는 중…' : '출력하기 · 초록 관찰 노트(A4)'}
-              </button>
-            </div>
-            {note && <p className="dk-rd-printnote" role="alert">{note}</p>}
-            {stats && Object.values(stats).some((v) => v !== null) && (
-              <div className="dk-rd-stats">
-                {cell('온도 범위 안', stats.tempInRange, '%')}
-                {cell('흙 범위 안', stats.soilInRange, '%')}
-                {cell('조명', stats.ledHours, '시간')}
-                {cell('물 주기', stats.pumpRuns, '회')}
-              </div>
-            )}
-            {n.good.length > 0 && (
-              <section className="dk-rd-sec"><h3>잘된 점</h3>
-                <ul>{n.good.map((g) => <li key={g} className="is-good"><Sprout aria-hidden="true" />{g}</li>)}</ul>
-              </section>
-            )}
-            {n.watch.length > 0 && (
-              <section className="dk-rd-sec"><h3>살펴볼 점</h3>
-                <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul>
-              </section>
-            )}
-            {n.todo.length > 0 && (
-              <section className="dk-rd-sec"><h3>오늘 할 일</h3>
-                <ol>{n.todo.map((t) => <li key={t}>{t}</li>)}</ol>
-              </section>
-            )}
-            {n.compare && <p className="dk-rd-compare">{n.compare}</p>}
-            <p className="dk-rd-note">{n.source === 'llm' ? 'AI가 큐브 기록을 바탕으로 쓴 요약이에요. 숫자는 센서 기록 그대로예요.' : '큐브 기록으로 만든 요약이에요.'}</p>
-          </>
-        )}
-      </aside>
-    </div>
   );
 };
 

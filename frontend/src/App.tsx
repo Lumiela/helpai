@@ -24,6 +24,7 @@ import { instanceDisplayName, instanceHome, loginUrl } from './lib/instancePath'
 import { parseInstanceRoute, pathForTab, type TabId } from './lib/routes';
 import { InstancePanel } from './components/InstancePanel';
 import { CameraLab } from './components/CameraLab';
+import { GrowthReportPage } from './desk/GrowthReportPage';
 import { DevUnlockDialog } from './desk/DevUnlockDialog';
 import { devGate, isUnlocked, normalizeHash } from './lib/devAuth';
 import { ReportsPanel } from './components/ReportsPanel';
@@ -742,6 +743,11 @@ export default function App() {
         {activeTab === 'notification-lab' && devMode && authed && <CameraLab cubes={cubes} admin />}
 
         {/* 2026-11-30 사용자 결정: 카메라(최근 사진 · 지금 찍기)는 일반 사용자도 */}
+        {/* 2026-12-01 사용자 결정: 생육 리포트 따로 페이지 */}
+        {activeTab === 'growth' && (authed ? <GrowthReportPage zones={zones} /> : (
+          <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
+        ))}
+
         {activeTab === 'camera' && (authed ? <CameraLab cubes={cubes} admin={false} /> : (
           <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
         ))}

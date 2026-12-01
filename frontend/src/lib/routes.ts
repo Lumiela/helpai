@@ -14,7 +14,7 @@
 
 import { instanceFromPath, instanceHome } from './instancePath';
 
-export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab' | 'camera';
+export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab' | 'camera' | 'growth';
 
 const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = {
   actuators: 'presets',
@@ -24,6 +24,7 @@ const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = 
   'notification-lab': 'lab',
   'notify-lab': 'notify-lab',
   camera: 'camera',
+  growth: 'report', // 2026-12-01 생육 리포트 페이지
 };
 
 const SEGMENT_TAB: Record<string, TabId> = Object.fromEntries(
