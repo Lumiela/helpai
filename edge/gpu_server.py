@@ -13,6 +13,7 @@ Node 판(edge/server.mjs, CPU 전용)과 **같은 HTTP 계약**이라 수집기(
   LAYA_API_KEY         있으면 /v1/systemone·/model·/admin/* 에 Bearer 필요 (수집기와 같은 값)
   LAYA_PROVIDERS       실행 제공자 (기본 cuda,cpu. TensorRT 를 쓰면 tensorrt,cuda,cpu — manual/05 §8 결과를 따른다)
   LAYA_TRT_CACHE       TensorRT 엔진 캐시 폴더 (기본 /data/laya/trt_cache)
+  LAYA_ORT_OPT         그래프 최적화 단계 off · basic · extended · all (기본 all). 젯슨 onnxruntime 1.16 CUDA 는 off (docs/08)
   LAYA_THREADS         CPU 스레드 수 (CPU 로 떨어졌을 때만 의미, 기본 3)
   LAYA_ALLOW_UNBUNDLED 1 이면 SHA256SUMS 없는 폴더도 적재 — 시험용
   HOST / PORT          기본 127.0.0.1 / 8000 (젯슨 자기 자신에서만. 바깥에 열지 않는다)
@@ -140,6 +141,7 @@ class Edge:
             "loaded_at": cur["loaded_at"] if cur else None,
             "providers": list(getattr(cur["pred"], "providers", self.providers)) if cur else list(self.providers),
             "requested_providers": list(self.providers), "engine": "python-onnxruntime",
+            "graph_opt": getattr(cur["pred"], "graph_opt", None) if cur else None,
             "latency_ms": {"p50": pct(0.5), "p95": pct(0.95), "n": len(lat)},
             "max_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024) if resource else None,
             "last_error": self.last_error}

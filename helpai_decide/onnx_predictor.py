@@ -17,6 +17,7 @@ Node 판과 같게 맞춘 곳
 """
 import json
 import math
+import os
 import re
 from decimal import Decimal
 from pathlib import Path
@@ -230,6 +231,25 @@ PROVIDER_NAMES = {
     "dml": "DmlExecutionProvider",
 }
 
+# 그래프 최적화 단계 (docs/08). 젯슨 onnxruntime 1.16.1 은 CUDA 에서 'all' 이면 세그폴트가 나서(12-01) 운영은 'off' 로 둔다.
+OPT_LEVELS = ("off", "basic", "extended", "all")
+
+
+def opt_level_name(value=None, env=None):
+    """'off'·'basic'·'extended'·'all' 중 하나. value 가 없으면 환경변수 LAYA_ORT_OPT, 그것도 없으면 'all'."""
+    if value is None:
+        value = (env if env is not None else os.environ).get("LAYA_ORT_OPT", "") or "all"
+    v = str(value).strip().lower()
+    if v not in OPT_LEVELS:
+        raise ValueError("LAYA_ORT_OPT 는 %s 중 하나: %r" % (" · ".join(OPT_LEVELS), value))
+    return v
+
+
+def ort_opt_level(ort, name):
+    return {"off": ort.GraphOptimizationLevel.ORT_DISABLE_ALL, "basic": ort.GraphOptimizationLevel.ORT_ENABLE_BASIC,
+            "extended": ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED,
+            "all": ort.GraphOptimizationLevel.ORT_ENABLE_ALL}[name]
+
 
 def trt_profile(max_len, batch=(1, 5, 8), seq_opt=320, opts=(2, 4, 16)):
     """TensorRT 실행 제공자의 입력 모양 범위(min/opt/max). 범위를 주지 않으면 요청마다 길이가 달라 엔진을 다시 만든다.
@@ -264,7 +284,8 @@ class OnnxPredictor:
     """laya.ts Laya.systemOne 과 같은 답. providers 예: ["cuda", "cpu"] · ["tensorrt", "cuda", "cpu"].
     trt_cache: TensorRT 엔진 캐시 폴더 (처음 한 번 엔진을 만드는 데 몇 분 — 다음부터는 캐시에서 바로)."""
 
-    def __init__(self, model_dir, providers=("cuda", "cpu"), threads=None, trt_cache=None, trt_workspace_mb=1024):
+    def __init__(self, model_dir, providers=("cuda", "cpu"), threads=None, trt_cache=None, trt_workspace_mb=1024,
+                 graph_opt=None):
         import numpy as np
         import onnxruntime as ort
 
@@ -289,7 +310,8 @@ class OnnxPredictor:
             except Exception:
                 pass
         so = ort.SessionOptions()
-        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        self.graph_opt = opt_level_name(graph_opt)
+        so.graph_optimization_level = ort_opt_level(ort, self.graph_opt)
         if threads:
             so.intra_op_num_threads = int(threads)
         entries = provider_entries(providers, max_len=self.config["max_len"], trt_cache=trt_cache,
