@@ -9,6 +9,7 @@
 | `frontend/` | 스마트큐브 화면 (React + Vite) | AWS 화면 |
 | `crop_monitor/` | 작물 분석 파이프라인 (LangGraph, 제미나이 검수) | AWS 시험 서버 |
 | `models/` | 추론 모델 | 젯슨 추론 서버 |
+| `api/` | 네이버 서버 api (FastAPI, 알림 이력 0.9.14부터) | 자동 반영 안 함 — 네이버 서버에 직접 반영 |
 | `.github/workflows/aws-deploy-signal.yml` | 푸시하면 AWS 에 신호를 보냄 | - |
 
 ## 반영 순서
