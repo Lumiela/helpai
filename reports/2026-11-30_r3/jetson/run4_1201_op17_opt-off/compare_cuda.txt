@@ -1,0 +1,41 @@
+{
+  "rows_compared": 200,
+  "questions": {
+    "fan_action": {
+      "n": 200,
+      "top1_same": 200,
+      "abs_diff_max": 0.0005,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 1e-05
+    },
+    "light_action": {
+      "n": 200,
+      "top1_same": 200,
+      "abs_diff_max": 0.00056,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 2e-05
+    },
+    "irrigate_now": {
+      "n": 200,
+      "top1_same": 200,
+      "abs_diff_max": 0.0001,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 0.0
+    },
+    "plant_stress": {
+      "n": 200,
+      "top1_same": 200,
+      "abs_diff_max": 0.00054,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 1e-05
+    },
+    "data_suspect": {
+      "n": 200,
+      "top1_same": 200,
+      "abs_diff_max": 0.0001,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 0.0
+    }
+  }
+}
+최상위 답 일치율 최저 1.000 — 통과(≥ 0.97)

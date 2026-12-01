@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/usr/lib/python3.8/runpy.py", line 194, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/usr/lib/python3.8/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/home/helphyai/helpai-decision/helpai_decide/__main__.py", line 5, in <module>
+    sys.exit(main())
+  File "/home/helphyai/helpai-decision/helpai_decide/cli.py", line 377, in main
+    rc = a.fn(a)
+  File "/home/helphyai/helpai-decision/helpai_decide/cli.py", line 202, in cmd_compare
+    res = pr.compare(a.a, a.b)
+  File "/home/helphyai/helpai-decision/helpai_decide/predict.py", line 171, in compare
+    b = {r["id"]: r for r in load_preds(b_path)}
+  File "/home/helphyai/helpai-decision/helpai_decide/predict.py", line 157, in load_preds
+    return list(read_rows(path))
+  File "/home/helphyai/helpai-decision/helpai_decide/dataset.py", line 158, in read_rows
+    with open(path, encoding="utf-8") as f:
+FileNotFoundError: [Errno 2] No such file or directory: '/home/helphyai/laya-check/pred_jetson_cuda.jsonl'

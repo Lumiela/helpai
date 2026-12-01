@@ -1,0 +1,194 @@
+== start 2026-12-01 09:21:44
+1dad976 A1b: 젯슨용 묶음 2026-11-30_r3-op17 (같은 r3 가중치, opset 17 · IR 9)
+-- 최적화 켬 확인(InferenceSession 이 원래 것인지)
+InferenceSession: onnxruntime.capi.onnxruntime_inference_collection
+laya-edge
+laya-edge 멈춤 09:22:10
+
+== 1/7 젯슨 상태 기록 → /home/helphyai/laya-check/env.txt
+  ✅ L4T R35 (JetPack 5)
+  ✅ Python 3.8
+  ✅ 여유 메모리 5930 MB
+
+== 2/7 onnxruntime-gpu
+  1.16.1 TensorrtExecutionProvider,CUDAExecutionProvider,CPUExecutionProvider
+  ✅ CUDA 실행 제공자 있음
+
+== 3/7 받은 파일 해시 (/data/laya/incoming)
+  ✅ 묶음 해시 일치
+  ✅ 꾸러미 해시 일치
+
+== 4/7 풀기 (/data/laya/models/2026-11-30_r3-op17 · /home/helphyai/laya-check) — current 링크는 그대로
+  ✅ 묶음 안 파일 해시 OK
+  ✅ precision fp16, revision 2026-11-30_r3-op17
+  ✅ 꾸러미 → /home/helphyai/laya-check
+
+== 5/7 키트 시험 (Python 3.8)
+  ✅ tests.test_onnx_sequence OK
+
+== 6/7 실측 A — CUDA (필수, 약 10 분)
+장비 # R35 (release), REVISION: 6.5, GCID: 46196569, BOARD: t186ref, EABI: aarch64, DATE: Wed Jul  1 09:42:50 UTC 2026 · python 3.8.10 · onnxruntime 1.16.1
+있는 실행 제공자: ['TensorrtExecutionProvider', 'CUDAExecutionProvider', 'CPUExecutionProvider']
+NvRmMemInitNvmap failed with Permission denied
+549: Memory Manager Not supported
+
+
+
+****NvRmMemInit failed**** error type: 196626
+
+
+*** NvRmMemInit failed NvRmMemConstructor
+EP Error /tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:121 std::conditional_t<THRW, void, onnxruntime::common::Status> onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*, const char*, int) [with ERRTYPE = cudaError; bool THRW = true; std::conditional_t<THRW, void, onnxruntime::common::Status> = void] /tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:114 std::conditional_t<THRW, void, onnxruntime::common::Status> onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*, const char*, int) [with ERRTYPE = cudaError; bool THRW = true; std::conditional_t<THRW, void, onnxruntime::common::Status> = void] CUDA failure 801: operation not supported ; GPU=65535 ; hostname=b82b0d686729 ; file=/tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_execution_provider.cc ; line=236 ; expr=cudaSetDevice(info_.device_id); 
+
+ when using ['CUDAExecutionProvider', 'CPUExecutionProvider']
+Falling back to ['CUDAExecutionProvider', 'CPUExecutionProvider'] and retrying.
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 419, in __init__
+    self._create_inference_session(providers, provider_options, disabled_optimizers)
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 463, in _create_inference_session
+    sess.initialize_session(providers, provider_options, disabled_optimizers)
+RuntimeError: /tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:121 std::conditional_t<THRW, void, onnxruntime::common::Status> onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*, const char*, int) [with ERRTYPE = cudaError; bool THRW = true; std::conditional_t<THRW, void, onnxruntime::common::Status> = void] /tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:114 std::conditional_t<THRW, void, onnxruntime::common::Status> onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*, const char*, int) [with ERRTYPE = cudaError; bool THRW = true; std::conditional_t<THRW, void, onnxruntime::common::Status> = void] CUDA failure 801: operation not supported ; GPU=65535 ; hostname=b82b0d686729 ; file=/tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_execution_provider.cc ; line=236 ; expr=cudaSetDevice(info_.device_id); 
+
+
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "edge/gpu_bench.py", line 178, in <module>
+    sys.exit(main())
+  File "edge/gpu_bench.py", line 112, in main
+    p = OnnxPredictor(a.model_dir, providers=[x.strip() for x in a.providers.split(",") if x.strip()],
+  File "/home/helphyai/helpai-decision/helpai_decide/onnx_predictor.py", line 301, in __init__
+    self.session = ort.InferenceSession(str(d / "laya.onnx"), sess_options=so, providers=use)
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 430, in __init__
+    raise fallback_error from e
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 425, in __init__
+    self._create_inference_session(self._fallback_providers, None)
+  File "/usr/local/lib/python3.8/dist-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 463, in _create_inference_session
+    sess.initialize_session(providers, provider_options, disabled_optimizers)
+RuntimeError: /tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:121 std::conditional_t<THRW, void, onnxruntime::common::Status> onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*, const char*, int) [with ERRTYPE = cudaError; bool THRW = true; std::conditional_t<THRW, void, onnxruntime::common::Status> = void] /tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:114 std::conditional_t<THRW, void, onnxruntime::common::Status> onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*, const char*, int) [with ERRTYPE = cudaError; bool THRW = true; std::conditional_t<THRW, void, onnxruntime::common::Status> = void] CUDA failure 801: operation not supported ; GPU=0 ; hostname=b82b0d686729 ; file=/tmp/onnxruntime/onnxruntime/core/providers/cuda/cuda_execution_provider.cc ; line=236 ; expr=cudaSetDevice(info_.device_id); 
+
+
+  ❌ bench_cuda 판정 미달 — /home/helphyai/laya-check/bench_cuda.json
+  ❌ predict 실패 — /home/helphyai/laya-check/predict_cuda.log
+  ❌ 집 PC 와 일치 미달 — /home/helphyai/laya-check/compare_cuda.txt
+FileNotFoundError: [Errno 2] No such file or directory: '/home/helphyai/laya-check/pred_jetson_cuda.jsonl'
+
+== 7/7 결과 묶기 → /home/helphyai/jetson_result_2026-11-30_r3-op17.tar
+적재 뒤 장비 여유 메모리: None MB — ❌
+  ❌ 적재 뒤 여유 메모리 < 1,024 MB 또는 못 읽음 — summary.txt
+tar: bench_*.json: Cannot stat: No such file or directory
+tar: pred_jetson_*.jsonl: Cannot stat: No such file or directory
+tar: Exiting with failure status due to previous errors
+
+결과: ❌ 미달 4 건 — 그래도 /home/helphyai/jetson_result_2026-11-30_r3-op17.tar 를 그대로 돌려준다 (판정은 manual/05 §11).
+quicktest 종료 코드 4
+-rw-r--r-- 1 helphyai helphyai 30720 12월  1 09:22 /home/helphyai/jetson_result_2026-11-30_r3-op17.tar
+laya-edge
+미달(4) → 이전 laya-edge 다시 켬 09:23:02
+== end 2026-12-01 09:23:02
+=== 2차(--group-add 44) 2026-12-01 09:23:39
+== start 2026-12-01 09:23:40
+1dad976 A1b: 젯슨용 묶음 2026-11-30_r3-op17 (같은 r3 가중치, opset 17 · IR 9)
+-- 최적화 켬 확인(InferenceSession 이 원래 것인지)
+InferenceSession: onnxruntime.capi.onnxruntime_inference_collection
+laya-edge
+laya-edge 멈춤 09:23:57
+
+== 1/7 젯슨 상태 기록 → /home/helphyai/laya-check/env.txt
+  ✅ L4T R35 (JetPack 5)
+  ✅ Python 3.8
+  ✅ 여유 메모리 5855 MB
+
+== 2/7 onnxruntime-gpu
+  1.16.1 TensorrtExecutionProvider,CUDAExecutionProvider,CPUExecutionProvider
+  ✅ CUDA 실행 제공자 있음
+
+== 3/7 받은 파일 해시 (/data/laya/incoming)
+  ✅ 묶음 해시 일치
+  ✅ 꾸러미 해시 일치
+
+== 4/7 풀기 (/data/laya/models/2026-11-30_r3-op17 · /home/helphyai/laya-check) — current 링크는 그대로
+  ✅ 묶음 안 파일 해시 OK
+  ✅ precision fp16, revision 2026-11-30_r3-op17
+  ✅ 꾸러미 → /home/helphyai/laya-check
+
+== 5/7 키트 시험 (Python 3.8)
+  ✅ tests.test_onnx_sequence OK
+
+== 6/7 실측 A — CUDA (필수, 약 10 분)
+장비 # R35 (release), REVISION: 6.5, GCID: 46196569, BOARD: t186ref, EABI: aarch64, DATE: Wed Jul  1 09:42:50 UTC 2026 · python 3.8.10 · onnxruntime 1.16.1
+있는 실행 제공자: ['TensorrtExecutionProvider', 'CUDAExecutionProvider', 'CPUExecutionProvider']
+scripts/jetson_quicktest.sh: line 100:    59 Segmentation fault      (core dumped) python edge/gpu_bench.py --model-dir "$M" --providers cuda,cpu --rows "$C/test200.jsonl" --n 50 --out "$C/bench_cuda.json"
+  ❌ bench_cuda 판정 미달 — /home/helphyai/laya-check/bench_cuda.json
+scripts/jetson_quicktest.sh: line 102:    73 Segmentation fault      (core dumped) python -m helpai_decide predict --onnx-dir "$M" --providers cuda,cpu --data "$C/test200.jsonl" --out "$C/pred_jetson_cuda.jsonl" > "$C/predict_cuda.log" 2>&1
+  ❌ predict 실패 — /home/helphyai/laya-check/predict_cuda.log
+  ❌ 집 PC 와 일치 미달 — /home/helphyai/laya-check/compare_cuda.txt
+FileNotFoundError: [Errno 2] No such file or directory: '/home/helphyai/laya-check/pred_jetson_cuda.jsonl'
+
+== 7/7 결과 묶기 → /home/helphyai/jetson_result_2026-11-30_r3-op17.tar
+적재 뒤 장비 여유 메모리: None MB — ❌
+  ❌ 적재 뒤 여유 메모리 < 1,024 MB 또는 못 읽음 — summary.txt
+tar: bench_*.json: Cannot stat: No such file or directory
+tar: pred_jetson_*.jsonl: Cannot stat: No such file or directory
+tar: Exiting with failure status due to previous errors
+
+결과: ❌ 미달 4 건 — 그래도 /home/helphyai/jetson_result_2026-11-30_r3-op17.tar 를 그대로 돌려준다 (판정은 manual/05 §11).
+quicktest 종료 코드 4
+-rw-r--r-- 1 helphyai helphyai 20480 12월  1 09:24 /home/helphyai/jetson_result_2026-11-30_r3-op17.tar
+laya-edge
+미달(4) → 이전 laya-edge 다시 켬 09:24:35
+== end 2026-12-01 09:24:35
+=== 3차(최적화 끔) 2026-12-01 09:35:58
+== start 2026-12-01 09:35:58
+1dad976 A1b: 젯슨용 묶음 2026-11-30_r3-op17 (같은 r3 가중치, opset 17 · IR 9)
+-- 최적화 disable 확인(InferenceSession 이 sitecustomize 로 감싼 것인지)
+InferenceSession: sitecustomize
+laya-edge
+laya-edge 멈춤 09:36:20
+
+== 1/7 젯슨 상태 기록 → /home/helphyai/laya-check/env.txt
+  ✅ L4T R35 (JetPack 5)
+  ✅ Python 3.8
+  ✅ 여유 메모리 5935 MB
+
+== 2/7 onnxruntime-gpu
+  1.16.1 TensorrtExecutionProvider,CUDAExecutionProvider,CPUExecutionProvider
+  ✅ CUDA 실행 제공자 있음
+
+== 3/7 받은 파일 해시 (/data/laya/incoming)
+  ✅ 묶음 해시 일치
+  ✅ 꾸러미 해시 일치
+
+== 4/7 풀기 (/data/laya/models/2026-11-30_r3-op17 · /home/helphyai/laya-check) — current 링크는 그대로
+  ✅ 묶음 안 파일 해시 OK
+  ✅ precision fp16, revision 2026-11-30_r3-op17
+  ✅ 꾸러미 → /home/helphyai/laya-check
+
+== 5/7 키트 시험 (Python 3.8)
+  ✅ tests.test_onnx_sequence OK
+
+== 6/7 실측 A — CUDA (필수, 약 10 분)
+장비 # R35 (release), REVISION: 6.5, GCID: 46196569, BOARD: t186ref, EABI: aarch64, DATE: Wed Jul  1 09:42:50 UTC 2026 · python 3.8.10 · onnxruntime 1.16.1
+있는 실행 제공자: ['TensorrtExecutionProvider', 'CUDAExecutionProvider', 'CPUExecutionProvider']
+적재 7.7 s · 쓰는 실행 제공자 ['CUDAExecutionProvider', 'CPUExecutionProvider']
+첫 호출(차가운 상태) 961 ms
+지연 (50 번, 호출당 약 1305 토큰): p50 743.0 ms · p95 775.2 ms · 최대 787.5 ms · 실패 0 (NaN 0)
+메모리: 프로세스 3342.9 MB (최고 3342.9 MB) · 장비 여유 5914.3 → 2811.8 MB
+판정: p95 < 2000 ms ✅ · 여유 ≥ 1024 MB ✅ · 실패 0 ✅
+저장 /home/helphyai/laya-check/bench_cuda.json
+  ✅ 지연 p95 < 2 s · 실패 0
+  ✅ 집 PC 와 일치 ≥ 0.97
+최상위 답 일치율 최저 1.000 — 통과(≥ 0.97)
+
+== 7/7 결과 묶기 → /home/helphyai/jetson_result_2026-11-30_r3-op17.tar
+적재 뒤 장비 여유 메모리: 2811.8 MB — ✅ ≥ 1024
+bench_cuda.json providers=CUDA,CPU load=7.74s cold=960.6ms p50=743.0 p95=775.2 max=787.5 fails=0 nan=0 avail_after=2811.8MB
+
+결과: ✅ 모두 통과 — /home/helphyai/jetson_result_2026-11-30_r3-op17.tar 를 돌려준다. 다음은 manual/03 §5 (GPU 판 laya-edge), 띄우기는 학습 담당과 상의 뒤.
+quicktest 종료 코드 0
+-rw-r--r-- 1 helphyai helphyai 235520 12월  1 09:40 /home/helphyai/jetson_result_2026-11-30_r3-op17.tar
+통과 → laya-edge 를 op17 로 새로 만듦 09:40:27
+cb8057fd1c562242e67f8bef2bc1a23e48d651d8898e7ad3dc9efd8e184141c1
+laya-edge(op17) 띄움 09:40:31
+== end 2026-12-01 09:40:31

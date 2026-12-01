@@ -1,0 +1,2 @@
+적재 뒤 장비 여유 메모리: 2811.8 MB — ✅ ≥ 1024
+bench_cuda.json providers=CUDA,CPU load=7.74s cold=960.6ms p50=743.0 p95=775.2 max=787.5 fails=0 nan=0 avail_after=2811.8MB
