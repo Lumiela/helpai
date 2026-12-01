@@ -126,8 +126,14 @@ function airQ(t: JournalMetric, h: JournalMetric): JournalQuestion {
 }
 
 // AI의 생각: 요약에서 앞 문장 두어 개만(3줄 · 약 70자 안쪽)
-export function shortSummary(text: string, max = 72): string {
-  const sents = text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?。]|[다요]\.)\s+/).filter(Boolean);
+// 식물 이야기가 아닌 데이터 관리 문장(결측 · 수집 중단 · 센서 이상)은 AI의 생각에서 건너뛴다(2026-12-01)
+const DATA_NOTE = /결측|데이터 수집|수집이 중단|센서 이상|누락|통신 (?:끊|오류)/;
+
+export function shortSummary(text: string, max = 90): string {
+  // 괄호 속 시각 · 범위 같은 덧붙임은 빼서 짧게(2026-12-01)
+  const all = text.replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?。]|[다요]\.)\s+/).filter(Boolean);
+  const plant = all.filter((s) => !DATA_NOTE.test(s));
+  const sents = plant.length ? plant : all;
   let out = '';
   for (const s of sents) {
     if (!out) { out = s; continue; }
@@ -138,6 +144,15 @@ export function shortSummary(text: string, max = 72): string {
   return out;
 }
 
+// 센서 기록(시각 · 값)으로 리포트 기간의 평균을 직접 구한다(2026-12-01: 리포트 글에 표가 없어도 숫자가 나오게).
+// positiveOnly: 빛처럼 꺼진 시간(0)을 빼고 켜진 동안의 평균. 범위가 있으면 낮음 · 알맞음 · 높음.
+export function averageMetric(points: Array<{ t: number; v: number }>, from: number, to: number, range: [number, number] | null, positiveOnly = false): JournalMetric {
+  const vs = points.filter((p) => p.t >= from && p.t <= to && Number.isFinite(p.v) && (!positiveOnly || p.v > 0)).map((p) => p.v);
+  if (vs.length === 0) return { avg: null, range, level: 'none' };
+  const avg = vs.reduce((a, b) => a + b, 0) / vs.length;
+  return { avg, range, level: range ? (avg < range[0] ? 'low' : avg > range[1] ? 'high' : 'ok') : 'none' };
+}
+
 export function buildJournal(args: {
   result: unknown;
   n: Narrative;
@@ -145,8 +160,11 @@ export function buildJournal(args: {
   plantSub: string;
   periodEnd: string | null; // ISO. 리포트는 다음 날 새벽에 만들어지므로 관찰한 날 = 기간 끝 하루 전(KST)
   period: string;
+  measured?: Partial<Record<MetricKey, JournalMetric>>; // 센서 기록으로 구한 평균(있으면 리포트 글보다 먼저)
 }): Journal {
-  const m = metricsOfReport(args.result);
+  const fromReport = metricsOfReport(args.result);
+  const pick = (k: MetricKey): JournalMetric => (args.measured?.[k] && args.measured[k]!.avg !== null ? args.measured[k]! : fromReport[k]);
+  const m: Record<MetricKey, JournalMetric> = { temp: pick('temp'), humidity: pick('humidity'), light: pick('light'), soil: pick('soil') };
   let monthDay = '';
   let year = '';
   const t = args.periodEnd ? Date.parse(args.periodEnd) : NaN;

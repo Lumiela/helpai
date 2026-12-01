@@ -8,7 +8,7 @@ import {
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
-import { buildJournal } from '../lib/reportJournal';
+import { averageMetric, buildJournal, type JournalMetric } from '../lib/reportJournal';
 import { openBlank, writeJournal } from './reportPrint';
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { rangeOf } from '../lib/zoneRanges';
@@ -737,7 +737,7 @@ function useTodayReport(sn: string) {
   const [n, setN] = useState<Narrative | null>(null);
   const [stats, setStats] = useState<ReportStats | null>(null);
   const [period, setPeriod] = useState('');
-  const [raw, setRaw] = useState<{ result: unknown; periodEnd: string } | null>(null);
+  const [raw, setRaw] = useState<{ result: unknown; periodStart: string; periodEnd: string } | null>(null);
   useEffect(() => {
     let alive = true;
     setState('loading');
@@ -753,7 +753,7 @@ function useTodayReport(sn: string) {
         const md = (iso: string) => { const d = new Date(Date.parse(iso) + 9 * 3600_000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:00`; };
         setPeriod(`${md(job.period_start)} ~ ${md(job.period_end)}`);
         setStats(reportStats(full.result));
-        setRaw({ result: full.result, periodEnd: job.period_end });
+        setRaw({ result: full.result, periodStart: job.period_start, periodEnd: job.period_end });
         if (nn) { setN(nn); setState('ok'); } else setState('none');
       } catch {
         if (alive) setState('none'); // 리포트 기능이 없거나 실패하면 "아직 없어요"
@@ -762,6 +762,30 @@ function useTodayReport(sn: string) {
     return () => { alive = false; };
   }, [sn]);
   return { state, n, stats, period, raw };
+}
+
+// 리포트 기간의 하루 평균을 센서 기록으로 직접 구한다(출력용, 2026-12-01). 실패한 항목은 비워 두고 리포트 글 값을 쓴다
+async function measuredAverages(zone: ZoneConfig, from: string, to: string): Promise<Partial<Record<'temp' | 'humidity' | 'light' | 'soil', JournalMetric>>> {
+  const a = Date.parse(from);
+  const b = Date.parse(to);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return {};
+  const hours = Math.min(24 * 30, Math.ceil((Date.now() - a) / 3600_000) + 1); // 기간 시작부터 지금까지 받아서 기간만 거른다
+  const m = metricsOf(zone);
+  const one = async (field: string, range: ValueRange, scale: number, positiveOnly = false): Promise<JournalMetric | undefined> => {
+    try {
+      const r = await getHistory(zone.id, field, `-${hours}h`, '10m');
+      return averageMetric(pointsFromRows(r.rows), a, b, [range.min * scale, range.max * scale], positiveOnly);
+    } catch {
+      return undefined;
+    }
+  };
+  const [temp, humidity, light, soil] = await Promise.all([
+    one('temperature', m.temp.range, 1),
+    one('humidity', m.air.range, 1),
+    one('lux', m.light.range, 1000, true), // 빛 범위는 klx 로 들고 있으므로 lx 로
+    one('moisture_pct', m.soil.range, 1),
+  ]);
+  return { temp, humidity, light, soil };
 }
 
 // 큐브 카메라 최근 사진 → data URL(출력용). 없으면 null
@@ -807,8 +831,8 @@ const ReportDrawer: React.FC<{ zone: ZoneConfig; crop: string | null; onClose: (
     if (!w) { setNote('새 창이 막혔어요. 브라우저 주소창 오른쪽에서 팝업을 허용해 주세요.'); return; }
     setPrinting(true);
     try {
-      const image = await latestPhoto(zone.id);
-      const j = buildJournal({ result: raw.result, n, plant: crop ?? '내 식물', plantSub: zone.code, periodEnd: raw.periodEnd, period });
+      const [image, measured] = await Promise.all([latestPhoto(zone.id), measuredAverages(zone, raw.periodStart, raw.periodEnd)]);
+      const j = buildJournal({ result: raw.result, n, plant: crop ?? '내 식물', plantSub: zone.code, periodEnd: raw.periodEnd, period, measured });
       if (!w.closed) writeJournal(w, j, image); // 기다리는 동안 창을 닫았으면 그만
     } catch {
       if (!w.closed) w.close();

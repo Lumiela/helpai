@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildJournal, metricsFromDraft, metricsOfReport, parseNum, shortSummary } from './reportJournal';
+import { averageMetric, buildJournal, metricsFromDraft, metricsOfReport, parseNum, shortSummary } from './reportJournal';
 import type { Narrative } from './reportNarrative';
 
 const DRAFT = `## 2. 주요 센서 지표 요약
@@ -48,14 +48,32 @@ test('관찰 노트: 날짜는 기간이 끝나기 전날, 질문 3개(빛 · �
   assert.ok(j.summary.length <= 90);
 });
 
-test('요약 줄이기: 문장 단위로 70자 안쪽', () => {
+test('요약 줄이기: 문장 단위로 90자 안쪽', () => {
   assert.equal(shortSummary('첫 문장이에요. 둘째 문장이에요.'), '첫 문장이에요. 둘째 문장이에요.');
   const long = shortSummary('가'.repeat(200));
-  assert.ok(long.length <= 74 && long.endsWith('…'));
+  assert.ok(long.length <= 92 && long.endsWith('…'));
 });
 
 test('관찰 노트 제목은 고정: 식물 이름 + 관찰 기록', () => {
   const j = buildJournal({ result: { steps: { draft: DRAFT } }, n: N, plant: '미니 장미', plantSub: '', periodEnd: null, period: '' });
   assert.equal(j.title, '미니 장미 관찰 기록');
   assert.equal(buildJournal({ result: {}, n: N, plant: '', plantSub: '', periodEnd: null, period: '' }).title, '내 식물 관찰 기록');
+});
+
+test('센서 기록 평균: 기간 안 값만, 빛은 켜진 동안만, 범위로 낮음 · 높음', () => {
+  const pts = [{ t: 0, v: 10 }, { t: 5, v: 20 }, { t: 10, v: 30 }, { t: 20, v: 99 }];
+  assert.deepEqual(averageMetric(pts, 0, 10, [22, 30]), { avg: 20, range: [22, 30], level: 'low' });
+  assert.equal(averageMetric([{ t: 1, v: 0 }, { t: 2, v: 8000 }], 0, 10, null, true).avg, 8000);
+  assert.equal(averageMetric([], 0, 10, null).level, 'none');
+});
+
+test('관찰 노트: 리포트에 표가 없으면 센서 기록 평균을 쓴다', () => {
+  const j = buildJournal({ result: { steps: { draft: '## 1. 종합 요약\n- 표 없음' } }, n: N, plant: '미니 장미', plantSub: '', periodEnd: null, period: '',
+    measured: { temp: { avg: 21.2, range: [22, 30], level: 'low' } } });
+  assert.equal(j.metrics.temp.avg, 21.2);
+  assert.equal(j.metrics.soil.avg, null);
+});
+
+test('AI의 생각: 데이터 결측 문장은 건너뛴다', () => {
+  assert.equal(shortSummary('13:30~15:30 사이 센서 데이터 수집이 중단된 결측 구간이 존재합니다. 새벽에는 기온이 낮았습니다.'), '새벽에는 기온이 낮았습니다.');
 });
