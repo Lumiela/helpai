@@ -121,6 +121,22 @@ button:focus-visible,input:focus-visible,textarea:focus-visible {outline:3px sol
 .writing-field {height:70px}
 .writing-lines span {display:block;height:23px;border-bottom:1px solid #dce4d1}
 .name-line {display:inline-block;width:96px;border-bottom:1px solid #b6c5ac;height:16px}
+/* 2026-12-01 사진이 위로 붙어 보이던 것 정리: 사진 칸을 식물 칸 세로 가운데에, 글과 사진 사이 간격 맞춤 */
+.plant-story {padding:16px 22px 16px 26px}
+.plant-figure {height:auto;align-self:center;justify-content:center;gap:6px;width:176px}
+.image-slot {width:176px;height:124px;border-radius:10px;box-shadow:0 2px 8px #2a4a3214}
+.plant-figure figcaption {margin-top:0;font-size:9.5px}
+.plant-copy {width:auto;flex:1;min-width:0;padding-right:18px}
+.ai-note p {max-width:none}
+.paper {word-break:keep-all;overflow-wrap:anywhere}
+/* 2026-12-01 사용자 피드백: 날짜는 본문과 같은 글씨체로, 식물 친구 칸은 이름 · 큐브 번호 · AI의 생각을 위아래로 정돈 */
+.date-stamp strong {font-family:inherit;font-size:34px;font-weight:750;letter-spacing:-1px;line-height:1.25;font-variant-numeric:tabular-nums}
+.plant-story h2 {display:flex;align-items:center;gap:8px;font-size:22px;line-height:1.4;margin:2px 0 10px}
+.plant-story h2 small {margin-left:0;padding:2px 8px;border-radius:999px;background:#dde8d3;color:#4f6b47;font-size:10.5px;font-weight:650;letter-spacing:.2px}
+.ai-note {display:block;padding:2px 0 2px 12px;border-left:3px solid #a9c79c}
+.ai-note .ai-tag {display:block;border:0;padding:0;margin:0 0 3px;font-size:10.5px;font-weight:700;line-height:1.4;color:#4d7045;letter-spacing:.3px}
+.ai-note p {font-size:14px;line-height:1.6;letter-spacing:-.15px;color:#33473b}
+.image-slot {box-shadow:none;border:1px solid #d5dfcc}
 `;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);

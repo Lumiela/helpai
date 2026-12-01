@@ -53,3 +53,9 @@ test('요약 줄이기: 문장 단위로 70자 안쪽', () => {
   const long = shortSummary('가'.repeat(200));
   assert.ok(long.length <= 74 && long.endsWith('…'));
 });
+
+test('관찰 노트 제목은 고정: 식물 이름 + 관찰 기록', () => {
+  const j = buildJournal({ result: { steps: { draft: DRAFT } }, n: N, plant: '미니 장미', plantSub: '', periodEnd: null, period: '' });
+  assert.equal(j.title, '미니 장미 관찰 기록');
+  assert.equal(buildJournal({ result: {}, n: N, plant: '', plantSub: '', periodEnd: null, period: '' }).title, '내 식물 관찰 기록');
+});

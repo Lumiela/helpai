@@ -156,7 +156,7 @@ export function buildJournal(args: {
     year = String(d.getUTCFullYear());
   }
   return {
-    title: args.n.headline,
+    title: `${args.plant || '내 식물'} 관찰 기록`, // 2026-12-01 사용자 결정: 제목은 고정('미니 장미 관찰 기록'), 상태는 아래 내용에서
     monthDay,
     year,
     plant: args.plant,
