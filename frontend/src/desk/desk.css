@@ -797,3 +797,22 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 /* 2026-12-01 메인을 뺀 모든 기능 페이지 양쪽 여백(생육 리포트 · 카메라 · 장치 연결 · 알림 이력 등) */
 @media (min-width: 640px) { .dk-page-inner { padding: 8px 32px 10px; } }
 @media (min-width: 1024px) { .dk-page-inner { padding: 10px 56px 12px; } }
+/* 2026-12-01 생육 리포트: 왼쪽 지난 리포트 목록 */
+.gr.gr-has-list { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 22px; align-items: start; }
+.gr-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.gr-list { position: sticky; top: 0; padding: 14px 10px; border-radius: 20px; background: var(--dk-card); border: 1px solid var(--dk-border); max-height: calc(100dvh - 160px); overflow-y: auto; scrollbar-width: thin; }
+.gr-list h3 { margin: 0 6px 8px; font-size: 13px; font-weight: 700; color: var(--dk-muted); }
+.gr-list ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.gr-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; padding: 9px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--dk-ink); font-size: 14px; text-align: left; cursor: pointer; }
+.gr-list button:hover { background: #fff; }
+.gr-list button.is-on { background: var(--dk-interior-green); color: #fff; }
+.gr-list button small { font-size: 10.5px; color: var(--dk-muted); }
+.gr-list button.is-on small { color: rgba(255,255,255,.8); }
+@media (max-width: 1023px) { .gr.gr-has-list { grid-template-columns: 1fr; } .gr-list { position: static; max-height: none; } .gr-list ul { flex-direction: row; overflow-x: auto; } .gr-list li { flex: none; } }
+/* 2026-12-01 사용자 결정: 지난 리포트는 생육 리포트 아래에 날짜 줄로 */
+.gr-list.gr-list-below { position: static; max-height: none; display: flex; align-items: center; gap: 12px; padding: 10px 14px; overflow: visible; }
+.gr-list.gr-list-below h3 { margin: 0; flex: none; }
+.gr-list.gr-list-below ul { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: thin; }
+.gr-list.gr-list-below li { flex: none; }
+.gr-list.gr-list-below button { gap: 8px; padding: 7px 12px; border: 1px solid var(--dk-border); border-radius: 999px; background: #fff; font-size: 13.5px; }
+.gr-list.gr-list-below button.is-on { border-color: var(--dk-interior-green); background: var(--dk-interior-green); color: #fff; }

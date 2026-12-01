@@ -11,7 +11,30 @@ import { openBlank, writeJournal } from './reportPrint';
 // 2026-12-01 사용자 결정: 오늘의 생육 리포트를 따로 페이지로(/i/<iid>/report).
 // 리포트 글(narrative) + 센서 기록으로 구한 하루 평균 + 큐브 카메라 최근 사진 + 읽어 주기 · 출력하기(초록 관찰 노트).
 
-function useTodayReport(sn: string) {
+// 2026-12-01 사용자 결정: 지난 리포트도 목록에서 골라 다시 볼 수 있게. 완료된 회차를 최근 것부터
+function useReportList(sn: string) {
+  const [jobs, setJobs] = useState<ReportJob[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setJobs(null);
+    if (!sn) return;
+    getReports(sn, 60)
+      .then((l) => { if (alive) setJobs(l.reports.filter((r) => r.status === 'done').sort((a, b) => b.period_end.localeCompare(a.period_end))); })
+      .catch(() => { if (alive) setJobs([]); });
+    return () => { alive = false; };
+  }, [sn]);
+  return jobs;
+}
+
+// 관찰한 날(KST): 새벽 2시에 끝나는 기간이면 그 전날
+function observedDay(periodEnd: string): { iso: string; label: string } {
+  const d = new Date(Date.parse(periodEnd) + 9 * 3600_000 - 3 * 3600_000);
+  const iso = d.toISOString().slice(0, 10);
+  const wd = ['일', '월', '화', '수', '목', '금', '토'][d.getUTCDay()];
+  return { iso, label: `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${wd})` };
+}
+
+function useReportDetail(sn: string, job: ReportJob | null) {
   const [state, setState] = useState<'loading' | 'none' | 'ok'>('loading');
   const [n, setN] = useState<Narrative | null>(null);
   const [stats, setStats] = useState<ReportStats | null>(null);
@@ -22,12 +45,9 @@ function useTodayReport(sn: string) {
     setState('loading');
     setN(null);
     setRaw(null);
+    if (!job) return;
     (async () => {
       try {
-        const list = await getReports(sn, 20);
-        const today = kstToday();
-        const job = list.reports.find((r: ReportJob) => r.status === 'done' && r.date === today);
-        if (!job) { if (alive) setState('none'); return; }
         const full = await getReport(sn, job.job_id);
         const nn = narrativeOf(full.result);
         if (!alive) return;
@@ -37,11 +57,11 @@ function useTodayReport(sn: string) {
         setRaw({ result: full.result, periodStart: job.period_start, periodEnd: job.period_end });
         if (nn) { setN(nn); setState('ok'); } else setState('none');
       } catch {
-        if (alive) setState('none'); // 리포트 기능이 없거나 실패하면 "아직 없어요"
+        if (alive) setState('none');
       }
     })();
     return () => { alive = false; };
-  }, [sn]);
+  }, [sn, job]);
   return { state, n, stats, period, raw };
 }
 
@@ -70,9 +90,10 @@ async function measuredAverages(zone: ZoneConfig, from: string, to: string): Pro
 }
 
 // 큐브 카메라 최근 사진 → data URL. 없으면 null
-async function latestPhoto(sn: string): Promise<string | null> {
+// date(YYYY-MM-DD)를 주면 그날 찍은 사진 중 마지막 것, 없으면 가장 최근 사진
+async function latestPhoto(sn: string, date?: string): Promise<string | null> {
   try {
-    const row = (await getSnapshots(sn, { limit: 1 })).rows[0];
+    const row = (date ? (await getSnapshots(sn, { date, limit: 1 })).rows[0] : undefined) ?? (await getSnapshots(sn, { limit: 1 })).rows[0];
     if (!row) return null;
     const blob = await getSnapshotBlob(sn, row.camera, row.date, row.file);
     return await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(blob); });
@@ -88,7 +109,15 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
   const [zoneId, setZoneId] = useState<string>(zones[0]?.id ?? '');
   useEffect(() => { if (!zones.some((z) => z.id === zoneId) && zones[0]) setZoneId(zones[0].id); }, [zones, zoneId]);
   const zone = zones.find((z) => z.id === zoneId) ?? zones[0] ?? null;
-  const { state, n, stats, period, raw } = useTodayReport(zone?.id ?? '');
+  const jobs = useReportList(zone?.id ?? '');
+  const [jobId, setJobId] = useState<string | null>(null);
+  useEffect(() => { setJobId(null); }, [zone?.id]);
+  const job = jobs?.find((j) => j.job_id === jobId) ?? jobs?.[0] ?? null; // 고르지 않았으면 가장 최근 리포트
+  const day = job ? observedDay(job.period_end) : null;
+  const isLatest = Boolean(job && jobs && job.job_id === jobs[0].job_id);
+  const detail = useReportDetail(zone?.id ?? '', job);
+  const state = jobs && jobs.length === 0 ? 'none' : detail.state;
+  const { n, stats, period, raw } = detail;
   const [measured, setMeasured] = useState<Partial<Record<JKey, JournalMetric>>>({});
   const [photo, setPhoto] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -102,7 +131,9 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
     if (!zone || !raw) return;
     let alive = true;
     void measuredAverages(zone, raw.periodStart, raw.periodEnd).then((m) => { if (alive) setMeasured(m); });
-    void latestPhoto(zone.id).then((u) => { if (alive) setPhoto(u); });
+    setMeasured({});
+    setPhoto(null);
+    void latestPhoto(zone.id, observedDay(raw.periodEnd).iso).then((u) => { if (alive) setPhoto(u); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zone?.id, raw]);
@@ -128,7 +159,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
     if (!w) { setNote('새 창이 막혔어요. 브라우저 주소창 오른쪽에서 팝업을 허용해 주세요.'); return; }
     setPrinting(true);
     try {
-      const [image, m] = await Promise.all([photo ? Promise.resolve(photo) : latestPhoto(zone.id), Object.keys(measured).length ? Promise.resolve(measured) : measuredAverages(zone, raw.periodStart, raw.periodEnd)]);
+      const [image, m] = await Promise.all([photo ? Promise.resolve(photo) : latestPhoto(zone.id, day?.iso), Object.keys(measured).length ? Promise.resolve(measured) : measuredAverages(zone, raw.periodStart, raw.periodEnd)]);
       const j = buildJournal({ result: raw.result, n, plant: crop ?? '내 식물', plantSub: zone.code, periodEnd: raw.periodEnd, period, measured: m });
       if (!w.closed) writeJournal(w, j, image);
     } catch {
@@ -152,10 +183,11 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
 
   return (
     <section className="gr" aria-labelledby="gr-title">
+      <div className="gr-main">
       <div className="gr-top">
         <div>
           <h2 id="gr-title">생육 리포트{crop ? ` · ${crop}` : ''}</h2>
-          <small>{state === 'ok' ? `${period}${n?.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}` : '하루 기록을 모아 다음 날 새벽에 만들어져요'}</small>
+          <small>{state === 'ok' ? `${day ? `${day.label} 기록 · ` : ''}${period}${n?.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}${isLatest ? '' : ' · 지난 리포트'}` : '하루 기록을 모아 다음 날 새벽에 만들어져요'}</small>
         </div>
         <div className="gr-acts">
           {zones.length > 1 && (
@@ -175,7 +207,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
 
       {state !== 'ok' || !n ? (
         <div className="gr-hero" style={{ gridTemplateColumns: '1fr' }}>
-          <h3>{state === 'loading' ? '리포트를 확인하는 중…' : '아직 오늘 리포트가 없어요'}</h3>
+          <h3>{state === 'loading' ? '리포트를 확인하는 중…' : '아직 리포트가 없어요'}</h3>
           {state === 'none' && <p>큐브가 하루 기록을 모으면 다음 날 새벽에 리포트가 만들어져요.</p>}
         </div>
       ) : (
@@ -211,6 +243,26 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
           <p className="gr-foot">{n.source === 'llm' ? 'AI가 큐브 기록을 바탕으로 쓴 요약이에요. 숫자는 센서 기록 그대로예요.' : '큐브 기록으로 만든 요약이에요.'}</p>
         </>
       )}
+      {/* 2026-12-01 사용자 결정: 지난 리포트 목록(생육 리포트 아래) — 날짜를 누르면 그날 리포트를 다시 본다 */}
+      <aside className="gr-list gr-list-below" aria-label="지난 리포트">
+        <h3>지난 리포트</h3>
+        {jobs === null ? <p className="gr-empty">불러오는 중…</p> : jobs.length === 0 ? <p className="gr-empty">아직 리포트가 없어요.</p> : (
+          <ul>
+            {jobs.map((j, i) => {
+              const d = observedDay(j.period_end);
+              const on = job?.job_id === j.job_id;
+              return (
+                <li key={j.job_id}>
+                  <button type="button" className={on ? 'is-on' : ''} aria-current={on ? 'true' : undefined} onClick={() => setJobId(j.job_id)}>
+                    <b>{d.label}</b>{i === 0 && <small>가장 최근</small>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </aside>
+      </div>
     </section>
   );
 };
