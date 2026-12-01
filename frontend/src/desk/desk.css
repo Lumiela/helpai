@@ -821,3 +821,27 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .gr-list.gr-list-right { grid-column: 2; grid-row: 1; }
 .gr-has-list > .gr-main { grid-column: 1; grid-row: 1; }
 @media (max-width: 1023px) { .gr.gr-has-list { grid-template-columns: 1fr; } .gr-list.gr-list-right { grid-column: 1; grid-row: 2; } }
+
+/* 2026-12-01 사용자 결정: 지난 리포트를 달력으로 */
+.gr.gr-has-list { grid-template-columns: minmax(0, 1fr) 272px; }
+.gr-list.gr-list-cal { padding: 16px 14px; overflow: visible; max-height: none; }
+.gr-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.gr-cal-head b { font-size: 15px; font-weight: 700; color: var(--dk-ink); }
+.gr-cal-head button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #fff; color: var(--dk-ink); cursor: pointer; }
+.gr-cal-head button:disabled { opacity: .35; cursor: default; }
+.gr-cal-head svg { width: 16px; height: 16px; }
+.gr-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.gr-cal-wd { padding: 4px 0; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--dk-muted); }
+.gr-cal-wd.is-sun { color: #b4533a; } .gr-cal-wd.is-sat { color: #3c6aa8; }
+.gr-list .gr-cal-day { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 13px; color: #a9b2ad; cursor: default; justify-content: center; }
+.gr-list .gr-cal-day.has-report { color: var(--dk-ink); font-weight: 600; cursor: pointer; }
+.gr-list .gr-cal-day.has-report::after { content: ''; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--dk-interior-green); }
+.gr-list .gr-cal-day.has-report:not(.is-on):hover { background: #fff; }
+.gr-list .gr-cal-day.is-today { box-shadow: inset 0 0 0 1px var(--dk-line); }
+.gr-list .gr-cal-day.is-on { background: var(--dk-interior-green); color: #fff; }
+.gr-list .gr-cal-day.is-on::after { background: #fff; }
+.gr-cal-legend { display: flex; align-items: center; gap: 6px; margin: 10px 4px 0; font-size: 11.5px; color: var(--dk-muted); }
+.gr-cal-legend i { width: 6px; height: 6px; border-radius: 50%; background: var(--dk-interior-green); }
+.gr-list .gr-cal-latest { justify-content: center; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--dk-interior-green); border-radius: 999px; background: #fff; color: var(--dk-interior-green); font-size: 12.5px; font-weight: 700; }
+.gr-list .gr-cal-latest:hover { background: var(--dk-interior-green); color: #fff; }
+@media (max-width: 1023px) { .gr.gr-has-list { grid-template-columns: 1fr; } .gr-list.gr-list-cal { max-width: 360px; } }

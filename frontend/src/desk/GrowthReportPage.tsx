@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pause, Play, Printer, Sprout } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, Printer, Sprout } from 'lucide-react';
 import type { ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type ReportJob } from '../lib/backend';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
@@ -32,6 +32,57 @@ function observedDay(periodEnd: string): { iso: string; label: string } {
   const iso = d.toISOString().slice(0, 10);
   const wd = ['일', '월', '화', '수', '목', '금', '토'][d.getUTCDay()];
   return { iso, label: `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${wd})` };
+}
+
+// 2026-12-01 사용자 결정: 지난 리포트를 세로 목록 대신 달력으로. 리포트가 있는 날만 누를 수 있다
+function ReportCalendar({ jobs, selectedId, onPick }: { jobs: ReportJob[]; selectedId: string | null; onPick: (id: string) => void }) {
+  // 관찰한 날(YYYY-MM-DD) → 그날 리포트(목록이 최근 것부터라 같은 날이면 최근 것)
+  const byDay = new Map<string, ReportJob>();
+  for (const j of jobs) { const iso = observedDay(j.period_end).iso; if (!byDay.has(iso)) byDay.set(iso, j); }
+  const selIso = (() => { const j = jobs.find((x) => x.job_id === selectedId) ?? jobs[0]; return j ? observedDay(j.period_end).iso : null; })();
+  const months = [...new Set([...byDay.keys()].map((d) => d.slice(0, 7)))].sort();
+  const [month, setMonth] = useState(selIso?.slice(0, 7) ?? months[months.length - 1] ?? '');
+  useEffect(() => { if (selIso) setMonth(selIso.slice(0, 7)); }, [selIso]);
+  if (!month) return null;
+  const [y, m] = month.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells: Array<number | null> = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+  const shift = (n: number) => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); setMonth(d.toISOString().slice(0, 7)); };
+  const canPrev = months.length > 0 && month > months[0];
+  const canNext = months.length > 0 && month < months[months.length - 1];
+  const todayIso = kstToday();
+  const latest = jobs[0];
+  return (
+    <div className="gr-cal">
+      <div className="gr-cal-head">
+        <button type="button" onClick={() => shift(-1)} disabled={!canPrev} aria-label="이전 달"><ChevronLeft aria-hidden="true" /></button>
+        <b>{y}년 {m}월</b>
+        <button type="button" onClick={() => shift(1)} disabled={!canNext} aria-label="다음 달"><ChevronRight aria-hidden="true" /></button>
+      </div>
+      <div className="gr-cal-grid" role="grid" aria-label={`${y}년 ${m}월 리포트 달력`}>
+        {['일', '월', '화', '수', '목', '금', '토'].map((w, i) => <span key={w} className={`gr-cal-wd ${i === 0 ? 'is-sun' : i === 6 ? 'is-sat' : ''}`}>{w}</span>)}
+        {cells.map((d, i) => {
+          if (d === null) return <span key={`e${i}`} />;
+          const iso = `${month}-${String(d).padStart(2, '0')}`;
+          const j = byDay.get(iso);
+          const on = iso === selIso;
+          return (
+            <button key={iso} type="button" disabled={!j} onClick={() => j && onPick(j.job_id)}
+              className={`gr-cal-day ${j ? 'has-report' : ''} ${on ? 'is-on' : ''} ${iso === todayIso ? 'is-today' : ''}`}
+              aria-pressed={j ? on : undefined} aria-label={`${m}월 ${d}일${j ? ' 리포트 보기' : ' 리포트 없음'}`}>
+              {d}
+            </button>
+          );
+        })}
+      </div>
+      <p className="gr-cal-legend"><i aria-hidden="true" />리포트가 있는 날</p>
+      {latest && latest.job_id !== selectedId && selIso !== observedDay(latest.period_end).iso && (
+        <button type="button" className="gr-cal-latest" onClick={() => onPick(latest.job_id)}>가장 최근 {observedDay(latest.period_end).label} 보기</button>
+      )}
+    </div>
+  );
 }
 
 function useReportDetail(sn: string, job: ReportJob | null) {
@@ -244,23 +295,11 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
         </>
       )}
       </div>
-      {/* 2026-12-01 사용자 결정: 지난 리포트 목록(생육 리포트 오른쪽) — 날짜를 누르면 그날 리포트를 다시 본다 */}
-      <aside className="gr-list gr-list-right" aria-label="지난 리포트">
+      {/* 2026-12-01 사용자 결정: 지난 리포트(생육 리포트 오른쪽) — 달력에서 날짜를 누르면 그날 리포트를 다시 본다 */}
+      <aside className="gr-list gr-list-right gr-list-cal" aria-label="지난 리포트">
         <h3>지난 리포트</h3>
         {jobs === null ? <p className="gr-empty">불러오는 중…</p> : jobs.length === 0 ? <p className="gr-empty">아직 리포트가 없어요.</p> : (
-          <ul>
-            {jobs.map((j, i) => {
-              const d = observedDay(j.period_end);
-              const on = job?.job_id === j.job_id;
-              return (
-                <li key={j.job_id}>
-                  <button type="button" className={on ? 'is-on' : ''} aria-current={on ? 'true' : undefined} onClick={() => setJobId(j.job_id)}>
-                    <b>{d.label}</b>{i === 0 && <small>가장 최근</small>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <ReportCalendar jobs={jobs} selectedId={job?.job_id ?? null} onPick={setJobId} />
         )}
       </aside>
     </section>
