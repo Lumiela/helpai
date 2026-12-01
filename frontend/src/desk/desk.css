@@ -795,4 +795,5 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
   .dk-rail-x .dk-rail-sep { display: none; }
 }
 /* 2026-12-01 메인을 뺀 모든 기능 페이지 양쪽 여백(생육 리포트 · 카메라 · 장치 연결 · 알림 이력 등) */
-@media (min-width: 640px) { .dk-page-inner { padding: 6px 32px 8px; } }
+@media (min-width: 640px) { .dk-page-inner { padding: 8px 32px 10px; } }
+@media (min-width: 1024px) { .dk-page-inner { padding: 10px 56px 12px; } }
