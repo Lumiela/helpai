@@ -1,0 +1,2265 @@
+{
+ "source": "서버 수집기 shadow-2026-12-01.jsonl (읽기만) · scripts/laya_ctl_report.py --since 00:00",
+ "summary": {
+  "from_kst": "00:00",
+  "to_kst": "15:50",
+  "rows": 946,
+  "laya_ok": 930,
+  "auto_on": 391,
+  "actions": 26,
+  "result_ok": 26,
+  "laya_none": 16,
+  "source_fan_laya": 14,
+  "source_led_laya": 17,
+  "source_pump_laya": 17,
+  "source_fan_rules": 3,
+  "laya_decides_minutes": {
+   "fan": 926,
+   "led": 929,
+   "pump": 926,
+   "suspect": 72
+  },
+  "agree_with_rule": {
+   "fan_action_same": 930,
+   "light_action_same": 930,
+   "irrigate_now_same": 930,
+   "data_suspect_same": 930
+  },
+  "fan_changes": 14,
+  "fan_change_times": [
+   "09:24",
+   "09:26",
+   "09:30",
+   "09:32",
+   "09:55",
+   "09:57",
+   "15:35",
+   "15:37",
+   "15:39",
+   "15:41",
+   "15:43",
+   "15:45",
+   "15:47",
+   "15:49"
+  ],
+  "suspect_runs_fresh": [
+   {
+    "from": "14:14",
+    "minutes": 1,
+    "fired": false
+   },
+   {
+    "from": "15:24",
+    "minutes": 2,
+    "fired": false
+   }
+  ],
+  "auto_off_needs": 3,
+  "latency_ms": {
+   "p50": 844.5,
+   "p95": 1261.7,
+   "max": 6079.2,
+   "n": 930
+  }
+ },
+ "actions": [
+  {
+   "at": "09:18:43",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 온도 낮음",
+    "LED: 조도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:24:03",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 습도 높음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:26:03",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 온도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:30:33",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 습도 높음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:32:33",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 온도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:41:33",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 온도 낮음",
+    "LED: 조도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:55:33",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 습도 높음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:57:33",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 온도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "09:58:13",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": null,
+   "rules": [
+    "배기팬: 온도 낮음",
+    "LED: 조도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:26:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 10,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 끔 (확신 0.97)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:27:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 20,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:28:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 30,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:29:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 40,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:30:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 50,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:31:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 60,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:32:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 70,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:33:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 80,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:34:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 90,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:35:26",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:37:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:39:26",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:41:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 범위 안으로 돌아옴"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:43:26",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:45:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 범위 안으로 돌아옴"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:47:36",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "at": "15:49:36",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 낮음"
+   ],
+   "result": "ok"
+  }
+ ],
+ "timeline_excerpt": [
+  {
+   "kst": "14:10",
+   "temp": 23.3,
+   "hum": 60.5,
+   "lux": 6608.3,
+   "soil": 97.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 2.3144724369049072,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "14:11",
+   "temp": 23.3,
+   "hum": 60.4,
+   "lux": 6609.2,
+   "soil": 97.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 2.5792548656463623,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "14:12",
+   "temp": 23.3,
+   "hum": 60.2,
+   "lux": 6591.2,
+   "soil": 97.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 2.6330764293670654,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "14:13",
+   "temp": 23.2,
+   "hum": 57.6,
+   "lux": 6437.9,
+   "soil": 98.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 2.8787004947662354,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "14:14",
+   "temp": 23.2,
+   "hum": 56.5,
+   "lux": 6970.8,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 3.075993299484253,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 토양 값 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "14:15",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 38.11614775657654,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 토양 값 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "14:16",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 98.17299461364746,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 보고가 30초 넘게 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "14:17",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 158.64325070381165,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 보고가 30초 넘게 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "14:18",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 218.8333237171173,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 보고가 30초 넘게 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:20",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 3953.6052796840668,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 보고가 30초 넘게 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:21",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 4013.781596660614,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 보고가 30초 넘게 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:22",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 4073.8740706443787,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 보고가 30초 넘게 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:23",
+   "temp": 23.1,
+   "hum": 56.2,
+   "lux": 7180.0,
+   "soil": null,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 4133.956140756607,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 보고가 30초 넘게 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:24",
+   "temp": 20.3,
+   "hum": 64.6,
+   "lux": 140.8,
+   "soil": null,
+   "fan": 100,
+   "led": 0,
+   "data_age_s": 2.160435676574707,
+   "laya": {
+    "fan_action": [
+     "off",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 토양 값 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:25",
+   "temp": 20.8,
+   "hum": 63.7,
+   "lux": 182.9,
+   "soil": null,
+   "fan": 100,
+   "led": 0,
+   "data_age_s": 2.5827789306640625,
+   "laya": {
+    "fan_action": [
+     "off",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "true",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump",
+    "suspect"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 토양 값 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:26",
+   "temp": 21.0,
+   "hum": 65.8,
+   "lux": 114.2,
+   "soil": 100.0,
+   "fan": 100,
+   "led": 0,
+   "data_age_s": 2.583531379699707,
+   "laya": {
+    "fan_action": [
+     "off",
+     0.97
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [
+    "센서 점검 필요: 토양 값 없음"
+   ],
+   "action": null
+  },
+  {
+   "kst": "15:27",
+   "temp": 21.0,
+   "hum": 66.0,
+   "lux": 167.9,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 10,
+   "data_age_s": 2.649885892868042,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:26:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 10,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: Laya 끔 (확신 0.97)",
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:28",
+   "temp": 21.0,
+   "hum": 65.9,
+   "lux": 274.2,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 20,
+   "data_age_s": 2.7194278240203857,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:27:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 20,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:29",
+   "temp": 21.1,
+   "hum": 65.9,
+   "lux": 667.5,
+   "soil": 97.0,
+   "fan": 0,
+   "led": 30,
+   "data_age_s": 2.8273234367370605,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:28:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 30,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:30",
+   "temp": 21.1,
+   "hum": 66.0,
+   "lux": 1141.2,
+   "soil": 95.0,
+   "fan": 0,
+   "led": 40,
+   "data_age_s": 2.845656156539917,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:29:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 40,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:31",
+   "temp": 21.3,
+   "hum": 65.5,
+   "lux": 1647.9,
+   "soil": 95.0,
+   "fan": 0,
+   "led": 50,
+   "data_age_s": 3.0437514781951904,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:30:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 50,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:32",
+   "temp": 21.4,
+   "hum": 65.4,
+   "lux": 2454.2,
+   "soil": 94.0,
+   "fan": 0,
+   "led": 60,
+   "data_age_s": 3.213871717453003,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:31:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 60,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:33",
+   "temp": 21.7,
+   "hum": 66.3,
+   "lux": 3335.0,
+   "soil": 94.0,
+   "fan": 0,
+   "led": 70,
+   "data_age_s": 3.4467833042144775,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:32:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 70,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:34",
+   "temp": 22.0,
+   "hum": 67.9,
+   "lux": 4418.8,
+   "soil": 93.0,
+   "fan": 0,
+   "led": 80,
+   "data_age_s": 3.797682523727417,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:33:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 80,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:35",
+   "temp": 22.5,
+   "hum": 77.5,
+   "lux": 5550.8,
+   "soil": 93.0,
+   "fan": 0,
+   "led": 90,
+   "data_age_s": 4.073350191116333,
+   "laya": {
+    "fan_action": [
+     "up",
+     0.98
+    ],
+    "light_action": [
+     "increase",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:34:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 90,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:36",
+   "temp": 22.6,
+   "hum": 62.9,
+   "lux": 6868.8,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 4.257203817367554,
+   "laya": {
+    "fan_action": [
+     "down",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:35:26",
+    "sent": {
+     "fan1": 33,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: Laya 올림 (확신 0.98)",
+     "LED: Laya 올림 (확신 0.99)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:37",
+   "temp": 22.8,
+   "hum": 62.2,
+   "lux": 6812.5,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 4.543248414993286,
+   "laya": {
+    "fan_action": [
+     "down",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "15:38",
+   "temp": 23.1,
+   "hum": 65.9,
+   "lux": 6793.8,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 4.5540688037872314,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:37:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: Laya 내림 (확신 0.98)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:39",
+   "temp": 23.8,
+   "hum": 79.5,
+   "lux": 6763.8,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 4.849519491195679,
+   "laya": {
+    "fan_action": [
+     "up",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "15:40",
+   "temp": 23.8,
+   "hum": 61.2,
+   "lux": 6743.3,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 4.998991250991821,
+   "laya": {
+    "fan_action": [
+     "down",
+     0.97
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:39:26",
+    "sent": {
+     "fan1": 33,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: Laya 올림 (확신 0.98)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:41",
+   "temp": 23.8,
+   "hum": 60.8,
+   "lux": 6751.2,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 0.17574620246887207,
+   "laya": {
+    "fan_action": [
+     "down",
+     0.55
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "15:42",
+   "temp": 24.3,
+   "hum": 72.0,
+   "lux": 6737.1,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 0.2609851360321045,
+   "laya": {
+    "fan_action": [
+     "up",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:41:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "rules",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: 범위 안으로 돌아옴"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:43",
+   "temp": 24.8,
+   "hum": 76.5,
+   "lux": 6722.1,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 0.34131455421447754,
+   "laya": {
+    "fan_action": [
+     "up",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "15:44",
+   "temp": 24.5,
+   "hum": 59.6,
+   "lux": 6700.4,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 0.5090532302856445,
+   "laya": {
+    "fan_action": [
+     "off",
+     0.55
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:43:26",
+    "sent": {
+     "fan1": 33,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: Laya 올림 (확신 0.98)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:45",
+   "temp": 24.2,
+   "hum": 60.0,
+   "lux": 6719.6,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 0.7749381065368652,
+   "laya": {
+    "fan_action": [
+     "down",
+     0.55
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "15:46",
+   "temp": 24.6,
+   "hum": 69.5,
+   "lux": 6727.5,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 0.8158650398254395,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.97
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:45:26",
+    "sent": {
+     "fan1": 0,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "rules",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: 범위 안으로 돌아옴"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:47",
+   "temp": 25.1,
+   "hum": 73.8,
+   "lux": 6709.6,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 1.2863073348999023,
+   "laya": {
+    "fan_action": [
+     "up",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "15:48",
+   "temp": 24.8,
+   "hum": 58.7,
+   "lux": 6709.2,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 1.5601747035980225,
+   "laya": {
+    "fan_action": [
+     "off",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:47:36",
+    "sent": {
+     "fan1": 33,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "laya",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: Laya 올림 (확신 0.98)"
+    ],
+    "result": "ok"
+   }
+  },
+  {
+   "kst": "15:49",
+   "temp": 24.4,
+   "hum": 59.3,
+   "lux": 6727.1,
+   "soil": 99.0,
+   "fan": 33,
+   "led": 100,
+   "data_age_s": 1.6730091571807861,
+   "laya": {
+    "fan_action": [
+     "off",
+     0.55
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": null
+  },
+  {
+   "kst": "15:50",
+   "temp": 24.6,
+   "hum": 67.5,
+   "lux": 6729.6,
+   "soil": 99.0,
+   "fan": 0,
+   "led": 100,
+   "data_age_s": 1.7908246517181396,
+   "laya": {
+    "fan_action": [
+     "hold",
+     0.98
+    ],
+    "light_action": [
+     "hold",
+     0.99
+    ],
+    "irrigate_now": [
+     "false",
+     1.0
+    ],
+    "data_suspect": [
+     "false",
+     1.0
+    ]
+   },
+   "laya_decides": [
+    "fan",
+    "led",
+    "pump"
+   ],
+   "auto": true,
+   "paused": null,
+   "alerts": [],
+   "action": {
+    "at": "15:49:36",
+    "sent": {
+     "fan1": 0,
+     "led1": 100,
+     "pump": false
+    },
+    "source": {
+     "fan": "rules",
+     "led": "laya",
+     "pump": "laya"
+    },
+    "rules": [
+     "배기팬: 습도 낮음"
+    ],
+    "result": "ok"
+   }
+  }
+ ]
+}
