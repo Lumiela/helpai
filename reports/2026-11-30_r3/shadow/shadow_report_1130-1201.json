@@ -1,0 +1,39 @@
+{
+  "records": 1498,
+  "skipped": 0,
+  "autoctl_enabled": 215,
+  "errors": {
+    "model": 13
+  },
+  "latency_ms": {
+    "p50": 841.7,
+    "p95": 1197.4
+  },
+  "questions": {
+    "data_suspect": {
+      "n": 1355,
+      "agree_with_baseline": 1.0,
+      "mean_confidence": 0.9968
+    },
+    "fan_action": {
+      "n": 1355,
+      "agree_with_baseline": 1.0,
+      "mean_confidence": 0.9813
+    },
+    "irrigate_now": {
+      "n": 1355,
+      "agree_with_baseline": 1.0,
+      "mean_confidence": 0.9959
+    },
+    "light_action": {
+      "n": 1355,
+      "agree_with_baseline": 1.0,
+      "mean_confidence": 0.994
+    },
+    "plant_stress": {
+      "n": 1355,
+      "agree_with_baseline": 1.0,
+      "mean_confidence": 0.9551
+    }
+  }
+}
