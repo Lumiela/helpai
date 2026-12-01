@@ -182,7 +182,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
   };
 
   return (
-    <section className="gr" aria-labelledby="gr-title">
+    <section className="gr gr-has-list" aria-labelledby="gr-title">
       <div className="gr-main">
       <div className="gr-top">
         <div>
@@ -243,8 +243,9 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
           <p className="gr-foot">{n.source === 'llm' ? 'AI가 큐브 기록을 바탕으로 쓴 요약이에요. 숫자는 센서 기록 그대로예요.' : '큐브 기록으로 만든 요약이에요.'}</p>
         </>
       )}
-      {/* 2026-12-01 사용자 결정: 지난 리포트 목록(생육 리포트 아래) — 날짜를 누르면 그날 리포트를 다시 본다 */}
-      <aside className="gr-list gr-list-below" aria-label="지난 리포트">
+      </div>
+      {/* 2026-12-01 사용자 결정: 지난 리포트 목록(생육 리포트 오른쪽) — 날짜를 누르면 그날 리포트를 다시 본다 */}
+      <aside className="gr-list gr-list-right" aria-label="지난 리포트">
         <h3>지난 리포트</h3>
         {jobs === null ? <p className="gr-empty">불러오는 중…</p> : jobs.length === 0 ? <p className="gr-empty">아직 리포트가 없어요.</p> : (
           <ul>
@@ -262,7 +263,6 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
           </ul>
         )}
       </aside>
-      </div>
     </section>
   );
 };

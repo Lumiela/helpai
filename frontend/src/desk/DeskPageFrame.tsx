@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Camera, Code2, Image, NotebookText, FileText, FlaskConical, Leaf, LogOut, Plug, RefreshCw, SlidersHorizontal, Sprout } from 'lucide-react';
+import { Bell, Camera, Wrench, Image, NotebookText, FileText, FlaskConical, Leaf, LogOut, Plug, RefreshCw, SlidersHorizontal, Sprout } from 'lucide-react';
 import type { AppMenuItem } from '../lib/appMenu';
 import type { TabId } from '../lib/routes';
 import './desk.css';
@@ -81,7 +81,7 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
               );
             })}
             <button type="button" className={`dk-rail-btn dk-rail-dev ${p.devMode ? 'is-on' : ''}`} aria-pressed={p.devMode} onClick={p.onToggleDev} title={`개발자 도구 ${p.devMode ? '켜짐' : '꺼짐'}`}>
-              <Code2 aria-hidden="true" /><span>개발자 도구</span>
+              <Wrench aria-hidden="true" /><span>개발자 도구</span>
             </button>
             {p.canSignOut && <button type="button" className="dk-rail-btn dk-rail-out" onClick={p.onSignOut} aria-label="로그아웃"><LogOut aria-hidden="true" /><span>로그아웃</span></button>}
             </div>

@@ -816,3 +816,8 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .gr-list.gr-list-below li { flex: none; }
 .gr-list.gr-list-below button { gap: 8px; padding: 7px 12px; border: 1px solid var(--dk-border); border-radius: 999px; background: #fff; font-size: 13.5px; }
 .gr-list.gr-list-below button.is-on { border-color: var(--dk-interior-green); background: var(--dk-interior-green); color: #fff; }
+/* 2026-12-01 사용자 결정: 지난 리포트는 오른쪽 세로 줄 */
+.gr.gr-has-list { grid-template-columns: minmax(0, 1fr) 168px; }
+.gr-list.gr-list-right { grid-column: 2; grid-row: 1; }
+.gr-has-list > .gr-main { grid-column: 1; grid-row: 1; }
+@media (max-width: 1023px) { .gr.gr-has-list { grid-template-columns: 1fr; } .gr-list.gr-list-right { grid-column: 1; grid-row: 2; } }
