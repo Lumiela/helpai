@@ -11,6 +11,7 @@
 //   현재 인스턴스는 주소 경로에서 읽는다(instancePath.ts).
 
 import { getAccessToken } from './auth';
+import type { AlertKind } from '../types/smartfarm';
 import { apiBaseFor, currentInstance } from './instancePath';
 import { boundaryFromHeaders, MjpegParser } from './mjpeg';
 import { openFetchStream } from './sse';
@@ -657,6 +658,42 @@ export function putAuto(sn: string, body: { enabled: boolean }) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+}
+
+// ── 알림 이력 (2026-12-01, api 0.9.14) — 서버가 만든 알림. 판단 근거는 오지 않는다. 시각은 epoch 초 ──
+export interface ServerAlert {
+  id: string;
+  cube_sn: string;
+  kind: AlertKind;
+  key: string;
+  severity: 'warning' | 'danger';
+  title: string;
+  message: string;
+  started_at: number;
+  resolved_at: number | null;
+  ack_at: number | null;
+  ack_by: string | null;
+  has_end: boolean;
+}
+
+export interface AlertListing {
+  items: ServerAlert[];
+  total: number;
+  unacked: number;
+  stored: boolean | null;
+}
+
+export function getAlerts(limit = 200) {
+  return request<AlertListing>(`/alerts?limit=${limit}`);
+}
+
+export function postAlertAck(id: string) {
+  return request<ServerAlert>(`/alerts/${encodeURIComponent(id)}/ack`, { method: 'POST' });
+}
+
+// 이 인스턴스의 알림을 서버에서 모두 지운다(되돌릴 수 없음).
+export function deleteAlerts() {
+  return request<{ deleted: number }>('/alerts', { method: 'DELETE' });
 }
 
 // ── AI 리포트 (2026-10-06 → 10-07 젯슨 작성 방식, api app/report.py) ──

@@ -6,12 +6,13 @@ import { NotificationConsole } from './components/NotificationConsole';
 import { EdgeDevicesList } from './components/EdgeDevicesList';
 import { AlarmRulesAndLogs } from './components/AlarmRulesAndLogs';
 import { ActuatorState, EdgeDevice, NotificationLogItem, ZoneConfig } from './types/smartfarm';
-import { AG, EdgeNotice, AGIcon, formatKoreanTime, onNotificationLog, onNotificationHandled, onDeviceRegistered } from './lib/agToolkit';
+import { AG, EdgeNotice, AGIcon, formatKoreanTime, onDeviceRegistered } from './lib/agToolkit';
 import { updateActuator } from './lib/actuatorControl';
 import { IrrigationTimers } from './lib/irrigationTimers';
 import {
-  BackendError, describeResult, getAuto, getCrops, getCubes, getStatus, openStream, postControl, postRefresh, putAuto, putCrop,
-  type AutoView, type ControlBody, type CropProfile, type StatusFrame,
+  BackendError, deleteAlerts, describeResult, getAlerts, getAuto, getCrops, getCubes, getStatus, openStream, postAlertAck, postControl,
+  postRefresh, putAuto, putCrop,
+  type AutoView, type ControlBody, type CropProfile, type ServerAlert, type StatusFrame,
 } from './lib/backend';
 import { NO_RANGES, photoperiodHours, rangesFromCrop } from './lib/zoneRanges';
 import { useAuth } from './lib/AuthContext';
@@ -68,13 +69,27 @@ interface CubeSettings {
   auto_mode: boolean; // 켜져 있으면 급수 규칙도 함께 동작
 }
 
-// 서버 자동 제어 상태 중 사람에게 알릴 것: "센서 점검 필요"와 연속 실패로 인한 일시 정지(사용자 결정: 알림으로).
-function autoNotices(view: AutoView | undefined): string[] {
-  const st = view?.enabled ? view.state : null;
-  if (!st) return [];
-  const out = st.alerts.filter((a) => a.startsWith('센서 점검 필요'));
-  if (st.paused) out.push(`자동 제어 일시 정지: ${st.paused}`);
-  return out;
+// 2026-12-01 알림 이력 = 서버가 만든 알림만(사용자 결정). 통신 끊김·센서 점검·일시 정지도 서버가 만들고 화면은 띄우기만 한다.
+const SEVERITY_WORD: Record<ServerAlert['severity'], string> = { warning: '주의', danger: '위험' };
+
+function alertToLog(a: ServerAlert, fresh: boolean): NotificationLogItem {
+  const at = a.started_at * 1000;
+  return {
+    id: a.id,
+    type: 'info',
+    title: a.title,
+    content: a.message,
+    timestamp: formatKoreanTime(new Date(at)),
+    at,
+    severity: a.severity,
+    zoneId: a.cube_sn,
+    handled: a.ack_at !== null,
+    kind: a.kind,
+    resolvedAt: a.resolved_at === null ? null : a.resolved_at * 1000,
+    hasEnd: a.has_end,
+    ackAt: a.ack_at === null ? null : a.ack_at * 1000,
+    isNew: fresh && a.ack_at === null,
+  };
 }
 
 export interface BackendState {
@@ -147,7 +162,9 @@ export default function App() {
   const [backend, setBackend] = useState<BackendState>({ state: 'connecting', message: '', checkedAt: null });
   const [now, setNow] = useState<number>(() => Date.now());
   const [discovered, setDiscovered] = useState<EdgeDevice[]>([]); // 알림 API(DiscoverMessage)로 등록된 것. 개발자 도구용
-  const [logs, setLogs] = useState<NotificationLogItem[]>([]);
+  const [serverAlerts, setServerAlerts] = useState<ServerAlert[]>([]);
+  const alertsKnown = useRef<Set<string> | null>(null); // 처음 불러온 뒤로 본 알림 id(새 알림 팝업용)
+  const alertsFresh = useRef<Set<string>>(new Set()); // 화면을 연 뒤 새로 들어온 알림 id
   const [devMode, setDevMode] = useState<boolean>(readDevMode);
   const [askDev, setAskDev] = useState(false); // 개발자 모드 비밀번호 창
   const toggleDev = () => {
@@ -185,21 +202,12 @@ export default function App() {
 
   useEffect(() => () => irrigationTimers.cancelAll(), [irrigationTimers]);
 
-  // 모든 AG.Notification 이벤트를 이력에 기록한다.
+  // 2026-12-01: 알림 이력은 서버 알림만. 화면 안내(명령 결과 등)는 뜨고 사라질 뿐 이력에 넣지 않는다(사용자 결정).
   useEffect(() => {
-    const unsubscribeLog = onNotificationLog((newLog) => {
-      setLogs((prev) => [newLog, ...prev]);
-    });
-    // 확인 요청이 닫히면 처리 완료로 바꿔 헤더의 대기 건수를 줄인다.
-    const unsubscribeHandled = onNotificationHandled((logId) => {
-      setLogs((prev) => prev.map((l) => (l.id === logId ? { ...l, handled: true } : l)));
-    });
     const unsubscribeDevice = onDeviceRegistered((device) => {
       setDiscovered((prev) => [device, ...prev.filter((item) => item.id !== device.id)]);
     });
     return () => {
-      unsubscribeLog();
-      unsubscribeHandled();
       unsubscribeDevice();
     };
   }, []);
@@ -287,6 +295,37 @@ export default function App() {
     return () => clearInterval(timer);
   }, [refreshCubes, authed]);
 
+  // 2026-12-01 서버 알림: 큐브 목록과 같은 주기로 가져온다. 처음 불러온 뒤 새로 생긴 알림은 화면에 띄운다.
+  const loadAlerts = useCallback(async () => {
+    try {
+      const { items } = await getAlerts();
+      const known = alertsKnown.current;
+      if (known) {
+        for (const a of [...items].reverse()) {
+          if (known.has(a.id)) continue;
+          alertsFresh.current.add(a.id);
+          if (a.ack_at === null) EdgeNotice.info(`${a.title} (${SEVERITY_WORD[a.severity]})`, a.message, 6000);
+        }
+      }
+      alertsKnown.current = new Set(items.map((a) => a.id));
+      setServerAlerts(items);
+    } catch {
+      // 예전 api(0.9.13 이하)에는 알림 라우트가 없다(404). 다음 주기에 다시 시도한다.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authed) return;
+    void loadAlerts();
+    const timer = setInterval(() => void loadAlerts(), CUBES_POLL_MS);
+    return () => clearInterval(timer);
+  }, [loadAlerts, authed]);
+
+  const logs = useMemo<NotificationLogItem[]>(
+    () => serverAlerts.map((a) => alertToLog(a, alertsFresh.current.has(a.id))),
+    [serverAlerts],
+  );
+
   // 큐브마다 실시간 스트림(SSE)을 연다. 목록이 바뀌면 다시 연다.
   useEffect(() => {
     if (!authed) return;
@@ -317,15 +356,14 @@ export default function App() {
     });
   }, [samples]);
 
-  // 연결·끊김 전환을 알린다.
+  // 연결을 알린다. 통신 끊김 알림은 서버가 만든다(2026-12-01, 60초 기준).
   useEffect(() => {
     for (const sn of cubes) {
       const live = isLive(samples[sn]?.seen, now);
       const before = liveRef.current[sn];
       if (before === live) continue;
       liveRef.current[sn] = live;
-      if (live) EdgeNotice.toast(`${sn} 장치가 연결됐습니다.`);
-      else if (before === true) EdgeNotice.info(`${sn} 통신 끊김`, '15초 넘게 텔레메트리가 오지 않습니다.');
+      if (live) EdgeNotice.toast(`${sn} 장치가 연결됐습니다.`, 3000, { record: false });
     }
   }, [cubes, samples, now]);
 
@@ -363,21 +401,7 @@ export default function App() {
     return out;
   }, [cubes, viewActuators, samples]);
 
-  // 서버 자동 제어의 "센서 점검 필요"·일시 정지를 알림으로 한 번씩 띄운다(사용자 결정). 사라졌다 다시 생기면 다시 알린다.
-  //   자동 제어 상태는 큐브 목록을 확인할 때(15초마다) 함께 가져온다.
-  const autoNoticed = useRef<Record<string, Set<string>>>({});
-  useEffect(() => {
-    for (const sn of Object.keys(autoViews)) {
-      const current = autoNotices(autoViews[sn]);
-      const before = autoNoticed.current[sn] ?? new Set<string>();
-      for (const message of current) {
-        if (before.has(message)) continue;
-        const cut = message.indexOf(': ');
-        EdgeNotice.info(`${sn} ${cut > 0 ? message.slice(0, cut) : message}`, cut > 0 ? message.slice(cut + 2) : '');
-      }
-      autoNoticed.current[sn] = new Set(current);
-    }
-  }, [autoViews]);
+  // 2026-12-01: 자동 제어의 "센서 점검 필요"·일시 정지 알림은 서버가 만든다(화면이 따로 띄우지 않음).
   const devices = useMemo<EdgeDevice[]>(() => [...zones.map((zone) => buildDevice(zone, now)), ...discovered], [zones, now, discovered]);
 
   useEffect(() => {
@@ -522,9 +546,24 @@ export default function App() {
     });
   };
 
-  const handleClearLogs = () => {
-    setLogs([]);
-    EdgeNotice.toast('알림 이력을 비웠습니다.', 3000, { record: false });
+  // 2026-12-01: 비우기 = 서버에서 지움(사용자 결정, 되돌릴 수 없음). 확인 = 서버에 확인 시각을 남김.
+  const handleClearLogs = async () => {
+    try {
+      const { deleted } = await deleteAlerts();
+      setServerAlerts([]);
+      EdgeNotice.toast(`알림 이력 ${deleted}건을 지웠습니다.`, 3000, { record: false });
+    } catch (error) {
+      EdgeNotice.info('알림 이력 비우기 실패', error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handleAckAlert = async (id: string) => {
+    try {
+      const row = await postAlertAck(id);
+      setServerAlerts((prev) => prev.map((a) => (a.id === id ? row : a)));
+    } catch (error) {
+      EdgeNotice.info('알림 확인 실패', error instanceof Error ? error.message : String(error));
+    }
   };
 
   const handlePingDevice = async (device: EdgeDevice) => {
@@ -727,7 +766,14 @@ export default function App() {
         {activeTab === 'logs' && (
           // 2026-09-29: 서버 상태·조작 기록(InstancePanel)은 별도 탭 대신 알림 이력 아래에 이어 붙인다(사용자 지시).
           <div className="flex flex-col gap-5">
-            <AlarmRulesAndLogs logs={logs} onClearLogs={handleClearLogs} onSimulateAlarmScenario={handleSimulateAlarmScenario} devMode={devMode} />
+            <AlarmRulesAndLogs
+              logs={logs}
+              onClearLogs={() => void handleClearLogs()}
+              onAck={(id) => void handleAckAlert(id)}
+              canControl={auth.canControl}
+              onSimulateAlarmScenario={handleSimulateAlarmScenario}
+              devMode={devMode}
+            />
             {authed && <InstancePanel devMode={devMode} />}
           </div>
         )}

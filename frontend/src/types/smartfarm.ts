@@ -107,7 +107,15 @@ export interface NotificationLogItem {
   severity: 'info' | 'warning' | 'danger' | 'success';
   zoneId?: ZoneId;
   handled?: boolean;
+  // 2026-12-01 서버 알림(api 0.9.14): 알림 이력은 서버가 만든 것만 보인다
+  kind?: AlertKind;
+  resolvedAt?: number | null; // 해소 시각 epoch ms. null = 이어지는 중
+  hasEnd?: boolean; // false = 끝난 시각을 알 수 없는 알림(해소 칸 '—')
+  ackAt?: number | null; // 확인 시각 epoch ms
+  isNew?: boolean; // 화면을 연 뒤 새로 들어왔고 아직 확인하지 않음
 }
+
+export type AlertKind = 'offline' | 'sensor_check' | 'out_of_range' | 'plant_state' | 'auto_control';
 
 export interface EdgeDevice {
   id: string;
