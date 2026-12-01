@@ -6,10 +6,15 @@
     `snapshot.max_data_age_s`(마지막 보고 이후 초), `state.data`("fresh …" / "STALE …") (collector.py · features.py)
   · 결과는 **경보뿐**. 명령을 보내지 않는다(decision_model 원칙 — 모델은 판단만).
   · 게이트(결정론): 신선도 · 모델 답 있음 · 판 일치 · 조건 · 확신 · 연속 · 쿨다운.
+  · 연속(2026-12-01): 줄 수(consecutive)와 **시간**(min_span_s — 첫 줄부터 지금 줄까지) 둘 다 채워야 한다.
+    수집기 주기가 60 s 면 3 줄 = 120 s 로 전과 같고, 15 s 로 바꾸면 9 줄이 필요하다(줄 수만 세면 45 초).
   · 억제(2026-11-28): 아래면 그 큐브는 경보를 내지 않고 연속 횟수도 처음부터 센다.
       power_off      플러그가 꺼져 있다 — 사람이 끄거나 보호 차단. 이미 꺼진 큐브에 권고할 것이 없다
       latched        긴급 정지 중
       power_restored 전원이 돌아온 지 restore_grace_s(300 s) 안 — ESP32 부팅·새 세션·부팅 직후 팬 100 %
+      data_restored  (2026-12-01) 데이터가 낡았다가(stale) 다시 들어온 지 restore_grace_s 안 — 플러그째 뽑았다 꽂으면
+                     플러그 출력이 꺼진 적이 없어 power_restored 가 안 걸린다. 부팅 직후 토양 값이 비면 Laya 는 맞게
+                     data_suspect 를 내는데, 12-01 15:24 보수 뒤 그걸로 3 번 중 2 번까지 셌다
       stale          그 줄의 데이터가 낡았다(보고 30 s 넘게 없음·신선도 모름). 전원이 꺼졌거나 통신이 끊긴 것이지
                      센서 이상 증거가 아니다. 이걸로 권고하면 "통신이 끊겼으니 꺼라"가 된다(설계 C5)
   · 종류: data_suspect(센서·배선 이상) = `stop_suggest`(긴급 정지 버튼과 함께),
@@ -34,6 +39,8 @@ KIND = {"data_suspect": "stop_suggest", "plant_stress_severe": "check"}
 class GateConfig:
     min_conf: float = 0.8
     consecutive: int = 3
+    min_span_s: float = 120.0        # 연속 구간의 첫 줄 ~ 지금 줄 (60 s 주기 3 줄과 같다)
+    span_slack_s: float = 5.0        # 기록 시각이 초 단위로 잘려 생기는 오차
     cooldown_s: float = 1800.0
     fresh_s: float = 180.0
     stale_s: float = 30.0            # features.STALE_S 와 같게
@@ -104,6 +111,9 @@ class AlertGate:
         self.cfg = cfg or GateConfig()
         self.clock = clock
         self._run: Dict[tuple, int] = {}          # (cube, reason) → 연속 횟수
+        self._run_from: Dict[tuple, float] = {}   # (cube, reason) → 연속이 시작된 줄의 시각
+        self._was_stale: Dict[str, bool] = {}     # cube → 마지막 억제가 stale 이었나
+        self._restored_at: Dict[str, float] = {}  # cube → 데이터가 다시 들어온 시각
         self._last_t: Dict[str, float] = {}       # cube → 마지막으로 본 줄 시각(같은 줄 두 번 세지 않게)
         self._fired: Dict[tuple, float] = {}      # (cube, reason) → 마지막 경보 시각
         self.active = deque(maxlen=keep)
@@ -121,6 +131,12 @@ class AlertGate:
         self._last_t[cube] = t
         now = self.clock()
         why = suppression(rec, power, now, self.cfg)
+        if why == "stale":
+            self._was_stale[cube] = True
+        elif why is None and self._was_stale.pop(cube, False):
+            self._restored_at[cube] = now
+        if why is None and now - self._restored_at.get(cube, float("-inf")) < self.cfg.restore_grace_s:
+            why = "data_restored"
         if why != self.suppressed.get(cube):
             if why is None:
                 self.suppressed.pop(cube, None)
@@ -136,11 +152,15 @@ class AlertGate:
         fired = []
         for key in [k for k in self._run if k[0] == cube and k[1] not in reasons]:
             self._run.pop(key)                     # 끊기면 연속 횟수 처음부터
+            self._run_from.pop(key, None)
         for r in reasons:
             key = (cube, r)
             self._run[key] = self._run.get(key, 0) + 1
+            self._run_from.setdefault(key, t)
             if self._run[key] < self.cfg.consecutive:
                 continue
+            if t - self._run_from[key] < self.cfg.min_span_s - self.cfg.span_slack_s:
+                continue                           # 줄은 찼지만 시간이 모자람 (짧은 수집 주기)
             if now - self._fired.get(key, float("-inf")) < self.cfg.cooldown_s:
                 continue
             self._fired[key] = now

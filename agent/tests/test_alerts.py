@@ -84,6 +84,24 @@ class GateTest(unittest.TestCase):
             out += g.feed(rec(self.now, ds=False, stress="severe"))
         self.assertEqual(out[0]["kind"], "check", "식물 스트레스는 점검 권고만(전원을 끊으면 팬도 멈춘다)")
 
+    def test_short_cycle_needs_same_time(self):
+        """2026-12-01: 수집기 주기를 15 s 로 줄여도 3 줄(45 초)이 아니라 120 s 를 채워야 낸다."""
+        out = []
+        for i in range(8):
+            self.now += 15
+            out += self.g.feed(rec(self.now))
+        self.assertEqual(out, [], "8 줄 = 105 s — 아직")
+        self.now += 15
+        self.assertEqual(len(self.g.feed(rec(self.now))), 1, "9 줄 = 120 s")
+
+    def test_sixty_second_cycle_unchanged(self):
+        """60 s 주기에서 초가 잘려 119 s 로 찍혀도 전처럼 3 줄째에 낸다."""
+        out = []
+        for d in (0, 60, 59):
+            self.now += d or 60
+            out += self.g.feed(rec(self.now))
+        self.assertEqual(len(out), 1)
+
     def test_rec_time_formats(self):
         self.assertEqual(rec_time({"t": 123.0}), 123.0)
         self.assertEqual(rec_time({"t": "2026-11-28T10:00:00"}), T0)
@@ -135,6 +153,23 @@ class SuppressionTest(unittest.TestCase):
         self.assertEqual(len(out), 1, "유예가 끝난 뒤 다시 3 번 연속이어야 낸다")
         self.assertNotIn("CUBE001", self.g.suppressed)
         self.assertEqual(self.events[-1], ("CUBE001", None))
+
+    def test_grace_after_data_restored(self):
+        """2026-12-01 15:24: 플러그째 뽑았다 꽂으면 플러그 출력은 켜짐 그대로라 power_restored 가 안 걸린다.
+        보고가 끊겼다(stale) 다시 들어오면 300 초 억제 — 부팅 직후 토양 값이 비어 나는 data_suspect 로 끄지 않는다."""
+        self.assertEqual(self.feed(70, ON, age=900), [])
+        self.assertEqual(self.g.suppressed["CUBE001"], "stale")
+        self.assertEqual(self.feed(5, ON), [], "다시 들어온 뒤 0 ~ 4 분 — 억제 (300 초)")
+        self.assertEqual(self.g.suppressed["CUBE001"], "data_restored")
+        self.assertEqual(self.feed(1, ON), [], "5 분째(300 초)에 풀리고 연속을 처음부터 센다")
+        self.assertNotIn("CUBE001", self.g.suppressed)
+        self.assertEqual(len(self.feed(2, ON)), 1, "그 뒤로도 이상이 이어지면 경보")
+        self.assertIn(("CUBE001", "data_restored"), self.events)
+
+    def test_no_grace_without_stale(self):
+        """데이터가 끊긴 적이 없으면 data_restored 는 걸리지 않는다."""
+        self.assertEqual(len(self.feed(3, ON)), 1)
+        self.assertNotIn("data_restored", [w for _, w in self.events])
 
     def test_suppression_resets_run(self):
         self.feed(2, ON)
