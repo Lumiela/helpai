@@ -363,6 +363,7 @@ class Collector:
                                                   "every": "1m"})
             today = (r or {}).get("rows")
         rec = {"t": now.isoformat(timespec="seconds"), "sn": sn, "iid": self.api.iid,
+               "every_s": float(self.cfg.get("every_s", 60)),        # 기록 간격 — 줄 수로 시간을 세는 쪽(plug-agent 등)이 본다
                "feature_version": FEATURE_VERSION, "questions_sha256": questions_sha256(self.questions)}
         if values is None:
             rec["skipped"] = "values 없음"
@@ -454,7 +455,19 @@ def load_config(path, env=os.environ):
         cfg.setdefault("laya", {})["enabled"] = env["COLLECTOR_LAYA"] == "1"
     if env.get("COLLECTOR_LAYA_URL"):          # GPU 판 laya-edge 가 젯슨 호스트에서 돌 때 http://127.0.0.1:8000 (manual/03 §5)
         cfg.setdefault("laya", {})["url"] = env["COLLECTOR_LAYA_URL"]
+    if env.get("COLLECTOR_EVERY_S"):           # 2026-12-01: 주기를 이미지 다시 만들지 않고 바꾸기 (reports/2026-11-30_r3/jetson/RESOURCE_1201.md)
+        try:
+            every = float(env["COLLECTOR_EVERY_S"])
+        except ValueError:
+            raise ValueError("COLLECTOR_EVERY_S 는 초(숫자)여야 한다: %r" % env["COLLECTOR_EVERY_S"])
+        if not EVERY_MIN_S <= every <= EVERY_MAX_S:
+            raise ValueError("COLLECTOR_EVERY_S 는 %d ~ %d 초: %s" % (EVERY_MIN_S, EVERY_MAX_S, every))
+        cfg["every_s"] = every
     return cfg
+
+
+# 주기 범위 — 아래는 젯슨 호출(p95 약 1.3 s)·서버 이력 조회(약 0.36 s)가 넉넉히 들어가는 값, 위는 api 의 Laya 답 신선도(90 s)
+EVERY_MIN_S, EVERY_MAX_S = 10, 90
 
 
 def make(cfg, profile, questions_path=None, env=os.environ, log=print):

@@ -1,0 +1,88 @@
+{
+ "onnxruntime": "1.16.1",
+ "model_dir": "/data/laya/models/2026-11-30_r3-op17",
+ "n": 30,
+ "measured_at": "2026-12-01 02:54:29 +0000",
+ "runs": [
+  {
+   "provider": "cuda",
+   "level": "off",
+   "rc": 0,
+   "wall_s": 39.8,
+   "load_s": 15.28,
+   "first_ms": 1240.8,
+   "p50_ms": 741.4,
+   "p95_ms": 790.8,
+   "max_ms": 1147.5,
+   "providers_used": [
+    "CUDAExecutionProvider",
+    "CPUExecutionProvider"
+   ],
+   "graph_opt": "off",
+   "session_cls": "onnxruntime.capi.onnxruntime_inference_collection",
+   "status": "ok",
+   "agree": 1.0,
+   "agree_n": "150/150"
+  },
+  {
+   "provider": "cuda",
+   "level": "basic",
+   "rc": 0,
+   "wall_s": 31.2,
+   "load_s": 7.34,
+   "first_ms": 800.9,
+   "p50_ms": 742.6,
+   "p95_ms": 820.6,
+   "max_ms": 1020.1,
+   "providers_used": [
+    "CUDAExecutionProvider",
+    "CPUExecutionProvider"
+   ],
+   "graph_opt": "basic",
+   "session_cls": "onnxruntime.capi.onnxruntime_inference_collection",
+   "status": "ok",
+   "agree": 1.0,
+   "agree_n": "150/150"
+  },
+  {
+   "provider": "cuda",
+   "level": "extended",
+   "rc": -11,
+   "wall_s": 6.2,
+   "status": "crash(-11)",
+   "stderr_tail": []
+  },
+  {
+   "provider": "cuda",
+   "level": "all",
+   "rc": -11,
+   "wall_s": 4.6,
+   "status": "crash(-11)",
+   "stderr_tail": []
+  },
+  {
+   "provider": "tensorrt",
+   "level": "off",
+   "rc": -11,
+   "wall_s": 33.5,
+   "status": "crash(-11)",
+   "stderr_tail": [
+    "02:56:21   ERROR] [fillLayer.cpp::setDimensions::29] Error Code 3: API Usage Error (Parameter check failed at: optimizer/api/layers/fillLayer.cpp::setDimensions::29, condition: isValidDims(dimensions)",
+    ")",
+    "log] [2026-12-01 02:56:21   ERROR] [fillLayer.cpp::FillLayer::22] Error Code 2: Internal Error (Assertion ThreadContext::getThreadResources().getErrorRecorder().getNbErrors() == prevNbErrors failed. )"
+   ]
+  },
+  {
+   "provider": "tensorrt",
+   "level": "all",
+   "rc": -11,
+   "wall_s": 43.5,
+   "status": "crash(-11)",
+   "stderr_tail": [
+    "02:57:04   ERROR] [fillLayer.cpp::setDimensions::29] Error Code 3: API Usage Error (Parameter check failed at: optimizer/api/layers/fillLayer.cpp::setDimensions::29, condition: isValidDims(dimensions)",
+    ")",
+    "log] [2026-12-01 02:57:04   ERROR] [fillLayer.cpp::FillLayer::22] Error Code 2: Internal Error (Assertion ThreadContext::getThreadResources().getErrorRecorder().getNbErrors() == prevNbErrors failed. )"
+   ]
+  }
+ ]
+}

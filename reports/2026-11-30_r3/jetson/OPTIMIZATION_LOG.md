@@ -23,12 +23,18 @@
 | 6 | 12-01 09:35 | 담당자 | r3-op17 | CUDA · off | 743.0 / 775.2 | 1.000 | 2,812 MB | ✅ **지금 운영** | `run4_1201_op17_opt-off/` · 09:40 상주 laya-edge 를 이 묶음으로 |
 | 7 | 11-30 11:49 ~ 12-01 10:43 | (운영) | r3 사본 → op17 | 수집기에서 잰 값 (중계·HTTP 포함) | 838 / 1,206 | 규칙과 1.000 (1,355 분) | — | ✅ | reports/2026-11-30_r3/shadow |
 | 8 | 12-01 11:3x | 학습 담당 | r3-op17 | **집 PC** onnxruntime 1.32 CUDA · off / basic / extended / all | 52.0 · 51.0 · 49.0 · 49.5 (p50) | 40/40 모두 | — | 참고 | `jetson_optimize.sh` 리허설 — 최적화 단계 차이 4 % 안쪽 |
+| 9a | 12-01 11:54 | 담당자 | r3-op17 | CUDA · off | 741.4 / 790.8 | 150/150 | 측정 전 5,073 MB (laya-edge 멈춤) | ✅ | `run5_1201_optimize/` — `jetson_optimize.sh` 한 번(11:54 ~ 11:57, laya-edge 멈춘 4 분). 적재 15.3 s |
+| 9b | 〃 | 〃 | 〃 | CUDA · **basic** | 742.6 / 820.6 | 150/150 | 〃 | ✅ 빠르지 않음 | 지연은 off 와 같다. 적재만 7.3 s 로 절반 |
+| 9c | 〃 | 〃 | 〃 | CUDA · extended · all | — | — | — | ❌ | 세그폴트(-11) — 1.16.1 은 **basic 까지만** 된다 |
+| 9d | 〃 | 〃 | 〃 | TensorRT 8.5 · off · all | — | — | — | ❌ | 세그폴트. `fillLayer.cpp … isValidDims(dimensions)` — 동적 길이의 `ConstantOfShape` 를 TensorRT 8.5 가 못 받는다(엔진 만들기 전에 실패) |
+
+**9 판정 (12-01):** onnxruntime 1.16.1 에서 고를 수 있는 것은 off · basic 둘이고 지연 차이가 없다 → **운영은 off 그대로**(바꿀 이유 없음). 이 판에서 더 빠르게 할 길은 없다. 남은 후보는 C(전원 모드)와 D(onnxruntime 1.18 측정용 venv), TensorRT 는 고정 길이 사본을 따로 내보내야 해서 뒤로.
 
 ## 다음에 잴 것 (docs/08 §4)
 
 | 순서 | 무엇 | 도구 | 바라는 것 |
 |---|---|---|---|
-| A | CUDA × off · basic · extended · all — 어느 단계에서 세그폴트가 나는지 | `TRT=0 bash scripts/jetson_optimize.sh` | 세그폴트 없는 가장 높은 단계와 그 지연 |
-| B | TensorRT FP16 (엔진 캐시) × off · all | `bash scripts/jetson_optimize.sh` | p95 가 775 ms 보다 확실히 줄고 일치 ≥ 0.97 |
+| ~~A~~ | ✅ #9 — basic 까지 됨, 지연 차이 없음 | | |
+| ~~B~~ | ❌ #9 — TensorRT 8.5 가 동적 `ConstantOfShape` 에서 실패. 다시 하려면 고정 길이(1,305 토큰) 사본 내보내기가 먼저 | | |
 | C | 전원 모드·클럭 확인 (`nvpmodel -q`, `jetson_clocks --show`) — 최고 모드가 아니면 바꾼 뒤 A·B 다시 | 호스트에서 담당자 (시스템 변경 허락) | 같은 조합에서 몇 % 빨라지는지 |
 | D | (선택) onnxruntime-gpu 1.18.0 (Jetson Zoo JP 5.1.2 cp38) 측정용 venv · A·B 다시 | 담당자 | 1.16 의 세그폴트가 사라지는지 · 지연 |

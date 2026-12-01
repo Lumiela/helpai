@@ -165,6 +165,20 @@ class CollectorTest(unittest.TestCase):
         self.assertTrue(f.exists())
         self.assertEqual(json.loads(f.read_text(encoding="utf-8").splitlines()[0])["sn"], "CUBE001")
 
+    def test_every_s_env_and_record(self):
+        """2026-12-01: 주기를 COLLECTOR_EVERY_S 로 바꾸고, 줄마다 every_s 를 남긴다(plug-agent 가 시간으로 센다)."""
+        cfg_file = self.tmp / "c.yaml"
+        cfg_file.write_text("api: {instance: x}\nevery_s: 60\n", encoding="utf-8")
+        self.assertEqual(co.load_config(str(cfg_file), env={})["every_s"], 60)
+        self.assertEqual(co.load_config(str(cfg_file), env={"COLLECTOR_EVERY_S": "15"})["every_s"], 15.0)
+        for bad in ("abc", "5", "120"):
+            with self.assertRaises(ValueError):
+                co.load_config(str(cfg_file), env={"COLLECTOR_EVERY_S": bad})
+        c = self._collector(laya=False)
+        self.assertEqual(c.tick()[0]["every_s"], 60.0)             # 설정에 없으면 기본 60
+        c.cfg["every_s"] = 15.0
+        self.assertEqual(c.tick()[0]["every_s"], 15.0)
+
     def test_second_tick_reuses_token_and_401_retries_once(self):
         c = self._collector(laya=False)
         c.tick()

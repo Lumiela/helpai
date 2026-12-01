@@ -16,7 +16,7 @@ auth:                     # 서버는 Supabase 로그인 토큰(JWT)을 받는�
   static_token_env: HELPAI_TOKEN                     # mode: static 일 때
 
 cubes: [CUBE001]          # autoctl 과 같이 큐브 단위
-every_s: 60
+every_s: 60                # 환경변수 COLLECTOR_EVERY_S(10 ~ 90) 가 우선 — 줄마다 every_s 로 남는다 (reports/2026-11-30_r3/jetson/RESOURCE_1201.md)
 history_window_min: 125   # 30 분 추세 + 60·120 분 온습도 변화(FEATURE_VERSION 4) + 여유
 
 laya:
