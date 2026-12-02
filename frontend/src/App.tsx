@@ -27,6 +27,7 @@ import { parseInstanceRoute, pathForTab, type TabId } from './lib/routes';
 import { InstancePanel } from './components/InstancePanel';
 import { CameraLab } from './components/CameraLab';
 import { GrowthReportPage } from './desk/GrowthReportPage';
+import { CubeSelectScreen } from './desk/CubeSelectScreen';
 import { DevUnlockDialog } from './desk/DevUnlockDialog';
 import { devGate, isUnlocked, normalizeHash } from './lib/devAuth';
 import { ReportsPanel } from './components/ReportsPanel';
@@ -455,6 +456,15 @@ export default function App() {
   const handleSelectZone = (zoneId: string) => {
     setSelectedZoneId(zoneId);
   };
+  // 2026-12-02: 웹은 로그인 뒤 처음 한 번 그림 카드로 큐브를 고른다(이 탭을 닫기 전까지 기억)
+  const [cubePicked, setCubePicked] = useState<boolean>(() => {
+    try { return sessionStorage.getItem('smartcube-cube-picked') === '1'; } catch { return false; }
+  });
+  const pickCube = (zoneId: string) => {
+    try { sessionStorage.setItem('smartcube-cube-picked', '1'); } catch { /* 기억 못 해도 고른 큐브는 연다 */ }
+    setCubePicked(true);
+    handleSelectZone(zoneId);
+  };
 
   // full: 긴급 정지. 모으지 않고 모든 출력(fan1·fan2·led1·pump)을 바로 보낸다.
   // note: 장치가 받아들였을 때 알림 끝에 붙일 안내
@@ -679,7 +689,12 @@ export default function App() {
     const menu = appMenu(route.iid, devMode);
     const devicesHref = route.iid ? pathForTab(route.iid, 'devices') : null;
     const empty: EmptyState = backend.state === 'ok' ? 'none' : backend.state === 'error' ? 'error' : 'loading';
+    if (wide && zones.length > 1 && !cubePicked && !route.sn) {
+      return <CubeSelectScreen zones={zones} userEmail={auth.claims?.email ?? null} canSignOut={auth.enabled} onSignOut={() => void auth.signOut()} onPick={pickCube} />;
+    }
     return wide ? (
+      <>
+      {askDev && <DevUnlockDialog gate={DEV_GATE} hash={DEV_HASH} onUnlock={unlockDev} onClose={() => setAskDev(false)} />}
       <DeskDashboard
         zones={zones}
         zoneId={selectedZoneId}
@@ -697,10 +712,12 @@ export default function App() {
         canSignOut={auth.enabled}
         onSignOut={() => void auth.signOut()}
         onEmergencyStop={handleEmergencyStop}
+        onToggleDev={toggleDev}
         onUpdate={(sn, updates) => handleUpdateActuator(sn, updates)}
         onStartIrrigation={(sn) => handleStartIrrigation(sn, false)}
         onSetCrop={(sn, cropId) => void handleSetCrop(sn, cropId)}
       />
+      </>
     ) : (
       <SmartCubeApp
         zones={zones}

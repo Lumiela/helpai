@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ZoneConfig, ActuatorState } from '../types/smartfarm';
 import { EdgeNotice, AG, AGIcon, formatKoreanTime } from '../lib/agToolkit';
 import { PresetActions } from './PresetActions';
 import { DamperControl } from './DamperControl';
 import { DEFAULT_ACTUATOR } from '../lib/deviceMap';
+import { presetUpdates, readPresets } from '../lib/presets';
 
 interface ActuatorControlProps {
   zones: ZoneConfig[];
@@ -20,6 +21,37 @@ const Row: React.FC<{ title: string; desc: string; children: React.ReactNode }> 
     {children}
   </div>
 );
+
+// 2026-12-02 사용자 요청: 저장한 프리셋을 버튼으로 보여 주고 바로 적용
+const SavedPresetList: React.FC<{ zone: ZoneConfig; activeId: string | null; onApply: (u: Partial<ActuatorState>) => void }> = ({ zone, activeId, onApply }) => {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const on = () => setTick((t) => t + 1);
+    window.addEventListener('storage', on);
+    window.addEventListener('focus', on);
+    const id = window.setInterval(on, 2000); // 같은 탭에서 '설정 저장'한 것도 곧 보이게
+    return () => { window.removeEventListener('storage', on); window.removeEventListener('focus', on); window.clearInterval(id); };
+  }, []);
+  void tick;
+  const list = (() => { try { return readPresets().filter((x) => x.zoneId === zone.id); } catch { return []; } })();
+  return (
+    <section aria-label="저장한 설정" className="panel p-4 space-y-3">
+      <h3 className="text-base font-semibold text-ink-strong">저장한 설정 <span className="text-sm text-ink-muted font-normal">· 눌러서 바로 적용</span></h3>
+      {list.length === 0 ? (
+        <p className="text-sm text-ink-muted">아직 저장한 설정이 없어요. 위 '설정 저장'으로 지금 상태를 저장해 두면 여기와 대시보드 조작 서랍에서 바로 고를 수 있어요.</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {list.map((x) => (
+            <button key={x.id} type="button" className={`btn btn-sm ${activeId === x.id ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => { onApply(presetUpdates(x)); EdgeNotice.toast(`${x.name}을 적용했습니다.`); }}>
+              {x.name}{activeId === x.id ? ' · 적용 중' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+};
 
 export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuators, onUpdateActuator }) => {
   const [chosenZoneId, setSelectedZoneId] = useState<string>('');
@@ -109,6 +141,8 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
           ))}
         </div>
       </header>
+
+      <SavedPresetList zone={activeZone} activeId={a.activePresetId ?? null} onApply={(u) => onUpdateActuator(selectedZoneId, u)} />
 
       <section aria-label="한 번에 적용" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <button type="button" onClick={applyNightPreset} className="panel p-4 text-left hover:bg-inset">

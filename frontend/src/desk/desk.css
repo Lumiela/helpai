@@ -845,3 +845,75 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .gr-list .gr-cal-latest { justify-content: center; margin-top: 10px; padding: 8px 10px; border: 1px solid var(--dk-interior-green); border-radius: 999px; background: #fff; color: var(--dk-interior-green); font-size: 12.5px; font-weight: 700; }
 .gr-list .gr-cal-latest:hover { background: var(--dk-interior-green); color: #fff; }
 @media (max-width: 1023px) { .gr.gr-has-list { grid-template-columns: 1fr; } .gr-list.gr-list-cal { max-width: 360px; } }
+
+/* 2026-12-02 자동 돌보기 배지(메인 제목 줄) */
+.dk-auto-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--dk-border); border-radius: 999px; background: #fff; color: var(--dk-muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.dk-auto-pill svg { width: 15px; height: 15px; }
+.dk-auto-pill b { font-weight: 800; }
+.dk-auto-pill.is-on { border-color: var(--dk-interior-green); background: var(--dk-interior-green); color: #fff; box-shadow: 0 0 0 4px rgba(var(--smartcube-interior-green-rgb), .14); }
+.dk-auto-pill.is-on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #9be3a8; animation: dk-auto-blink 1.6s ease-in-out infinite; }
+.dk-auto-pill:hover { border-color: var(--dk-interior-green); }
+@keyframes dk-auto-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .dk-auto-pill.is-on::before { animation: none; } }
+/* 메인 왼쪽 줄 맨 아래 개발자 도구 */
+.dk-rail-x .dk-rail-in .dk-rail-dev { margin-top: auto; }
+/* 2026-12-02 로그인 뒤 큐브 고르기 화면(그림 카드) */
+.cs { padding: 28px 36px; overflow-y: auto; }
+.cs-top { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+.cs-hello { flex: 1; min-width: 0; }
+.cs-hello h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--dk-ink); }
+.cs-hello p { margin-top: 4px; font-size: 14px; color: var(--dk-muted); }
+.cs-out { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border: 1px solid var(--dk-border); border-radius: 999px; background: #fff; color: var(--dk-muted); font-size: 13px; cursor: pointer; }
+.cs-out svg { width: 16px; height: 16px; }
+.cs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.cs-card { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 18px; border: 1px solid var(--dk-border); border-radius: 24px; background: #fff; color: var(--dk-ink); text-align: left; cursor: pointer; box-shadow: 0 6px 18px rgba(40, 52, 46, .06); transition: border-color .15s, transform .15s; }
+.cs-card:hover { border-color: var(--dk-interior-green); transform: translateY(-2px); }
+.cs-card img { width: 110px; height: 110px; object-fit: contain; flex-shrink: 0; }
+.cs-card.is-off img { opacity: .55; }
+.cs-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.cs-info b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.cs-info small { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--dk-muted); }
+.cs-info small svg { width: 13px; height: 13px; }
+.cs-nums { display: flex; gap: 18px; margin-top: 10px; }
+.cs-nums span { display: flex; flex-direction: column; font-size: 11.5px; color: var(--dk-muted); }
+.cs-nums em { font-style: normal; font-size: 20px; font-weight: 600; color: var(--dk-ink); font-variant-numeric: tabular-nums; }
+.cs-go { width: 22px; height: 22px; color: var(--dk-interior-green); flex-shrink: 0; }
+/* 2026-12-02: 큐브 고르기 화면 카드 크게(웹은 앱보다 넓게) */
+.cs-grid { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+.cs-card { gap: 22px; padding: 22px 24px; border-radius: 28px; }
+.cs-card img { width: 170px; height: 170px; }
+.cs-info b { font-size: 26px; }
+.cs-info small { font-size: 13.5px; }
+.cs-nums { gap: 26px; margin-top: 14px; }
+.cs-nums span { font-size: 12.5px; }
+.cs-nums em { font-size: 26px; }
+.cs-go { width: 26px; height: 26px; }
+.dk-top-right .dk-cube-select select { height: 40px; }
+/* 2026-12-02 식물을 아직 안 정한 큐브: 제목 옆에서 바로 고르기 */
+.dk-crop-ask { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; border: 1.5px dashed var(--dk-interior-green); border-radius: 999px; background: rgba(var(--smartcube-interior-green-rgb), .06); color: var(--dk-interior-green); font-size: 12.5px; font-weight: 700; }
+.dk-crop-ask svg { width: 15px; height: 15px; }
+.dk-crop-ask select { height: 24px; padding: 0 8px; border: 0; border-radius: 999px; background: var(--dk-interior-green); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+.dk-crop-ask select:disabled { opacity: .5; cursor: default; }
+
+/* 2026-12-02 조작 서랍: 프리셋으로 한 번에 */
+.dk-presets { margin: 4px 0 16px; padding: 14px; border-radius: 18px; background: rgba(var(--smartcube-interior-green-rgb), .06); border: 1px solid rgba(var(--smartcube-interior-green-rgb), .16); }
+.dk-presets-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.dk-presets-head h3 { font-size: 14px; font-weight: 700; color: var(--dk-ink); }
+.dk-presets-more { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--dk-interior-green); text-decoration: none; }
+.dk-presets-more svg { width: 14px; height: 14px; }
+.dk-presets-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dk-preset { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--dk-border); border-radius: 14px; background: #fff; color: var(--dk-ink); text-align: left; cursor: pointer; }
+.dk-preset b { font-size: 13.5px; font-weight: 700; }
+.dk-preset small { font-size: 11.5px; color: var(--dk-muted); }
+.dk-preset:hover:not(:disabled) { border-color: var(--dk-interior-green); }
+.dk-preset.is-saved { border-color: rgba(var(--smartcube-interior-green-rgb), .45); }
+.dk-preset.is-on { background: var(--dk-interior-green); border-color: var(--dk-interior-green); color: #fff; }
+.dk-preset.is-on small { color: rgba(255, 255, 255, .8); }
+.dk-preset:disabled { opacity: .5; cursor: default; }
+.dk-presets-note { margin-top: 8px; font-size: 12px; color: var(--dk-muted); }
+/* 식물 고르기: 생육 추이 위 카드 */
+.dk-cards .dk-crop-ask { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: auto; padding: 12px 14px; border-radius: 18px; }
+.dk-cards .dk-crop-ask span { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; }
+.dk-cards .dk-crop-ask b { font-size: 13.5px; }
+.dk-cards .dk-crop-ask small { grid-column: 2; font-size: 11.5px; font-weight: 500; color: var(--dk-muted); }
+.dk-cards .dk-crop-ask select { height: 30px; flex-shrink: 0; }
