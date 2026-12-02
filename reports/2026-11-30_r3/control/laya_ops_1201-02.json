@@ -1,0 +1,2008 @@
+{
+ "since": "2026-12-01T11:01:00+09:00",
+ "until": "2026-12-02T09:05:00+09:00",
+ "summary": {
+  "from_kst": "11:01",
+  "to_kst": "09:04",
+  "rows": 1317,
+  "laya_ok": 1306,
+  "auto_on": 1309,
+  "laya_none": 11,
+  "actions": 41,
+  "result_ok": 41,
+  "source_fan_laya": 31,
+  "source_led_laya": 39,
+  "source_pump_laya": 41,
+  "source_fan_rules": 10,
+  "source_led_rules": 2,
+  "laya_decides_minutes": {
+   "fan": 1294,
+   "led": 1306,
+   "pump": 1306,
+   "suspect": 83
+  },
+  "agree_with_rule": {
+   "fan_action_same": 1306,
+   "light_action_same": 1306,
+   "irrigate_now_same": 1306,
+   "data_suspect_same": 1306
+  },
+  "fan_changes": 21,
+  "suspect_runs_fresh": [
+   {
+    "from": "14:14",
+    "minutes": 1,
+    "fired": false
+   },
+   {
+    "from": "15:24",
+    "minutes": 2,
+    "fired": false
+   },
+   {
+    "from": "16:24",
+    "minutes": 3,
+    "fired": true
+   }
+  ],
+  "auto_off_needs": 3,
+  "latency_ms": {
+   "p50": 815.1,
+   "p95": 1181.3,
+   "max": 5906.3,
+   "n": 1306
+  }
+ },
+ "answers": {
+  "fan_action": {
+   "dist": {
+    "hold": 1268,
+    "off": 15,
+    "up": 11,
+    "down": 12
+   },
+   "same_as_rule": 1306,
+   "conf_min": 0.5462,
+   "conf_p5": 1.0,
+   "below_threshold": 12,
+   "n": 1306
+  },
+  "light_action": {
+   "dist": {
+    "hold": 1157,
+    "increase": 30,
+    "off": 119
+   },
+   "same_as_rule": 1306,
+   "conf_min": 0.9915,
+   "conf_p5": 1.0,
+   "below_threshold": 0,
+   "n": 1306
+  },
+  "irrigate_now": {
+   "dist": {
+    "false": 1306
+   },
+   "same_as_rule": 1306,
+   "conf_min": 0.9959,
+   "conf_p5": 1.0,
+   "below_threshold": 0,
+   "n": 1306
+  },
+  "plant_stress": {
+   "dist": {
+    "moderate": 726,
+    "mild": 580
+   },
+   "same_as_rule": 1306,
+   "conf_min": 0.5631,
+   "conf_p5": 1.0,
+   "below_threshold": 21,
+   "n": 1306
+  },
+  "data_suspect": {
+   "dist": {
+    "false": 1223,
+    "true": 83
+   },
+   "same_as_rule": 1306,
+   "conf_min": 0.9965,
+   "conf_p5": 1.0,
+   "below_threshold": 0,
+   "n": 1306
+  }
+ },
+ "hourly": [
+  {
+   "hour": "12-01 11",
+   "rows": 59,
+   "laya_ok": 55,
+   "auto_on": 59,
+   "temp": [
+    21.0,
+    21.8
+   ],
+   "hum": [
+    62.3,
+    66.5
+   ],
+   "lux": [
+    6515.8,
+    6695.4
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1334.4,
+   "suspect": 0,
+   "stress": {
+    "moderate": 55
+   },
+   "out_of_range": {
+    "temperature_low": 59
+   }
+  },
+  {
+   "hour": "12-01 12",
+   "rows": 60,
+   "laya_ok": 55,
+   "auto_on": 60,
+   "temp": [
+    21.6,
+    21.9
+   ],
+   "hum": [
+    59.9,
+    65.4
+   ],
+   "lux": [
+    6554.2,
+    6693.8
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1546.2,
+   "suspect": 0,
+   "stress": {
+    "moderate": 55
+   },
+   "out_of_range": {
+    "temperature_low": 60,
+    "humidity_low": 1
+   }
+  },
+  {
+   "hour": "12-01 13",
+   "rows": 59,
+   "laya_ok": 58,
+   "auto_on": 59,
+   "temp": [
+    21.7,
+    23.1
+   ],
+   "hum": [
+    60.7,
+    62.9
+   ],
+   "lux": [
+    6592.1,
+    6689.2
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1245.7,
+   "suspect": 0,
+   "stress": {
+    "moderate": 8,
+    "mild": 50
+   },
+   "out_of_range": {
+    "temperature_low": 8
+   }
+  },
+  {
+   "hour": "12-01 14",
+   "rows": 60,
+   "laya_ok": 59,
+   "auto_on": 60,
+   "temp": [
+    23.1,
+    23.3
+   ],
+   "hum": [
+    56.2,
+    61.2
+   ],
+   "lux": [
+    6437.9,
+    7180.0
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1531.8,
+   "suspect": 46,
+   "stress": {
+    "mild": 59
+   },
+   "out_of_range": {
+    "humidity_low": 47
+   }
+  },
+  {
+   "hour": "12-01 15",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    20.3,
+    25.1
+   ],
+   "hum": [
+    56.2,
+    79.5
+   ],
+   "lux": [
+    114.2,
+    7180.0
+   ],
+   "fan": [
+    0,
+    100
+   ],
+   "led": [
+    0,
+    100
+   ],
+   "actions": 21,
+   "lat_p95": 1160.3,
+   "suspect": 26,
+   "stress": {
+    "mild": 50,
+    "moderate": 10
+   },
+   "out_of_range": {
+    "humidity_low": 31,
+    "temperature_low": 10,
+    "humidity_high": 7
+   }
+  },
+  {
+   "hour": "12-01 16",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 58,
+   "temp": [
+    22.8,
+    25.9
+   ],
+   "hum": [
+    58.4,
+    71.5
+   ],
+   "lux": [
+    165.4,
+    6853.8
+   ],
+   "fan": [
+    0,
+    100
+   ],
+   "led": [
+    0,
+    100
+   ],
+   "actions": 15,
+   "lat_p95": 1203.2,
+   "suspect": 11,
+   "stress": {
+    "mild": 60
+   },
+   "out_of_range": {
+    "humidity_high": 4,
+    "humidity_low": 5
+   }
+  },
+  {
+   "hour": "12-01 17",
+   "rows": 59,
+   "laya_ok": 59,
+   "auto_on": 53,
+   "temp": [
+    24.3,
+    25.6
+   ],
+   "hum": [
+    57.4,
+    67.5
+   ],
+   "lux": [
+    484.2,
+    6984.2
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    25,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1134.0,
+   "suspect": 0,
+   "stress": {
+    "mild": 59
+   },
+   "out_of_range": {
+    "humidity_low": 1
+   }
+  },
+  {
+   "hour": "12-01 18",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    24.3,
+    25.4
+   ],
+   "hum": [
+    60.2,
+    61.7
+   ],
+   "lux": [
+    6607.5,
+    6635.8
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1054.7,
+   "suspect": 0,
+   "stress": {
+    "mild": 60
+   },
+   "out_of_range": {}
+  },
+  {
+   "hour": "12-01 19",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    23.8,
+    24.3
+   ],
+   "hum": [
+    59.5,
+    60.5
+   ],
+   "lux": [
+    6427.1,
+    6639.6
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1213.4,
+   "suspect": 0,
+   "stress": {
+    "mild": 60
+   },
+   "out_of_range": {
+    "humidity_low": 12
+   }
+  },
+  {
+   "hour": "12-01 20",
+   "rows": 59,
+   "laya_ok": 59,
+   "auto_on": 59,
+   "temp": [
+    23.4,
+    23.8
+   ],
+   "hum": [
+    58.6,
+    59.6
+   ],
+   "lux": [
+    6427.1,
+    6463.3
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1000.1,
+   "suspect": 0,
+   "stress": {
+    "mild": 59
+   },
+   "out_of_range": {
+    "humidity_low": 59
+   }
+  },
+  {
+   "hour": "12-01 21",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    23.1,
+    23.4
+   ],
+   "hum": [
+    57.6,
+    58.7
+   ],
+   "lux": [
+    6414.6,
+    6462.5
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1001.8,
+   "suspect": 0,
+   "stress": {
+    "mild": 60
+   },
+   "out_of_range": {
+    "humidity_low": 60
+   }
+  },
+  {
+   "hour": "12-01 22",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    22.8,
+    23.1
+   ],
+   "hum": [
+    57.1,
+    58.0
+   ],
+   "lux": [
+    6415.0,
+    6462.5
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1105.0,
+   "suspect": 0,
+   "stress": {
+    "mild": 60
+   },
+   "out_of_range": {
+    "humidity_low": 60
+   }
+  },
+  {
+   "hour": "12-01 23",
+   "rows": 59,
+   "laya_ok": 59,
+   "auto_on": 59,
+   "temp": [
+    19.7,
+    22.6
+   ],
+   "hum": [
+    57.5,
+    69.7
+   ],
+   "lux": [
+    0.0,
+    0.0
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    0,
+    0
+   ],
+   "actions": 1,
+   "lat_p95": 1089.0,
+   "suspect": 0,
+   "stress": {
+    "mild": 3,
+    "moderate": 56
+   },
+   "out_of_range": {
+    "humidity_low": 4,
+    "temperature_low": 56
+   }
+  },
+  {
+   "hour": "12-02 00",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    19.3,
+    19.7
+   ],
+   "hum": [
+    69.5,
+    70.0
+   ],
+   "lux": [
+    0.0,
+    0.0
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    0,
+    0
+   ],
+   "actions": 0,
+   "lat_p95": 1904.1,
+   "suspect": 0,
+   "stress": {
+    "moderate": 60
+   },
+   "out_of_range": {
+    "temperature_low": 60
+   }
+  },
+  {
+   "hour": "12-02 01",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    19.3,
+    21.9
+   ],
+   "hum": [
+    55.6,
+    69.6
+   ],
+   "lux": [
+    2345.4,
+    6724.6
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    60,
+    100
+   ],
+   "actions": 4,
+   "lat_p95": 1099.8,
+   "suspect": 0,
+   "stress": {
+    "moderate": 60
+   },
+   "out_of_range": {
+    "temperature_low": 60,
+    "humidity_low": 48
+   }
+  },
+  {
+   "hour": "12-02 02",
+   "rows": 59,
+   "laya_ok": 59,
+   "auto_on": 59,
+   "temp": [
+    21.8,
+    21.9
+   ],
+   "hum": [
+    55.4,
+    55.9
+   ],
+   "lux": [
+    6437.5,
+    6473.3
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1117.9,
+   "suspect": 0,
+   "stress": {
+    "moderate": 59
+   },
+   "out_of_range": {
+    "temperature_low": 59,
+    "humidity_low": 59
+   }
+  },
+  {
+   "hour": "12-02 03",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    21.7,
+    21.8
+   ],
+   "hum": [
+    55.2,
+    55.5
+   ],
+   "lux": [
+    6426.2,
+    6472.9
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1074.9,
+   "suspect": 0,
+   "stress": {
+    "moderate": 60
+   },
+   "out_of_range": {
+    "temperature_low": 60,
+    "humidity_low": 60
+   }
+  },
+  {
+   "hour": "12-02 04",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    21.6,
+    21.7
+   ],
+   "hum": [
+    55.3,
+    56.0
+   ],
+   "lux": [
+    6430.4,
+    6475.8
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1039.7,
+   "suspect": 0,
+   "stress": {
+    "moderate": 60
+   },
+   "out_of_range": {
+    "temperature_low": 60,
+    "humidity_low": 60
+   }
+  },
+  {
+   "hour": "12-02 05",
+   "rows": 59,
+   "laya_ok": 59,
+   "auto_on": 59,
+   "temp": [
+    21.6,
+    21.6
+   ],
+   "hum": [
+    55.1,
+    55.7
+   ],
+   "lux": [
+    6414.2,
+    6473.3
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1256.4,
+   "suspect": 0,
+   "stress": {
+    "moderate": 59
+   },
+   "out_of_range": {
+    "temperature_low": 59,
+    "humidity_low": 59
+   }
+  },
+  {
+   "hour": "12-02 06",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    21.5,
+    21.6
+   ],
+   "hum": [
+    54.9,
+    55.2
+   ],
+   "lux": [
+    6434.2,
+    6472.1
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1169.2,
+   "suspect": 0,
+   "stress": {
+    "moderate": 60
+   },
+   "out_of_range": {
+    "temperature_low": 60,
+    "humidity_low": 60
+   }
+  },
+  {
+   "hour": "12-02 07",
+   "rows": 60,
+   "laya_ok": 60,
+   "auto_on": 60,
+   "temp": [
+    21.4,
+    21.6
+   ],
+   "hum": [
+    54.6,
+    55.3
+   ],
+   "lux": [
+    6426.7,
+    6656.2
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1218.1,
+   "suspect": 0,
+   "stress": {
+    "moderate": 60
+   },
+   "out_of_range": {
+    "temperature_low": 60,
+    "humidity_low": 60
+   }
+  },
+  {
+   "hour": "12-02 08",
+   "rows": 59,
+   "laya_ok": 59,
+   "auto_on": 59,
+   "temp": [
+    21.2,
+    21.7
+   ],
+   "hum": [
+    54.2,
+    56.5
+   ],
+   "lux": [
+    6601.2,
+    6650.4
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1357.2,
+   "suspect": 0,
+   "stress": {
+    "moderate": 59
+   },
+   "out_of_range": {
+    "temperature_low": 59,
+    "humidity_low": 59
+   }
+  },
+  {
+   "hour": "12-02 09",
+   "rows": 5,
+   "laya_ok": 5,
+   "auto_on": 5,
+   "temp": [
+    21.7,
+    21.7
+   ],
+   "hum": [
+    55.1,
+    55.8
+   ],
+   "lux": [
+    6598.3,
+    6638.8
+   ],
+   "fan": [
+    0,
+    0
+   ],
+   "led": [
+    100,
+    100
+   ],
+   "actions": 0,
+   "lat_p95": 1579.7,
+   "suspect": 0,
+   "stress": {
+    "moderate": 5
+   },
+   "out_of_range": {
+    "temperature_low": 5,
+    "humidity_low": 5
+   }
+  }
+ ],
+ "actions": [
+  {
+   "day": "12-01",
+   "at": "15:26:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 10,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 끔 (확신 0.97)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:27:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 20,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:28:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 30,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:29:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 40,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:30:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 50,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:31:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 60,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:32:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 70,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:33:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 80,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:34:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 90,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:35:26",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:37:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:39:26",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:41:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 범위 안으로 돌아옴"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:43:26",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:45:26",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 범위 안으로 돌아옴"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:47:36",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:49:36",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:51:36",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:53:36",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:55:36",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 높음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "15:57:36",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:00:36",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 높음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:02:36",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:05:36",
+   "sent": {
+    "fan1": 33,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 높음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:07:36",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "rules",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: 습도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:13:36",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 끔 (확신 0.98)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:35:46",
+   "sent": {
+    "fan1": 66,
+    "led1": 10,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.97)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:36:46",
+   "sent": {
+    "fan1": 66,
+    "led1": 20,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.98)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:37:46",
+   "sent": {
+    "fan1": 33,
+    "led1": 30,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.98)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:38:46",
+   "sent": {
+    "fan1": 33,
+    "led1": 40,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.97)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:39:46",
+   "sent": {
+    "fan1": 0,
+    "led1": 50,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.97)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:40:46",
+   "sent": {
+    "fan1": 0,
+    "led1": 60,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:41:46",
+   "sent": {
+    "fan1": 0,
+    "led1": 70,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:42:46",
+   "sent": {
+    "fan1": 33,
+    "led1": 80,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 올림 (확신 0.98)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:43:46",
+   "sent": {
+    "fan1": 33,
+    "led1": 90,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.98)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "16:44:46",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "배기팬: Laya 내림 (확신 0.98)",
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-01",
+   "at": "23:00:07",
+   "sent": {
+    "fan1": 0,
+    "led1": 0,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "rules",
+    "pump": "laya"
+   },
+   "rules": [],
+   "result": "ok"
+  },
+  {
+   "day": "12-02",
+   "at": "01:00:17",
+   "sent": {
+    "fan1": 0,
+    "led1": 60,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "rules",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: 조도 낮음"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-02",
+   "at": "01:00:37",
+   "sent": {
+    "fan1": 0,
+    "led1": 80,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-02",
+   "at": "01:01:37",
+   "sent": {
+    "fan1": 0,
+    "led1": 90,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  },
+  {
+   "day": "12-02",
+   "at": "01:02:37",
+   "sent": {
+    "fan1": 0,
+    "led1": 100,
+    "pump": false
+   },
+   "source": {
+    "fan": "laya",
+    "led": "laya",
+    "pump": "laya"
+   },
+   "rules": [
+    "LED: Laya 올림 (확신 0.99)"
+   ],
+   "result": "ok"
+  }
+ ],
+ "laya_none": [
+  {
+   "kst": "12-01 11:54",
+   "why": "URLError: <urlopen error [Errno 111] Connection refused>"
+  },
+  {
+   "kst": "12-01 11:55",
+   "why": "URLError: <urlopen error [Errno 111] Connection refused>"
+  },
+  {
+   "kst": "12-01 11:56",
+   "why": "URLError: <urlopen error [Errno 111] Connection refused>"
+  },
+  {
+   "kst": "12-01 11:57",
+   "why": "URLError: <urlopen error [Errno 111] Connection refused>"
+  },
+  {
+   "kst": "12-01 12:12",
+   "why": "TimeoutError: timed out"
+  },
+  {
+   "kst": "12-01 12:13",
+   "why": "URLError: <urlopen error timed out>"
+  },
+  {
+   "kst": "12-01 12:14",
+   "why": "TimeoutError: timed out"
+  },
+  {
+   "kst": "12-01 12:15",
+   "why": "TimeoutError: timed out"
+  },
+  {
+   "kst": "12-01 12:16",
+   "why": "TimeoutError: timed out"
+  },
+  {
+   "kst": "12-01 13:59",
+   "why": "TimeoutError: timed out"
+  },
+  {
+   "kst": "12-01 14:00",
+   "why": "URLError: <urlopen error timed out>"
+  }
+ ],
+ "latency_top": [
+  [
+   5906.3,
+   "12-01 14:01"
+  ],
+  [
+   5415.9,
+   "12-01 12:17"
+  ],
+  [
+   4087.4,
+   "12-02 06:25"
+  ],
+  [
+   2727.8,
+   "12-01 13:11"
+  ],
+  [
+   2143.2,
+   "12-02 06:12"
+  ],
+  [
+   2081.6,
+   "12-02 00:26"
+  ],
+  [
+   2005.2,
+   "12-01 14:11"
+  ],
+  [
+   1998.5,
+   "12-02 00:48"
+  ],
+  [
+   1904.1,
+   "12-02 00:13"
+  ],
+  [
+   1902.6,
+   "12-01 16:47"
+  ]
+ ],
+ "out_of_range_minutes": {
+  "temperature_low": 735,
+  "humidity_low": 750,
+  "humidity_high": 11
+ },
+ "plug": {
+  "counts": {
+   "state": 1239,
+   "reachability": 2,
+   "alert_suppressed": 3,
+   "cloud_online": 2,
+   "latch_changed": 1,
+   "alert_unsuppressed": 2,
+   "alert": 1,
+   "off": 1,
+   "power_changed": 2,
+   "auto_off": 1
+  },
+  "hours": [
+   {
+    "hour": "12-01 11",
+    "avg_w": 70.0,
+    "max_w": 70.4,
+    "n": 58
+   },
+   {
+    "hour": "12-01 12",
+    "avg_w": 70.0,
+    "max_w": 70.8,
+    "n": 59
+   },
+   {
+    "hour": "12-01 13",
+    "avg_w": 70.2,
+    "max_w": 70.6,
+    "n": 59
+   },
+   {
+    "hour": "12-01 14",
+    "avg_w": 70.2,
+    "max_w": 70.5,
+    "n": 15
+   },
+   {
+    "hour": "12-01 15",
+    "avg_w": 53.9,
+    "max_w": 72.2,
+    "n": 36
+   },
+   {
+    "hour": "12-01 16",
+    "avg_w": 51.6,
+    "max_w": 71.6,
+    "n": 59
+   },
+   {
+    "hour": "12-01 17",
+    "avg_w": 63.7,
+    "max_w": 70.6,
+    "n": 59
+   },
+   {
+    "hour": "12-01 18",
+    "avg_w": 70.1,
+    "max_w": 71.7,
+    "n": 59
+   },
+   {
+    "hour": "12-01 19",
+    "avg_w": 70.0,
+    "max_w": 70.5,
+    "n": 60
+   },
+   {
+    "hour": "12-01 20",
+    "avg_w": 69.9,
+    "max_w": 70.4,
+    "n": 59
+   },
+   {
+    "hour": "12-01 21",
+    "avg_w": 69.8,
+    "max_w": 70.3,
+    "n": 59
+   },
+   {
+    "hour": "12-01 22",
+    "avg_w": 69.9,
+    "max_w": 70.3,
+    "n": 59
+   },
+   {
+    "hour": "12-01 23",
+    "avg_w": 4.1,
+    "max_w": 69.6,
+    "n": 60
+   },
+   {
+    "hour": "12-02 00",
+    "avg_w": 3.0,
+    "max_w": 3.7,
+    "n": 59
+   },
+   {
+    "hour": "12-02 01",
+    "avg_w": 69.0,
+    "max_w": 71.2,
+    "n": 59
+   },
+   {
+    "hour": "12-02 02",
+    "avg_w": 70.0,
+    "max_w": 70.3,
+    "n": 59
+   },
+   {
+    "hour": "12-02 03",
+    "avg_w": 69.9,
+    "max_w": 70.3,
+    "n": 60
+   },
+   {
+    "hour": "12-02 04",
+    "avg_w": 70.0,
+    "max_w": 70.7,
+    "n": 59
+   },
+   {
+    "hour": "12-02 05",
+    "avg_w": 70.0,
+    "max_w": 70.6,
+    "n": 59
+   },
+   {
+    "hour": "12-02 06",
+    "avg_w": 69.9,
+    "max_w": 70.3,
+    "n": 60
+   },
+   {
+    "hour": "12-02 07",
+    "avg_w": 69.9,
+    "max_w": 70.2,
+    "n": 59
+   },
+   {
+    "hour": "12-02 08",
+    "avg_w": 70.0,
+    "max_w": 70.4,
+    "n": 59
+   },
+   {
+    "hour": "12-02 09",
+    "avg_w": 70.1,
+    "max_w": 70.4,
+    "n": 5
+   }
+  ],
+  "energy_wh": 1292.8,
+  "events": [
+   {
+    "t": "2026-12-01T14:14:49+09:00",
+    "event": "reachability"
+   },
+   {
+    "t": "2026-12-01T14:15:36+09:00",
+    "event": "alert_suppressed",
+    "reason": "stale"
+   },
+   {
+    "t": "2026-12-01T14:15:52+09:00",
+    "event": "cloud_online"
+   },
+   {
+    "t": "2026-12-01T15:24:05+09:00",
+    "event": "reachability"
+   },
+   {
+    "t": "2026-12-01T15:24:05+09:00",
+    "event": "cloud_online"
+   },
+   {
+    "t": "2026-12-01T15:24:05+09:00",
+    "event": "latch_changed"
+   },
+   {
+    "t": "2026-12-01T15:24:36+09:00",
+    "event": "alert_unsuppressed"
+   },
+   {
+    "t": "2026-12-01T16:26:36+09:00",
+    "event": "alert",
+    "reason": "data_suspect",
+    "kind": "stop_suggest",
+    "confidence": 0.9973
+   },
+   {
+    "t": "2026-12-01T16:26:37+09:00",
+    "event": "off",
+    "by": "auto:laya"
+   },
+   {
+    "t": "2026-12-01T16:26:37+09:00",
+    "event": "power_changed",
+    "by": "MQTT",
+    "output": false
+   },
+   {
+    "t": "2026-12-01T16:26:37+09:00",
+    "event": "auto_off",
+    "reason": "data_suspect",
+    "output": false
+   },
+   {
+    "t": "2026-12-01T16:27:37+09:00",
+    "event": "alert_suppressed",
+    "reason": "power_off"
+   },
+   {
+    "t": "2026-12-01T16:35:17+09:00",
+    "event": "power_changed",
+    "by": "button",
+    "output": true
+   },
+   {
+    "t": "2026-12-01T16:35:37+09:00",
+    "event": "alert_suppressed",
+    "reason": "power_restored"
+   },
+   {
+    "t": "2026-12-01T16:41:07+09:00",
+    "event": "alert_unsuppressed"
+   }
+  ]
+ }
+}

@@ -25,7 +25,7 @@ git log --oneline -10
 - `helpai_decide/onnx_predictor.py` Node laya-edge 전·후처리의 파이썬 판(ONNX Runtime CUDA/TensorRT/CPU). **Python 3.8 문법만**(젯슨 JetPack 5). 바꾸면 `tests/test_onnx_sequence.py` 와 Node 판 대조(manual/05)
 - `helpai_decide/collector.py` shadow 수집기 — 서버 GET 만(values·status·auto·history), `ApiClient` 에 쓰기 경로를 더하지 말 것
 - `scripts/pipeline.sh` 집 PC 학습 전 과정 · `scripts/jetson_check_kit.py` 젯슨 실측 꾸러미 · `scripts/jetson_quicktest.sh` 젯슨 실측 한 번에(manual/07)
-- `scripts/laya_ctl_report.py` 수집기 기록으로 서버 Laya 자율제어(api 0.9.13+) 정리 — 명령 출처·Laya 답 없음·팬 왕복·plug-agent 차단 직전(data_suspect 연속) · 결과 `reports/<rev>/control/`
+- `scripts/laya_ctl_report.py` 수집기 기록으로 서버 Laya 자율제어(api 0.9.13+) 정리 — 명령 출처·Laya 답 없음·팬 왕복·plug-agent 차단 직전(data_suspect 연속) · 결과 `reports/<rev>/control/` · `scripts/laya_ops_report.py` 여러 날 시간대별 운영 정리(범위 밖 시간·plug 전력량·그림 `--fig`)
 - `docs/00~08`(08 = 젯슨 onnxruntime 판 호환), `manual/01~09`(09 = 담당자 젯슨 최적화), 회차 기록 `reports/<rev>/README.md`
 
 ## 환경

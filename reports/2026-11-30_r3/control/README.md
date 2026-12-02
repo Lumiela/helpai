@@ -105,6 +105,8 @@ plug-agent 는 **신선한 데이터**에서 data_suspect(확신 ≥ 0.8)가 **3
 - 젯슨 쪽 작업(측정·재기동)이 곧 **제어 입력**이 됐다. 지금은 Laya 답이 없으면 규칙으로 돌아가 안전하지만, 젯슨에서 무거운 측정을 할 때는 수집기 기록에 그 시각을 남겨 두는 것이 좋다(manual/09 §3 "멈춘 시각·다시 켠 시각").
 - 급수는 Laya·규칙 모두 오늘 0 회 (토양 93 ~ 100 %). "토양 보정값이 공장 기본값" 경고가 10:51 까지 있다가 11:01 부터 없다 — 그 사이 보정이 들어간 것으로 보인다.
 
+> 이어지는 22 시간(12-01 11:01 ~ 12-02 09:05) 운영 정리·분석은 [OPS_1201-02.md](OPS_1201-02.md)에 있다. 명령 41 건 ok, Laya = 규칙 1,307/1,307, 12-02 새벽 8 시간은 온도와 습도가 모두 하한 아래인데 손쓸 장비가 없다.
+
 ## 5. 모니터링 (서버 작업 폴더, 읽기만)
 
 ```bash
@@ -113,6 +115,7 @@ bash ~/laya-work/scripts/laya_ctl_check.sh 11:00    # 오늘 11:00 부터
 ```
 나오는 것: api `/health` 의 자동 제어 상태 · Laya 답 있음/없음과 까닭 · Laya 가 맡은 분 · 보낸 명령과 출처 · 팬 바뀐 횟수 · data_suspect 연속(**2 이상이면 차단 직전**) · plug-agent 사건(`auto_off`·`alert` 줄 수). 결과 JSON 은 `~/laya-work/results/`.
 집 PC 에서는 기록을 받아 `python scripts/laya_ctl_report.py data/shadow/naver/shadow-2026-12-01.jsonl --since 11:00`.
+여러 날을 시간대별로 보려면 `python scripts/laya_ops_report.py <shadow 여러 개> --plug <plug 여러 개> --since … --fig …`를 쓴다(범위 밖 시간, plug 전력량, 그림 한 장).
 
 | 봐야 할 신호 | 뜻 |
 |---|---|
