@@ -29,6 +29,7 @@ import { QrCode } from './QrCode';
 interface EdgeDevicesListProps {
   devices: EdgeDevice[];
   canManage: boolean; // 소유자만 장치 추가·브로커 계정
+  devMode?: boolean; // 2026-12-02 사용자 결정: 엣지 서버 모드 켜기·끄기는 개발자 도구가 켜졌을 때만
   onAdded: () => void;
   onPing: (device: EdgeDevice) => void;
 }
@@ -102,7 +103,7 @@ async function copyText(text: string, label: string) {
 
 // 2026-09-29 오후: "장치 추가"(시리얼 번호로 이 인스턴스에 큐브 추가)와 "브로커 계정"(펌웨어에 넣을 값) 을 여기 둔다.
 // 백엔드 연결 상태는 상단 헤더로 옮겼다. 목록은 백엔드가 아는 큐브(장치)에서 온다.
-export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canManage, onAdded, onPing }) => {
+export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canManage, devMode = false, onAdded, onPing }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [sn, setSn] = useState('');
@@ -121,7 +122,7 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
   // 설정 보드 장치 등록: 발급한 코드 목록과 지금 펼쳐 둔 코드
   const [codes, setCodes] = useState<ProvisionCode[]>([]);
   const [shownCode, setShownCode] = useState<string | null>(null);
-  // 엣지 서버(젯슨) 줄 — 2026-12-02 사용자 결정: 장치 표의 한 줄로, 항상 보이게, 켜기·끄기는 소유자만.
+  // 엣지 서버(젯슨) 줄 — 2026-12-02 사용자 결정: 장치 표의 한 줄로, 항상 보이게, 모드 켜기·끄기는 개발자 도구가 켜졌을 때(소유자)만.
   // 서버에 엣지 연동이 없으면(404·503) 줄을 숨긴다. 15초마다 다시 묻는다.
   const [edge, setEdge] = useState<EdgeStatus | null>(null);
   const [edgeFailed, setEdgeFailed] = useState(false);
@@ -203,7 +204,7 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
           >
             <span>자세히 보기</span>
           </button>
-          {canManage && edge && (
+          {canManage && devMode && edge && (
             <button
               type="button"
               role="menuitem"
@@ -713,12 +714,12 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadEdge()} aria-label="다시 불러오기">
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
             </button>
-            {canManage && edge && (
+            {canManage && devMode && edge && (
               <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => setEdgeMode(!edge.mode)}>
                 {edge.mode ? '모드 끄기' : '모드 켜기'}
               </button>
             )}
-            <button type="button" className={`btn btn-ghost btn-sm ${canManage && edge ? '' : 'ml-auto'}`} onClick={() => setEdgeOpen(false)} aria-label="엣지 서버 닫기">
+            <button type="button" className={`btn btn-ghost btn-sm ${canManage && devMode && edge ? '' : 'ml-auto'}`} onClick={() => setEdgeOpen(false)} aria-label="엣지 서버 닫기">
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
