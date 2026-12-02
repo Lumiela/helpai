@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   Bell, ChevronDown, ChevronRight, Droplets, Fan, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
   Sprout, Waves, Wind, ArrowUpRight, Printer, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
-  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText,
+  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText, Wrench, Bot,
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { rangeOf } from '../lib/zoneRanges';
+import { QUICK_PRESETS, presetUpdates, readPresets } from '../lib/presets';
 import { DEFAULT_ACTUATOR, fmt, relativeTime } from '../lib/deviceMap';
 import { CubeScene, VIEW as SCENE } from '../app2/CubeScene';
 import { EmptyCubes, type EmptyState } from '../components/EmptyCubes';
@@ -96,6 +97,7 @@ export interface DeskDashboardProps {
   canSignOut: boolean;
   onSignOut: () => void;
   onEmergencyStop: () => void;
+  onToggleDev: () => void; // 2026-12-02: 메인에도 개발자 도구(스패너) 버튼
   onUpdate: (sn: string, updates: Partial<ActuatorState>) => void;
   onStartIrrigation: (sn: string) => void;
   onSetCrop: (sn: string, cropId: string | null) => void;
@@ -161,13 +163,23 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
         <TopBar {...p} zone={zone} view={view} onView={setView} query={query} onQuery={setQuery}
           onSearch={() => { if (hit('조명', '팬', '바람', '급수', '물', '환기', '조작')) setDrawer(true); }} />
         <div className="dk-body">
-          <Rail items={p.menu} onControls={() => setDrawer(true)} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
+          <Rail items={p.menu} onControls={() => setDrawer(true)} devMode={p.devMode} onToggleDev={p.onToggleDev} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
           <main className="dk-main">
             {view === 'cube'
-              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => setDrawer(true)}
+              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => setDrawer(true)} crops={p.crops} canControl={p.canControl} onSetCrop={(id) => p.onSetCrop(zone.id, id)}
                 quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => setDrawer(true)} camera={camera} onCamera={() => setCamera((v) => !v)} />} />
               : <Analysis zone={zone} m={m} />}
             <aside className="dk-cards">
+              {/* 2026-12-02 사용자 결정: 식물을 아직 안 정한 큐브만, 생육 추이 위에서 바로 고른다 */}
+              {!zone.cropId && (
+                <label className="dk-crop-ask" title="식물을 고르면 그 식물이 좋아하는 온도 · 습도 · 흙 범위로 알려 주고 자동 돌보기를 쓸 수 있어요. 지금은 일반 식물 기준이에요.">
+                  <span><Sprout aria-hidden="true" /><b>어떤 식물을 키우나요?</b><small>고르면 그 식물에 맞춰 알려 줘요</small></span>
+                  <select defaultValue="" disabled={!p.canControl} onChange={(e) => e.target.value && p.onSetCrop(zone.id, e.target.value)} aria-label="키우는 식물 고르기">
+                    <option value="">골라 주세요</option>
+                    {p.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </label>
+              )}
               <TrendCard zone={zone} m={m} />
               <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => setDrawer(true)} />
             </aside>
@@ -191,7 +203,8 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
           onClose={() => setDrawer(false)} send={send} pendState={pendState}
           onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })}
           onWater={() => { setPending((prev) => ({ ...prev, water: { target: true, at: Date.now() } })); p.onStartIrrigation(zone.id); }}
-          onSetCrop={(id) => p.onSetCrop(zone.id, id)} />
+          onSetCrop={(id) => p.onSetCrop(zone.id, id)}
+          onApply={(u) => p.onUpdate(zone.id, u)} presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null} />
       )}
     </div>
   );
@@ -213,16 +226,6 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
         {view === 'cube' && <span className="dk-tab-dot" aria-hidden="true" />}내 큐브
       </button>
     </div>
-    {/* 큐브가 두 대 이상일 때만 큐브를 고른다(2026-11-25) */}
-    {zones.length > 1 && (
-      <label className="dk-select dk-cube-select">
-        <span className="sr-only">큐브 고르기</span>
-        <select value={zone.id} onChange={(e) => onSelectZone(e.target.value)}>
-          {zones.map((z) => <option key={z.id} value={z.id}>{z.code}{z.cropId ? ` · ${z.crop}` : ''}{z.live ? '' : ' (연결 끊김)'}</option>)}
-        </select>
-        <ChevronDown aria-hidden="true" />
-      </label>
-    )}
     <div className="dk-top-right">
       {/* 2026-11-30 사용자 결정: 검색창 없앰 */}
       {logsHref && (
@@ -230,7 +233,16 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
           <Bell aria-hidden="true" />{alertsCount > 0 && <span className="dk-badge">{alertsCount}</span>}
         </Link>
       )}
-      <span className="dk-circle dk-avatar" title={userEmail ?? '로그인 없이 보는 중'} aria-label="내 정보">{(userEmail ?? '나').slice(0, 1).toUpperCase()}</span>
+      {/* 큐브가 두 대 이상일 때만 큐브를 고른다(2026-11-25). 2026-12-02: '나' 옆으로 옮김. 처음 고르기는 로그인 뒤 그림 카드 화면(CubeSelectScreen) */}
+      {zones.length > 1 && (
+        <label className="dk-select dk-cube-select">
+          <span className="sr-only">큐브 고르기</span>
+          <select value={zone.id} onChange={(e) => onSelectZone(e.target.value)}>
+            {zones.map((z) => <option key={z.id} value={z.id}>{z.code}{z.cropId ? ` · ${z.crop}` : ''}{z.live ? '' : ' (연결 끊김)'}</option>)}
+          </select>
+          <ChevronDown aria-hidden="true" />
+        </label>
+      )}
       <button type="button" className="dk-stop" onClick={onEmergencyStop} disabled={!canControl} title={canControl ? undefined : '조작 권한이 없어요'}>긴급 정지</button>
     </div>
   </header>
@@ -243,8 +255,8 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
 const RAIL_ICON: Partial<Record<string, React.ElementType>> = {
   growth: NotebookText, devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical,
 };
-const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
-  items, onControls, canSignOut, onSignOut,
+const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; devMode: boolean; onToggleDev: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
+  items, onControls, devMode, onToggleDev, canSignOut, onSignOut,
 }) => (
   <nav className="dk-rail dk-rail-x" aria-label="주 메뉴">
     <div className="dk-rail-in">
@@ -255,6 +267,8 @@ const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; canSignOut:
         const Icon = RAIL_ICON[x.key] ?? ChevronRight;
         return <Link key={x.key} className="dk-rail-btn" to={x.to}><Icon aria-hidden="true" /><span>{x.label}</span></Link>;
       })}
+      {/* 2026-12-02: 기능 페이지와 같은 개발자 도구 버튼(비밀번호가 설정돼 있으면 묻는다) */}
+      <button type="button" className={`dk-rail-btn dk-rail-dev ${devMode ? 'is-on' : ''}`} aria-pressed={devMode} onClick={onToggleDev} title={`개발자 도구 ${devMode ? '켜짐' : '꺼짐'}`}><Wrench aria-hidden="true" /><span>개발자 도구</span></button>
       {canSignOut && <button type="button" className="dk-rail-btn dk-rail-out" onClick={onSignOut}><LogOut aria-hidden="true" /><span>로그아웃</span></button>}
     </div>
   </nav>
@@ -268,8 +282,8 @@ interface Callout { key: string; label: string; value: string; warn?: boolean; d
 const isOffM = (x: Metric) => { const lv = levelOf(x.value, x.range); return lv === 'low' || lv === 'high'; };
 const withWord = (x: Metric, unit: string) => (x.value === null ? '—' : `${val(x)}${unit} ${word(x)}`);
 
-const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onCloseCamera: () => void; onPickCrop: () => void; quick: React.ReactNode }> = ({
-  zone, a, m, ago, plant, subtitle, anyGeneral, hit, off, devMode, camera, onCamera, onCloseCamera, onPickCrop, quick,
+const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onCloseCamera: () => void; onPickCrop: () => void; crops: CropProfile[]; canControl: boolean; onSetCrop: (id: string) => void; quick: React.ReactNode }> = ({
+  zone, a, m, ago, plant, subtitle, hit, off, devMode, camera, onCamera, onCloseCamera, onPickCrop, crops, canControl, onSetCrop, quick,
 }) => {
   const lensUrl = useSnapshot(zone.id);
   const live = zone.live;
@@ -293,7 +307,11 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
       <div className="dk-hero-head">
         <div className="dk-hero-row">
           <h1 id="dk-hero-title">오늘의 {zone.cropId ? plant : "식물"} <span>컨디션</span></h1>
-          {anyGeneral && <button type="button" className="dk-crop-chip" onClick={onPickCrop} title="식물을 고르면 좋아하는 범위가 더 정확해져요. 지금은 일반 식물 기준이에요.">작물 고르기 →</button>}
+          {/* 2026-12-02 사용자 요청: 자동 돌보기 켜짐/꺼짐을 한눈에. 누르면 조작 서랍 */}
+          <button type="button" className={`dk-auto-pill ${a.autoMode ? 'is-on' : ''}`} onClick={onPickCrop}
+            aria-label={`자동 돌보기 ${a.autoMode ? '켜짐' : '꺼짐'} · 조작 서랍 열기`}>
+            <Bot aria-hidden="true" />{a.autoMode ? <>자동 돌보기 <b>켜짐</b></> : <>직접 조작 중</>}
+          </button>
         </div>
         <p>{subtitle}</p>
       </div>
@@ -730,7 +748,10 @@ const Drawer: React.FC<{
   zone: ZoneConfig; a: ActuatorState; canControl: boolean; crops: CropProfile[]; cropAssigned: boolean;
   onClose: () => void; send: (k: DeviceKey, target: number | boolean, updates: Partial<ActuatorState>) => void;
   pendState: (k: DeviceKey) => 'waiting' | 'late' | null; onToggleAuto: () => void; onWater: () => void; onSetCrop: (id: string | null) => void;
-}> = ({ zone, a, canControl, crops, cropAssigned, onClose, send, pendState, onToggleAuto, onWater, onSetCrop }) => {
+  onApply: (u: Partial<ActuatorState>) => void; presetsHref: string | null;
+}> = ({ zone, a, canControl, crops, cropAssigned, onClose, send, pendState, onToggleAuto, onWater, onSetCrop, onApply, presetsHref }) => {
+  // 2026-12-02 사용자 요청: 수동 조작에서 저장해 둔 환경(프리셋)을 그때그때 골라 적용
+  const saved = (() => { try { return readPresets().filter((x) => x.zoneId === zone.id); } catch { return []; } })();
   const live = zone.live;
   const locked = !canControl || a.autoMode || !live;
   const [led, setLed] = useState(a.ledGrowLight ? a.ledIntensity : 0);
@@ -763,6 +784,26 @@ const Drawer: React.FC<{
               : a.autoMode ? '자동 돌보기 중이에요. 직접 조작하려면 아래에서 끄세요.'
                 : '누르면 큐브로 바로 보내요. 표시는 장치가 보고한 상태를 따라가요.'}
         </p>
+
+        <section className="dk-presets" aria-labelledby="dk-presets-title">
+          <div className="dk-presets-head">
+            <h3 id="dk-presets-title">프리셋으로 한 번에</h3>
+            {presetsHref && <Link to={presetsHref} className="dk-presets-more">저장 · 관리 <ChevronRight aria-hidden="true" /></Link>}
+          </div>
+          <div className="dk-presets-list">
+            {saved.map((x) => (
+              <button key={x.id} type="button" className={`dk-preset is-saved ${a.activePresetId === x.id ? 'is-on' : ''}`} disabled={locked} onClick={() => onApply(presetUpdates(x))}>
+                <b>{x.name}</b><small>저장한 설정</small>
+              </button>
+            ))}
+            {QUICK_PRESETS.map((x) => (
+              <button key={x.id} type="button" className={`dk-preset ${a.activePresetName === x.name && !a.activePresetId ? 'is-on' : ''}`} disabled={locked} onClick={() => onApply(x.updates)}>
+                <b>{x.name}</b><small>{x.desc}</small>
+              </button>
+            ))}
+          </div>
+          {saved.length === 0 && <p className="dk-presets-note">지금 상태를 프리셋 페이지에서 저장해 두면 여기서 바로 고를 수 있어요.</p>}
+        </section>
 
         <fieldset className="dk-ctl" disabled={locked}>
           <div className="dk-ctl-row">

@@ -60,7 +60,6 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
                 <Bell aria-hidden="true" />{p.alertsCount > 0 && <span className="dk-badge">{p.alertsCount}</span>}
               </Link>
             )}
-            <span className="dk-circle dk-avatar" title={p.userEmail ?? '로그인 없이 보는 중'} aria-label="내 정보">{(p.userEmail ?? '나').slice(0, 1).toUpperCase()}</span>
             {p.canStop && <button type="button" className="dk-stop" onClick={p.onEmergencyStop}>긴급 정지</button>}
           </div>
         </header>

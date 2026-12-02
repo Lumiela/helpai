@@ -29,6 +29,18 @@ function isPreset(value: unknown): value is SavedPreset {
     && (s.lastLedIntensity === undefined || (Number.isFinite(s.lastLedIntensity) && s.lastLedIntensity > 0 && s.lastLedIntensity <= 100));
 }
 
+// 기본 프리셋(프리셋 페이지 '한 번에 적용'과 같은 값). 2026-12-02: 대시보드 조작 서랍에서도 쓴다
+export const QUICK_PRESETS: Array<{ id: string; name: string; desc: string; updates: Partial<ActuatorState> }> = [
+  { id: 'night', name: '야간 모드', desc: '배기팬 정지 · LED 소등 · 순환팬 1단', updates: { outerFan: false, outerFanSpeed: 0, ledMode: 'night', ledGrowLight: false, ledIntensity: 0, innerFan: true, innerFanSpeed: 1, activePresetName: '야간 모드' } },
+  { id: 'vent', name: '최대 환기', desc: '배기팬 · 순환팬 3단', updates: { outerFan: true, outerFanSpeed: 3, innerFan: true, innerFanSpeed: 3, activePresetName: '최대 환기' } },
+  { id: 'light', name: '최대 광량', desc: '주간 모드 · LED 100%', updates: { ledMode: 'day', ledGrowLight: true, ledIntensity: 100, activePresetName: '최대 광량' } },
+];
+
+// 저장된 프리셋 → 장치에 보낼 값
+export function presetUpdates(preset: SavedPreset): Partial<ActuatorState> {
+  return { ...pickSettings(preset.settings), activePresetName: preset.name, activePresetId: preset.id };
+}
+
 export function readPresets(): SavedPreset[] {
   const data: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
   if (!Array.isArray(data) || !data.every(isPreset)) throw new Error('Invalid presets');
