@@ -761,7 +761,7 @@ export default function App() {
         {activeTab === 'actuators' && <ActuatorControl zones={zones} actuators={viewActuators} onUpdateActuator={handleUpdateActuator} />}
 
         {activeTab === 'devices' && (
-          <EdgeDevicesList devices={devices} canManage={auth.canControl} devMode={devMode} onAdded={() => void refreshCubes()} onPing={(device) => void handlePingDevice(device)} />
+          <EdgeDevicesList devices={devices} canManage={auth.canControl} onAdded={() => void refreshCubes()} onPing={(device) => void handlePingDevice(device)} />
         )}
 
         {activeTab === 'logs' && (

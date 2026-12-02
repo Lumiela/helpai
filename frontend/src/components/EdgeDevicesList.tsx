@@ -5,7 +5,6 @@ import {
   BackendError,
   deleteCamera,
   getEdgeStatus,
-  postEdgeMode,
   type EdgeStatus,
   deleteCube,
   getBroker,
@@ -22,14 +21,13 @@ import {
 } from '../lib/backend';
 import { EdgeNotice } from '../lib/agToolkit';
 import { mergeDeviceRows } from '../lib/deviceMap';
-import { EDGE_PHASE, edgeRow, edgeWhen } from '../lib/edgeRow';
+import { edgeRow } from '../lib/edgeRow';
 import { Dropdown } from './Dropdown';
 import { QrCode } from './QrCode';
 
 interface EdgeDevicesListProps {
   devices: EdgeDevice[];
   canManage: boolean; // 소유자만 장치 추가·브로커 계정
-  devMode?: boolean; // 2026-12-02 사용자 결정: 엣지 서버 모드 켜기·끄기는 개발자 도구가 켜졌을 때만
   onAdded: () => void;
   onPing: (device: EdgeDevice) => void;
 }
@@ -103,7 +101,7 @@ async function copyText(text: string, label: string) {
 
 // 2026-09-29 오후: "장치 추가"(시리얼 번호로 이 인스턴스에 큐브 추가)와 "브로커 계정"(펌웨어에 넣을 값) 을 여기 둔다.
 // 백엔드 연결 상태는 상단 헤더로 옮겼다. 목록은 백엔드가 아는 큐브(장치)에서 온다.
-export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canManage, devMode = false, onAdded, onPing }) => {
+export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canManage, onAdded, onPing }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [sn, setSn] = useState('');
@@ -122,24 +120,26 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
   // 설정 보드 장치 등록: 발급한 코드 목록과 지금 펼쳐 둔 코드
   const [codes, setCodes] = useState<ProvisionCode[]>([]);
   const [shownCode, setShownCode] = useState<string | null>(null);
-  // 엣지 서버(젯슨) 줄 — 2026-12-02 사용자 결정: 장치 표의 한 줄로, 항상 보이게, 모드 켜기·끄기는 개발자 도구가 켜졌을 때(소유자)만.
+  // 엣지 서버(젯슨) 줄 — 2026-12-02 사용자 결정: 장치 표의 한 줄로, 항상 보이게. 이 페이지에는 모드를 표시하지 않는다
+  // (상태 = 연결됨·통신 끊김, 메뉴 = 응답 확인만. 모드·켜기·끄기는 개발자 도구 '엣지 서버' 페이지에서만).
   // 서버에 엣지 연동이 없으면(404·503) 줄을 숨긴다. 15초마다 다시 묻는다.
   const [edge, setEdge] = useState<EdgeStatus | null>(null);
   const [edgeFailed, setEdgeFailed] = useState(false);
   const [edgeAt, setEdgeAt] = useState<number | null>(null);
-  const [edgeOpen, setEdgeOpen] = useState(false);
   const [edgeTick, setEdgeTick] = useState(Date.now());
 
-  const loadEdge = async () => {
+  const loadEdge = async (): Promise<boolean> => {
     try {
       setEdge(await getEdgeStatus());
       setEdgeFailed(false);
       setEdgeAt(Date.now());
+      return true;
     } catch (e) {
       // 404(이전 api)·503(엣지 연동 없음)은 줄을 아예 안 보이고, 그 밖(젯슨에 안 닿음 등)은 '응답 없음'
       const st = e instanceof BackendError ? e.status : 0;
       setEdge(null);
       setEdgeFailed(!(st === 404 || st === 503 || st === 401 || st === 403));
+      return false;
     } finally {
       setEdgeTick(Date.now());
     }
@@ -151,27 +151,7 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
   }, []);
   const edgeView = edgeRow(edge, edgeFailed, edgeAt, edgeTick);
 
-  const setEdgeMode = (on: boolean) => {
-    EdgeNotice.confirm(
-      on ? '엣지 서버 모드 켜기' : '엣지 서버 모드 끄기',
-      on
-        ? '현장 와이파이가 끊기면 젯슨이 같은 이름·비밀번호로 와이파이(AP)를 열어 장치를 받습니다. 인터넷까지 끊기면 젯슨이 화면·제어를 이어받습니다.'
-        : '젯슨이 와이파이(AP)를 열어 두었다면 닫고, 이어받는 중이면 서버로 돌려줍니다.',
-      () => {
-        void (async () => {
-          try {
-            setEdge(await postEdgeMode(on));
-            setEdgeAt(Date.now());
-            EdgeNotice.toast(`엣지 서버 모드를 ${on ? '켰' : '껐'}습니다`, 3000, { record: false });
-          } catch (e) {
-            EdgeNotice.toast(`엣지 서버 모드 ${on ? '켜기' : '끄기'} 실패 — ${errText(e)}`, 4000, { record: false });
-          }
-        })();
-      },
-      on ? '켜기' : '끄기',
-    );
-  };
-
+  // 다른 장치의 '응답 확인'과 같은 자리: 젯슨에 다시 묻고 결과를 알림으로
   const edgeMenu = () => (
     <Dropdown
       label="엣지 서버 메뉴"
@@ -191,33 +171,19 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
       )}
     >
       {(close) => (
-        <>
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            onClick={() => {
-              close();
-              setEdgeOpen(true);
-              void loadEdge();
-            }}
-          >
-            <span>자세히 보기</span>
-          </button>
-          {canManage && devMode && edge && (
-            <button
-              type="button"
-              role="menuitem"
-              className={edge.mode ? 'menu-item text-danger' : 'menu-item'}
-              onClick={() => {
-                close();
-                setEdgeMode(!edge.mode);
-              }}
-            >
-              <span>{edge.mode ? '엣지 서버 모드 끄기' : '엣지 서버 모드 켜기'}</span>
-            </button>
-          )}
-        </>
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            close();
+            void loadEdge().then((ok) =>
+              EdgeNotice.toast(ok ? '엣지 서버가 응답했습니다' : '엣지 서버가 응답하지 않습니다', 3000, { record: false }),
+            );
+          }}
+        >
+          <span>응답 확인</span>
+        </button>
       )}
     </Dropdown>
   );
@@ -704,60 +670,6 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
         <p className="text-sm text-danger" role="alert">
           {brokerMsg}
         </p>
-      )}
-
-      {edgeOpen && edgeView && (
-        <section className="panel p-4 flex flex-col gap-2 text-sm" aria-label="엣지 서버">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink-strong">엣지 서버</span>
-            <span className={`badge ${edgeView.badge.cls}`}>{edgeView.badge.text}</span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadEdge()} aria-label="다시 불러오기">
-              <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            </button>
-            {canManage && devMode && edge && (
-              <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={() => setEdgeMode(!edge.mode)}>
-                {edge.mode ? '모드 끄기' : '모드 켜기'}
-              </button>
-            )}
-            <button type="button" className={`btn btn-ghost btn-sm ${canManage && devMode && edge ? '' : 'ml-auto'}`} onClick={() => setEdgeOpen(false)} aria-label="엣지 서버 닫기">
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-          {edge ? (
-            <>
-              <dl className="kv">
-                <dt>엣지 서버 모드</dt>
-                <dd>{edge.mode ? '켜짐' : '꺼짐'}</dd>
-                <dt>단계</dt>
-                <dd>{EDGE_PHASE[edge.phase]?.long ?? edge.phase}</dd>
-                <dt>현장 와이파이</dt>
-                <dd>{edge.wifi?.ssid ? `${edge.wifi.ssid}${edge.wifi.cube ? ` (${edge.wifi.cube} 설정 보드)` : ''}` : '아직 받지 못함'}</dd>
-                <dt>젯슨 AP</dt>
-                <dd>{edge.ap_active ? '열림' : '닫힘'}</dd>
-                <dt>젯슨 서버</dt>
-                <dd>{edge.stack_running ? '동작 중' : '대기'}</dd>
-                <dt>마지막 동기화</dt>
-                <dd>{edge.last_sync_error ? `${edgeWhen(edge.last_sync)} · 실패: ${edge.last_sync_error}` : edgeWhen(edge.last_sync)}</dd>
-                <dt>올릴 기록</dt>
-                <dd>{edge.pending_upload ? `있음 (${edgeWhen(edge.pending_upload.start)}부터)` : '없음'}</dd>
-                <dt>마지막 기록 올리기</dt>
-                <dd>{edge.last_upload_error ? `실패: ${edge.last_upload_error}` : edgeWhen(edge.last_upload?.t)}</dd>
-              </dl>
-              {edge.events.length > 0 && (
-                <ul className="space-y-0.5" aria-label="엣지 서버 최근 기록">
-                  {[...edge.events].reverse().slice(0, 5).map((ev, i) => (
-                    <li key={`${ev.t}-${i}`}>
-                      <span className="text-ink-muted mr-2">{edgeWhen(ev.t)}</span>
-                      {ev.msg}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : (
-            <p className="text-danger" role="alert">젯슨 엣지 서버에 닿지 않습니다.</p>
-          )}
-        </section>
       )}
 
       {/* 2026-11-29: 비어 있으면 빈 표 대신 할 일을 알려 준다 */}
