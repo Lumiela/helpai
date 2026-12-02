@@ -711,6 +711,13 @@ export interface EdgeStatus {
   last_upload: { t: number; result: Record<string, number> } | null;
   last_upload_error: string | null;
   events: Array<{ t: number; msg: string }>;
+  // 장치 표 한 줄용(2026-12-02): 젯슨 이름·유선 IP·MAC·에이전트 판·CPU 온도·젯슨 시각
+  host?: string;
+  lan_ip?: string;
+  mac?: string;
+  version?: string;
+  temp_c?: number | null;
+  now?: number;
 }
 
 export function getEdgeStatus() {

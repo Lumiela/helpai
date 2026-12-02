@@ -937,7 +937,8 @@ function edgeMock() {
   const t = Date.now() / 1000;
   return { mode: EDGE.mode, phase: EDGE.phase, since: t - 120, wifi: { ssid: '연습용 와이파이', cube: 'CUBE001', at: t - 600 },
     ap_active: false, stack_running: false, last_sync: t - 90, last_sync_error: null, pending_upload: null,
-    last_upload: null, last_upload_error: null, events: EDGE.events, now: t };
+    last_upload: null, last_upload_error: null, events: EDGE.events, now: t,
+    host: 'helphyai-jetson', lan_ip: '10.10.10.55', mac: '48:b0:2d:00:00:01', version: 'edge-agent-1.0', temp_c: 41.5 };
 }
 
 for (const id of CUBE_SNS) addCube(id);
