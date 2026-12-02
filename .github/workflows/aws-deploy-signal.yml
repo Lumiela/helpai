@@ -53,7 +53,7 @@ jobs:
           REPO, BRANCH = os.environ["REPO_URL"], os.environ["BRANCH"]
           LIMIT_S = int(os.environ.get("WAIT_LIMIT_S", "2400"))
           EVERY_S, SUPERSEDE_S, RESIGNAL_S = 10, 90, 180
-          NAMES = {"frontend": "화면", "crop": "랭그래프", "models": "모델"}
+          NAMES = {"frontend": "화면", "api": "서버 api", "crop": "랭그래프", "models": "모델"}
           STATUS = {"deployed": "반영함", "unchanged": "바뀐 것 없음", "absent": "폴더 없음", "failed": "실패"}
 
 
@@ -91,7 +91,7 @@ jobs:
               title = {"success": "네이버 반영 성공", "failure": "네이버 반영 실패",
                        "superseded": "더 새 커밋으로 반영됨"}.get(state, state)
               rows = ["### %s — `%s`" % (title, SHA[:7]), "", "| 부분 | 결과 |", "|---|---|"]
-              for k in ("frontend", "crop", "models"):
+              for k in ("frontend", "api", "crop", "models"):
                   if k in parts:
                       rows.append("| %s | %s |" % (NAMES[k], STATUS.get(parts[k].get("status"), parts[k].get("status"))))
               if d.get("reason"):

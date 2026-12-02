@@ -13,7 +13,7 @@
 | `frontend/` | 스마트큐브 화면 (React + Vite) | 네이버 화면 (`/data/web`) |
 | `crop_monitor/` | 작물 분석 파이프라인 (LangGraph, 제미나이 검수) | 네이버 `/data/tools/crop_monitor` |
 | `models/` | 추론 모델 (`growth/`·`disease/`) | 젯슨 추론 서버 |
-| `api/` | 서버 api (FastAPI, 알림 이력 0.9.14부터) | 자동 반영 안 함 — 네이버 서버에 직접 반영 |
+| `api/` | 서버 api (FastAPI, 알림 이력 0.9.14부터) | 네이버 서버 자동 반영 (빌드·시험 통과 뒤 교체, 재시작 뒤 이상하면 이전 판으로 되돌림) |
 | `hardware/`·`rose-disease/`·`rose-growth/` | 팀 자료 폴더 | - |
 | `.github/workflows/aws-deploy-signal.yml` | 푸시하면 서버에 반영 신호를 보냄 | - |
 

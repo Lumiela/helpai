@@ -524,7 +524,9 @@ class CameraTests(unittest.TestCase):
         # frames=1 로 첫 프레임만 받고 끝낸다(무한 스트림은 TestClient 가 닫을 때 끝까지 읽으려 해 멈춘다)
         r = self.client.get(I1 + "/cameras/CUBE001-C1/stream?frames=1", headers=OWNER_H)
         self.assertEqual(r.status_code, 200)
-        self.assertIn("multipart/x-mixed-replace", r.headers["content-type"])
+        # 2026-09-30 부터 iOS 대응으로 application/octet-stream + X-Mjpeg-Boundary 헤더(main.stream_view). 2026-12-02 시험을 코드에 맞춤
+        self.assertIn("application/octet-stream", r.headers["content-type"])
+        self.assertEqual(r.headers["x-mjpeg-boundary"], "smartcubeframe")
         self.assertIn(b"--smartcubeframe", r.content)
         self.assertIn(b"Content-Type: image/jpeg", r.content)
         self.assertIn(FAKE_JPEG, r.content)
