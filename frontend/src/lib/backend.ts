@@ -696,6 +696,31 @@ export function deleteAlerts() {
   return request<{ deleted: number }>('/alerts', { method: 'DELETE' });
 }
 
+// ── 젯슨 엣지 서버 (2026-12-02, api 0.9.16 app/edge.py) ──
+// 서버가 젯슨 에이전트에 묻는다. 현장 와이파이 비밀번호는 오지 않는다.
+export interface EdgeStatus {
+  mode: boolean;
+  phase: 'off' | 'nowifi' | 'watch' | 'relay' | 'takeover' | string;
+  since: number | null;
+  wifi: { ssid: string | null; cube: string | null; at: number | null } | null;
+  ap_active: boolean;
+  stack_running: boolean;
+  last_sync: number | null;
+  last_sync_error: string | null;
+  pending_upload: { start: number; end: number | null } | null;
+  last_upload: { t: number; result: Record<string, number> } | null;
+  last_upload_error: string | null;
+  events: Array<{ t: number; msg: string }>;
+}
+
+export function getEdgeStatus() {
+  return request<EdgeStatus>('/edge');
+}
+
+export function postEdgeMode(on: boolean) {
+  return request<EdgeStatus>('/edge/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+}
+
 // ── AI 리포트 (2026-10-06 → 10-07 젯슨 작성 방식, api app/report.py) ──
 // 리포트는 매일 02:00(한국 시간)에 젯슨이 작성한다(GPU 서버 LLM 은 추론만). 소유자는 간격(1~30일)만 정하고,
 // 간격이 1일보다 길면 하루치씩 나눠 회차를 따로 만든다.

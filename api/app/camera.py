@@ -99,6 +99,33 @@ def zoom_pct(zoom) -> Optional[int]:
         return None
 
 
+# 촬영 플래시(2026-12-02 사용자 지시, 펌웨어 cube-cam-0.7.1-captime-prov4): 큐브 LED(led1, led2 는 없다고 봄)가 꺼져 있거나
+# FLASH_LED_MAX % 이하이고 조도(lux)가 FLASH_LUX_MAX 이하일 때만 촬영 명령에 flash=1. 값이 없거나 FLASH_STALE_S 넘게 오래되면 끔.
+FLASH_LED_MAX = 20
+FLASH_LUX_MAX = 300.0
+FLASH_STALE_S = 30.0          # 자동 제어(autoctl.STALE_S)와 같은 기준
+# 여러 카메라가 함께 찍을 때(동시 촬영·주기 촬영) 플래시가 겹치도록 같은 촬영 시각 at(epoch ms)을 보낸다: 지금 + SYNC_DELAY_MS.
+# 카메라는 at 에 플래시를 켜고 최소 1.5초 유지(펌웨어 FLASH_HOLD_MS). 사용자 결정 2026-12-02: 3초 뒤·유지 1.5초
+SYNC_DELAY_MS = 3000
+
+
+def flash_needed(values: Optional[dict], values_at: Optional[float], now: Optional[float] = None) -> bool:
+    """큐브 최신 텔레메트리로 플래시가 필요한지. 판단할 값이 없으면 False."""
+    if not values or not values_at:
+        return False
+    if (now if now is not None else time.time()) - values_at > FLASH_STALE_S:
+        return False
+    led, lux = values.get("led1"), values.get("lux")
+    if isinstance(led, bool) or isinstance(lux, bool) or not isinstance(led, (int, float)) or not isinstance(lux, (int, float)):
+        return False
+    return led <= FLASH_LED_MAX and lux <= FLASH_LUX_MAX
+
+
+def sync_at_ms(now: Optional[float] = None) -> int:
+    """함께 찍는 카메라들에 보낼 공통 촬영 시각(epoch ms)."""
+    return int((now if now is not None else time.time()) * 1000) + SYNC_DELAY_MS
+
+
 def info(sn: str) -> dict:
     c = _cam(sn)
     return {"sn": sn, "cube": cube_of(sn), "number": cam_number(sn), "seen": c["seen"], "status": c["status"],
@@ -147,7 +174,21 @@ def store(iid: str, cam: str, data: bytes, trigger: str, meta: dict) -> dict:
     return {"camera": cam, "cube": cube, "date": day, "file": name, "path": c["last_file"],
             "taken_at": side["taken_at"], "trigger": trigger, "bytes": len(data), "zoom_pct": side.get("zoom_pct"),
             # 펌웨어 0.7.1-captime 부터: 카메라가 보낸 촬영 시각(NTP epoch ms)·명령→촬영 ms·촬영 소요 ms (2026-11-11)
-            "cap_at": side.get("cap_at"), "cmd_ms": side.get("cmd_ms"), "cap_ms": side.get("cap_ms")}
+            "cap_at": side.get("cap_at"), "cmd_ms": side.get("cmd_ms"), "cap_ms": side.get("cap_ms"),
+            # 펌웨어 prov4 부터: 플래시를 켠 시각·끈 시각(NTP epoch ms). 플래시를 안 쓰면 없음 (2026-12-02)
+            "flash_on_at": side.get("flash_on_at"), "flash_off_at": side.get("flash_off_at")}
+
+
+def flash_overlap_ms(a: dict, b: dict) -> Optional[int]:
+    """두 사진의 플래시 켜짐 구간이 겹친 시간(ms). 한쪽이라도 플래시 기록이 없으면 None, 겹치지 않으면 0."""
+    try:
+        lo = max(a["flash_on_at"], b["flash_on_at"])
+        hi = min(a["flash_off_at"], b["flash_off_at"])
+    except (KeyError, TypeError):
+        return None
+    if None in (lo, hi):
+        return None
+    return max(0, int(hi - lo))
 
 
 def list_snapshots(iid: str, cube: str, cam: Optional[str] = None, limit: int = 50, date: Optional[str] = None) -> List[dict]:

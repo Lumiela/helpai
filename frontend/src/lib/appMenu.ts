@@ -23,6 +23,8 @@ const ITEMS: Array<{ key: TabId; label: string; sub: string; dev?: boolean }> = 
   { key: 'notification-lab', label: '카메라 점검', sub: '즉시 촬영 · 동시 촬영(스테레오) · 최근 사진', dev: true },
   // 2026-11-30 사용자 결정: 알림 API 테스트도 배포(AWS)에서 개발자 도구를 켜면 보이게(카메라 점검과는 다른 페이지)
   { key: 'notify-lab', label: '알림 API 테스트', sub: 'Toast · InfoMessage · Message · DiscoverMessage 시험', dev: true },
+  // 2026-12-02 사용자 결정: 젯슨 엣지 서버 모드를 대시보드 버튼으로도 켜고 끈다
+  { key: 'edge', label: '엣지 서버', sub: '젯슨 엣지 서버 모드 · 상태', dev: true },
 ];
 
 export function appMenu(iid: string | null, devMode: boolean): AppMenuItem[] {

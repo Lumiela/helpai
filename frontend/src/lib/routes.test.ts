@@ -40,3 +40,8 @@ test('탭 → 주소', () => {
     assert.equal(pathForTab(r.iid!, r.tab, r.sn), p);
   }
 });
+
+test('엣지 서버 주소 (2026-12-02)', () => {
+  assert.deepEqual(parseInstanceRoute('/i/jetson-01/edge'), { iid: 'jetson-01', tab: 'edge', sn: null, known: true });
+  assert.equal(pathForTab('jetson-01', 'edge'), '/i/jetson-01/edge');
+});
