@@ -3,12 +3,12 @@
   "crops": {
     "rose": {
       "name": "미니 장미",
-      "source": "사용자 제공 2026-10-06. 근거: https://lilys.ai/digest/11401543/13464080/",
+      "source": "사용자 제공 2026-10-06. 근거: https://lilys.ai/digest/11401543/13464080/ · 2026-12-03 서버(Supabase crops) 변경 반영: 밤 20~30, 토양 70~80",
       "temp_day":       {"min": 22, "max": 30},
-      "temp_night":     {"min": 22, "max": 30},
+      "temp_night":     {"min": 20, "max": 30},
       "humidity_day":   {"min": 60, "max": 70},
       "humidity_night": {"min": 60, "max": 70},
-      "soil_moisture":  {"min": 30, "max": 60},
+      "soil_moisture":  {"min": 70, "max": 80},
       "photoperiod":    {"on": "01:00", "off": "23:00"},
       "lux_day":        {"min": 6000, "max": 12000}
     }

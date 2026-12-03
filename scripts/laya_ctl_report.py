@@ -61,12 +61,19 @@ def analyze(rows, since=None):
     cnt, use, agree = collections.Counter(), collections.Counter(), collections.Counter()
     lat, actions, timeline, runs, fan_changes = [], [], [], [], []
     seen, last_fan, run, run_from = set(), None, 0, None
+    prof_src, prof_ranges = collections.Counter(), []        # 작물 범위 출처·바뀐 때 (2026-12-03, 수집기 profile 칸)
     for r in rows:
         m, a = r.get("model") or {}, r.get("autoctl") or {}
         s, b = r.get("snapshot") or {}, r.get("baseline") or {}
         top, conf = m.get("top") or {}, m.get("confidence") or {}
         ok = laya_usable(r)
         cnt["rows"] += 1
+        pf = r.get("profile")
+        if pf or "snapshot" in r:
+            prof_src[(pf or {}).get("source", "없음(12-03 전 수집기)")] += 1
+        if pf and (not prof_ranges or prof_ranges[-1]["ranges"] != pf.get("ranges")):
+            prof_ranges.append({"from_kst": kst(r["t"]).strftime("%H:%M"), "source": pf.get("source"),
+                                "ranges": pf.get("ranges")})
         cnt["laya_ok" if ok else "laya_none"] += 1
         if a.get("enabled"):
             cnt["auto_on"] += 1
@@ -127,6 +134,7 @@ def analyze(rows, since=None):
     summary = {"from_kst": timeline[0]["kst"] if timeline else None, "to_kst": timeline[-1]["kst"] if timeline else None,
                **cnt, "laya_decides_minutes": dict(use), "agree_with_rule": dict(agree),
                "fan_changes": len(fan_changes), "fan_change_times": fan_changes,
+               "profile_source": dict(prof_src), "profile_changes": prof_ranges,
                "suspect_runs_fresh": runs, "auto_off_needs": AUTO_OFF_RUN,
                "latency_ms": {"p50": pct(.5), "p95": pct(.95), "max": lat[-1] if lat else None, "n": len(lat)}}
     return {"summary": summary, "actions": actions, "timeline": timeline}

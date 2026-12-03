@@ -10,6 +10,9 @@
 경계(autoctl 의 < · > 비교) 근처는 **부드러운 정답**을 준다: 값을 조금(±δ) 흔들었을 때 답이 바뀌면
 정답 0.7 / 바뀐 답들 0.3. 모델이 경계에서 과신하지 않게 하고, 낮은 확신은 PolicyGate 가 기준 제어기로 돌린다.
 
+조도는 **쓸 수 있는 조도계만**으로 본다(features.effective_lux, r4 · 12-03 결정) — 모두 정상이면 autoctl 과 같은 값,
+하나가 오류값·응답 없음·멈춤이면 남은 센서 값(autoctl 은 오류값이 섞인 평균을 쓴다 — 조도 튐의 원인).
+
 plant_stress · data_suspect 는 autoctl 에 없는 판단이다 — autoctl 의 범위 이탈(excursion)·"센서 점검 필요"를
 바탕으로 넓혔다(docs/04 §3-4, §3-5).
 
@@ -18,8 +21,8 @@ plant_stress · data_suspect 는 autoctl 에 없는 판단이다 — autoctl 의
 from dataclasses import replace
 
 from .features import (FAN_STEPS, FAR_C, HUM_BAND, LED_HIGH_PCT, LUX_LOW_UNDER_LED, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN,
-                       TEMP_BAND, WATER_RISE_MIN, data_stale, nearest_step, temp_humidity_mismatch,
-                       temp_humidity_suspect, temp_no_response, temp_spike, watering_check_active)
+                       TEMP_BAND, WATER_RISE_MIN, data_stale, effective_lux, nearest_step, temp_humidity_mismatch,
+                       temp_humidity_suspect, temp_impossible, temp_no_response, temp_spike, watering_check_active)
 from .profile import is_light_period, ranges_at
 from .questions import options_of
 
@@ -78,11 +81,12 @@ def light_action_of(s, p):
         return "off"
     led = s.led_pct if s.led_pct is not None else 50
     lr = p["lux_day"]
-    if s.lux is None:
+    L = effective_lux(s)
+    if L is None:
         return "hold"
-    if s.lux < lr["min"] and led < 100:
+    if L < lr["min"] and led < 100:
         return "increase"
-    if s.lux > lr["max"] and led > 0:
+    if L > lr["max"] and led > 0:
         return "decrease"
     return "hold"
 
@@ -105,7 +109,7 @@ def irrigate_of(s, p):
 def stress_of(s, p):
     trng, hrng = ranges_at(s.local_time, p)
     lvl = 0
-    t = s.temperature
+    t = None if temp_impossible(s) else s.temperature      # 센서 오류값으로 '심각'을 매기지 않는다 (data_suspect 가 잡는다)
     if t is not None:
         if t > trng["max"] + FAR_C or t < trng["min"] - FAR_C:
             lvl = 3
@@ -120,20 +124,22 @@ def stress_of(s, p):
         lvl = max(lvl, 1)
     if M is not None and s.soil_calibrated is True and M > sr["max"]:
         lvl = max(lvl, 1)                                # 과습
-    if is_light_period(s.local_time, p) and s.lux is not None and s.led_pct is not None:
+    L = effective_lux(s)
+    if is_light_period(s.local_time, p) and L is not None and s.led_pct is not None:
         lr = p["lux_day"]
-        if (s.lux < lr["min"] and s.led_pct >= 100) or (s.lux > lr["max"] and s.led_pct <= 0):
+        if (L < lr["min"] and s.led_pct >= 100) or (L > lr["max"] and s.led_pct <= 0):
             lvl = max(lvl, 1)                            # LED 로 더는 맞출 수 없음
     return STRESS[lvl]
 
 
 def suspect_reasons(s, p):
     r = []
+    L = effective_lux(s)                                 # 조도계 하나 고장은 이유가 아니다 (12-03 결정) — 모두 못 쓰면 결측
     if data_stale(s):
         r.append("stale")                                # autoctl: 30 s 넘게 보고 없음
     if s.temperature is None or s.humidity is None:
         r.append("missing_temp_humidity")                # autoctl: 온습도 값 없음
-    if is_light_period(s.local_time, p) and s.lux is None:
+    if is_light_period(s.local_time, p) and L is None:
         r.append("missing_lux")                          # autoctl: 조도 값 없음
     if not s.soil_sensor_ok or s.soil_moisture is None:
         r.append("soil_sensor")                          # autoctl: 토양 값 없음
@@ -141,7 +147,7 @@ def suspect_reasons(s, p):
         r.append("stuck_temperature")                    # 확장
     if watering_check_active(s) and s.moisture_change_since_irrigation < WATER_RISE_MIN:
         r.append("no_rise_after_watering")               # 확장
-    if s.led_pct is not None and s.led_pct >= LED_HIGH_PCT and s.lux is not None and s.lux < LUX_LOW_UNDER_LED:
+    if s.led_pct is not None and s.led_pct >= LED_HIGH_PCT and L is not None and L < LUX_LOW_UNDER_LED:
         r.append("led_high_lux_low")                     # 확장
     if temp_spike(s):
         r.append("temp_spike")                           # 확장 (FEATURE_VERSION 4, docs/04 §6)
@@ -149,6 +155,8 @@ def suspect_reasons(s, p):
         r.append("temp_humidity_mismatch")
     if temp_no_response(s):
         r.append("temp_no_response")
+    if temp_impossible(s):
+        r.append("temp_impossible")                      # 확장 (r4 C3b)
     return r
 
 

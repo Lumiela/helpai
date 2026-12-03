@@ -10,6 +10,11 @@ CSV 형식 (influx_export.py 가 만든다):
   · 토양 보정 여부는 autoctl 과 같이 status 의 air·water 가 공장 기본값(22520·11100)인지로 본다
     (zone.soil_calibration: {air: CUBE.air, water: CUBE.water}). 없으면 '모름'(→ 급수 정답 false).
 
+개별 센서 (FEATURE_VERSION 5, 선택): zone.sensors.lux_sensors = [CUBE.lux_1, CUBE.lux_2] — 열 값은 **오류값을 뺀 1 분 평균**,
+처음 값이 나온 뒤부터 그 조도계가 달린 것으로 본다(그 전은 목록에서 뺀다),
+'<열>_err' 열은 그 분의 오류값(≥ 54,000) 수(C1 내보내기, scripts/export_r4.py). 값이 없고 오류만 있으면 오류값,
+둘 다 없으면 응답 없음. zone.sensors.sht_count = CUBE.sht45_count, zone.sht_expected = 달린 온습도계 수.
+
 급수 횟수·경과 분·급수 후 수분 변화·30 분 추세·고착 여부·규칙 밖 온도 이상 맥락(121 분, features.temp_context)은 이력에서 계산한다. 데이터 나이는
 "어느 열이든 마지막으로 값이 들어온 분"과의 차이(초)로 근사한다(1분 해상도, autoctl values_age 와 같은 뜻 — FEATURE_VERSION 4 부터).
 """
@@ -17,8 +22,8 @@ import csv
 from collections import deque
 from datetime import datetime, timedelta, timezone
 
-from .features import (CONTEXT_MIN, Snapshot, WATER_CHECK_MIN, minutes_since_pulse, sensor_stuck,
-                       soil_calibrated_from_status, temp_context)
+from .features import (CONTEXT_MIN, LUX_ERROR_MIN, Snapshot, WATER_CHECK_MIN, lux_stuck, minutes_since_pulse,
+                       sensor_stuck, soil_calibrated_from_status, temp_context)
 
 KST = timezone(timedelta(hours=9))
 
@@ -66,6 +71,11 @@ def replay(rows, zone, tz=KST, window_min=30):
     sc = zone.get("soil_calibration") or {}
     air_col, water_col = sc.get("air"), sc.get("water")
     ok_col = zone.get("soil_sensor_ok")
+    lux_cols = list(sens.get("lux_sensors") or [])
+    sht_col = sens.get("sht_count")
+    sht_expected = zone.get("sht_expected")
+    lux_hist = deque()                  # (utc, [조도계 값 …]) — 멈춤 판단 30 분
+    lux_on = [False] * len(lux_cols)    # 한 번이라도 값(또는 오류값)이 나온 조도계만 '달린 것'으로 (CUBE001 lux_2 는 11-24 부터)
 
     hist = deque()                      # (utc, temperature, humidity, soil)
     ctx = deque()                       # (utc, temperature, humidity, led, fan) — 규칙 밖 온도 이상용 121 분 (features.temp_context)
@@ -100,6 +110,20 @@ def replay(rows, zone, tz=KST, window_min=30):
         hist.append((t, T, H, M))
         while hist and (t - hist[0][0]) > timedelta(minutes=window_min):
             hist.popleft()
+        luxv = []
+        for c in lux_cols:
+            x = v.get(c)
+            if x is None and (v.get(c + "_err") or 0) > 0:
+                x = 54612.5                          # 그 분에 오류값만 있었다
+            elif x is not None and x >= LUX_ERROR_MIN:
+                x = 54612.5
+            luxv.append(x)
+        for i, x in enumerate(luxv):
+            lux_on[i] = lux_on[i] or x is not None
+        if lux_cols:
+            lux_hist.append((t, luxv, cur("light")))
+            while lux_hist and (t - lux_hist[0][0]) > timedelta(minutes=window_min):
+                lux_hist.popleft()
         ctx.append((t, T, H, cur("light"), cur("fan")))
         while ctx and (t - ctx[0][0]) > timedelta(minutes=CONTEXT_MIN + 2):
             ctx.popleft()
@@ -139,6 +163,12 @@ def replay(rows, zone, tz=KST, window_min=30):
             moisture_change_since_irrigation=change,
             temp_trend_30m=trend(1), humidity_trend_30m=trend(2), temp_flat_30m=flat,
             max_data_age_s=min(ages) if ages else None,      # autoctl values_age = 마지막 '보고'(어느 값이든) 이후. 값 하나 빠짐은 누락으로 따로 잡힌다
+            lux_sensors=[x for i, x in enumerate(luxv) if lux_on[i]] or None,
+            lux_sensors_stuck=[lux_stuck([h[1][i] for h in lux_hist], [h[2] for h in lux_hist],
+                                         [[h[1][j] for h in lux_hist] for j in range(len(lux_cols)) if j != i])
+                               for i in range(len(lux_cols)) if lux_on[i]] or None,
+            sht_count=None if not sht_col or v.get(sht_col) is None else int(round(v[sht_col])),
+            sht_expected=sht_expected if sht_col else None,
             **tc,
         )
         yield snap, {"utc": t.isoformat(), "local_date": local.date().isoformat()}

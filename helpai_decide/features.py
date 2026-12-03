@@ -16,7 +16,8 @@ from typing import Optional
 
 from .profile import is_light_period, ranges_at
 
-FEATURE_VERSION = 4                 # 4: 규칙 밖 온도 이상 3 가지 문장 (docs/04 §6) · 3: 자정을 넘는 재급수 대기
+FEATURE_VERSION = 5                 # 5: 개별 센서 상태(조도계 오류값·응답 없음·멈춤, 온습도계 응답 수)·불가능한 온도 (r4, docs/04 §7)
+                                    # 4: 규칙 밖 온도 이상 3 가지 문장 (docs/04 §6) · 3: 자정을 넘는 재급수 대기
 
 # ── autoctl.py 상수 (backend 28aed59) ──
 FAN_STEPS = (0, 33, 66, 100)
@@ -55,6 +56,15 @@ NO_RESP_SPAN_MIN = 2            # 변화는 2 분 폭으로 본다 (서버 1 분
 NO_RESP_BEFORE_MIN = 5          # 변화 전 수준 = 그 앞 5 분의 중앙값 (1 분짜리 깜빡임은 변화로 보지 않는다 — B 11-08 03:00)
 CONTEXT_MIN = 121               # 위 판단에 필요한 이력 길이 (replay·collector)
 
+# ── 개별 센서 (FEATURE_VERSION 5, r4 C3c · docs/04 §7) ──
+LUX_ERROR_MIN = 54000.0         # BH1750 읽기 실패(버스에서 0xFFFF) = 65535 / 1.2 = 54,612.5 lux. 펌웨어가 걸러내지 않는다
+LUX_STUCK_MIN_LUX = 1.0         # 조도계 '멈춤'은 30 분 같은 값이면서 이 값 이상이고 (어둠의 0 은 멈춤이 아니다)
+LUX_STUCK_LED_PCT = 10.0        # 그 사이 LED 가 이만큼 바뀌었거나
+LUX_STUCK_OTHER_LUX = 300.0     # 다른 조도계가 이만큼 넘게 변했을 때만 (LED 0 · 바깥 빛 일정이면 정상도 같은 값 — 11-04 ~ 10 실데이터)
+LUX_WORD = {"no_response": "not responding", "error_value": "error value", "stuck": "stuck"}
+# ── 물리적으로 불가능한 온도 (r4 C3b) — SHT45 오류값(원시 0 → −45 °C, 0xFFFF → 130 °C) 등. 큐브 실측 최저·최고는 약 15 · 41 °C
+TEMP_IMPOSSIBLE_LOW, TEMP_IMPOSSIBLE_HIGH = -10.0, 60.0
+
 
 @dataclass
 class Snapshot:
@@ -82,6 +92,11 @@ class Snapshot:
     temp_change_120m: Optional[float] = None        # 지금 − 120 분 전
     humidity_change_120m: Optional[float] = None
     temp_no_response_min: Optional[int] = None      # LED·팬이 크게 바뀐 뒤 온도가 안 움직인 분 (아니면 None)
+    # FEATURE_VERSION 5 — 개별 센서. None = 모름(옛 기록·옛 펌웨어) → 펌웨어 평균값만 쓴다
+    lux_sensors: Optional[list] = None              # [lux_1, lux_2, …] 지금 값. 칸이 None 이면 그 센서 응답 없음
+    lux_sensors_stuck: Optional[list] = None        # 같은 순서 — 30 분 같은 값(≥ 1 lux)
+    sht_count: Optional[int] = None                 # 응답한 온습도계 수 (sht45_count)
+    sht_expected: Optional[int] = None              # 달린 온습도계 수 (temp_N 칸 수)
 
     def to_dict(self):
         d = asdict(self)
@@ -190,6 +205,50 @@ def temp_context(points):
     return out
 
 
+def lux_sensor_states(s):
+    """조도계마다 ok · no_response · error_value · stuck. 개별 값을 모르면 []."""
+    if not s.lux_sensors:
+        return []
+    stuck = list(s.lux_sensors_stuck or [])
+    out = []
+    for i, v in enumerate(s.lux_sensors):
+        if v is None:
+            out.append("no_response")
+        elif v >= LUX_ERROR_MIN:
+            out.append("error_value")
+        elif i < len(stuck) and stuck[i]:
+            out.append("stuck")
+        else:
+            out.append("ok")
+    return out
+
+
+def lux_stuck(window_values, led_window=(), other_windows=()):
+    """조도계 멈춤 — 30 분 창(1 분 값)이 전혀 안 변하고 값 ≥ 1 lux 인데, 그 사이 LED 가 10 %p 넘게 바뀌었거나
+    다른 조도계가 300 lux 넘게 변함 (DB_ANOMALY_1127-1203 §6 규칙 2). 빛이 실제로 바뀌었는데 이 센서만 그대로라는 뜻."""
+    xs = [x for x in window_values if x is not None]
+    if not (window_flat(xs) and xs[-1] >= LUX_STUCK_MIN_LUX):
+        return False
+    rng = lambda w: (max(w) - min(w)) if w else 0.0
+    led = [x for x in led_window if x is not None]
+    others = [[x for x in w if x is not None and x < LUX_ERROR_MIN] for w in other_windows]
+    return rng(led) >= LUX_STUCK_LED_PCT or any(rng(w) > LUX_STUCK_OTHER_LUX for w in others)
+
+
+def effective_lux(s):
+    """판단에 쓰는 조도 — 쓸 수 있는 조도계만 (12-03 결정, docs/07 r4 정할 것 2).
+    모두 정상이거나 개별 값을 모르면 펌웨어 lux 그대로(autoctl 과 같은 값). 쓸 수 있는 센서가 없으면 None."""
+    st = lux_sensor_states(s)
+    if not st or all(x == "ok" for x in st):
+        return s.lux
+    vals = [v for v, x in zip(s.lux_sensors, st) if x == "ok"]
+    return round(sum(vals) / len(vals), 1) if vals else None
+
+
+def temp_impossible(s):
+    return s.temperature is not None and not (TEMP_IMPOSSIBLE_LOW <= s.temperature <= TEMP_IMPOSSIBLE_HIGH)
+
+
 def temp_spike(s):
     return s.temp_jump_vs_median is not None and abs(s.temp_jump_vs_median) >= SPIKE_C
 
@@ -221,7 +280,8 @@ def temp_no_response(s):
 
 def temp_humidity_suspect(s):
     """온도·습도 값을 믿을 수 없는가 — 팬 정답을 hold 로 (docs/04 §6-2). 값이 없는 경우는 autoctl 도 hold."""
-    return data_stale(s) or s.temp_flat_30m or temp_spike(s) or temp_humidity_mismatch(s) or temp_no_response(s)
+    return (data_stale(s) or s.temp_flat_30m or temp_spike(s) or temp_humidity_mismatch(s) or temp_no_response(s)
+            or temp_impossible(s))
 
 
 def _f(x):
@@ -258,9 +318,17 @@ def _time(s, p):
     return "%s, night (light period %s to %s): lights must be off" % (hhmm, pp["on"], pp["off"])
 
 
+def _sht_note(s):
+    if s.sht_expected and s.sht_count is not None and s.sht_count < s.sht_expected:
+        return "; %d of %d temperature sensors responding" % (s.sht_count, s.sht_expected)
+    return ""
+
+
 def _temperature(s, p):
     if s.temperature is None:
-        return "missing (no valid reading)"
+        return "missing (no valid reading)" + _sht_note(s)
+    if temp_impossible(s):
+        return "%s C; physically implausible value (sensor error)%s" % (_f(s.temperature), _sht_note(s))
     trng, _ = ranges_at(s.local_time, p)
     out = "%s C; %s; %s" % (_f(s.temperature), _range_sentence(s.temperature, trng, TEMP_BAND, " C"),
                             _trend(s.temp_trend_30m, "C", 1.5))
@@ -275,7 +343,7 @@ def _temperature(s, p):
         out += "; changed %+.1f C in %d min but humidity did not respond (%+.1f %%)" % (dT, w, dH)
     if temp_no_response(s):
         out += "; LED or fan changed %d min ago but temperature has not moved" % s.temp_no_response_min
-    return out
+    return out + _sht_note(s)
 
 
 def _humidity(s, p):
@@ -286,8 +354,20 @@ def _humidity(s, p):
                               _trend(s.humidity_trend_30m, "%", 8.0))
 
 
+def _lux_note(s):
+    st = lux_sensor_states(s)
+    bad = ["%d %s" % (i + 1, LUX_WORD[x]) for i, x in enumerate(st) if x != "ok"]
+    if not bad:
+        return ""
+    if len(bad) == len(st):
+        return " (all %d lux sensors failed: %s)" % (len(st), ", ".join(bad))
+    return "; lux sensor %s ignored, using the other %s" % (
+        ", ".join(bad), "sensor" if len(st) - len(bad) == 1 else "%d sensors" % (len(st) - len(bad)))
+
+
 def _light(s, p):
     lr = p["lux_day"]
+    note = _lux_note(s)
     if s.led_pct is None:
         led = "LED unknown"
     elif s.led_pct >= 100:
@@ -297,17 +377,17 @@ def _light(s, p):
     else:
         led = "LED %d %%" % s.led_pct
     if not is_light_period(s.local_time, p):
-        return "%s; lux target not used at night" % led
-    if s.lux is None:
-        return "%s; lux missing" % led
-    L = s.lux
+        return "%s; lux target not used at night%s" % (led, note)
+    L = effective_lux(s)
+    if L is None:
+        return "%s; lux missing%s" % (led, note)
     if L < lr["min"]:
         word = "below min %d" % lr["min"]
     elif L > lr["max"]:
         word = "above max %d" % lr["max"]
     else:
         word = "within %d to %d" % (lr["min"], lr["max"])
-    return "%s; %d lux, %s" % (led, round(L), word)
+    return "%s; %d lux, %s%s" % (led, round(L), word, note)
 
 
 def _soil(s, p):

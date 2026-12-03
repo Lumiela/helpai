@@ -3,7 +3,8 @@
 # ★ 한 글자라도 바꾸면 해시가 바뀐다 → 이전에 학습한 묶음은 자동으로 shadow(기록만)로 내려간다. 바꾼 뒤에는 재학습.
 # 선택지 이름은 뜻이 드러나게 짓는다(모델이 정의 문장보다 선택지 이름을 따라가는 경향, arXiv 2609.26758).
 # criteria 설명은 짧게 — 선택지마다 머리(head) 토큰 예산이 (256 - 16) // 선택지 수 이다.
-version: 3                    # 3: 규칙 밖 온도 이상·팬 hold 예외·보고 끊김 (docs/04 §6, FEATURE_VERSION 4)
+version: 4                    # 4: 조도는 쓸 수 있는 조도계만·센서 하나 고장은 의심 아님·불가능한 온도 (r4, docs/04 §7, FEATURE_VERSION 5)
+                              # 3: 규칙 밖 온도 이상·팬 hold 예외·보고 끊김 (docs/04 §6, FEATURE_VERSION 4)
 
 questions:
   fan_action:
@@ -22,6 +23,7 @@ questions:
     instructions: >-
       Decide what to do with the grow LED now. At night the LED is off;
       in daytime it moves 10 percent toward the lux target.
+      Use the lux from working lux sensors only.
     criteria:
       "off": "night: LED must be off"
       decrease: "daytime, lux above max and LED above 0"
@@ -51,5 +53,5 @@ questions:
     instructions: >-
       Do the readings look like a sensor, wiring or reporting fault rather than real conditions?
     criteria:
-      "true": "stale report, missing reading, value stuck 30 min, no rise after watering, LED high but lux very low, sudden temperature jump, temperature change without humidity response, or temperature not moving after LED or fan change"
-      "false": "readings are fresh and consistent"
+      "true": "stale report, missing reading, value stuck 30 min, no rise after watering, LED high but lux very low, sudden temperature jump, temperature change without humidity response, temperature not moving after LED or fan change, or impossible temperature"
+      "false": "readings are fresh and consistent; one failed sensor is fine while another of its kind works"

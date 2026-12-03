@@ -15,6 +15,7 @@ Laya 학습 행 형식 (laya.train 이 읽는 그대로):
 import hashlib
 import json
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -78,9 +79,9 @@ def build(cfg, profile, questions, out_dir, log=print):
     sc = cfg.get("synth")
     if sc and sc.get("enabled", True):
         log("합성 %d 건 생성 (seed %s)" % (sc.get("n", synth.DEFAULTS["n"]), sc.get("seed", synth.DEFAULTS["seed"])))
-        for i, (snap, scenario) in enumerate(synth.generate(profile, sc)):
+        for i, (snap, scenario, prof) in enumerate(synth.generate3(profile, sc)):     # 범위 섞기 행은 그 행의 범위로 (r4 C3d)
             rid = "synth-%s-%06d" % (sc.get("seed", synth.DEFAULTS["seed"]), i)
-            add(_hash_split(rid, val_frac, test_frac), make_row(snap, profile, questions),
+            add(_hash_split(rid, val_frac, test_frac), make_row(snap, prof, questions),
                 {"id": rid, "source": "synth", "scenario": scenario, "snapshot": snap.to_dict()})
 
     rc = cfg.get("replay")
@@ -93,6 +94,8 @@ def build(cfg, profile, questions, out_dir, log=print):
                 if k % sub:
                     continue
                 items.append((snap, info))
+        items, dropped = filter_replay(items, rc, n_synth=sum(len(v) for v in buckets.values()))
+        stats.update({"replay_" + k: v for k, v in dropped.items()})
         dsplit = _date_splits([i["local_date"] for _, i in items], val_frac, test_frac)
         for snap, info in items:
             rid = "replay-%s" % info["utc"]
@@ -135,6 +138,60 @@ def build(cfg, profile, questions, out_dir, log=print):
     with open(out / "dataset_info.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
     return summary
+
+
+def _kst_minute(s):
+    return datetime.fromisoformat(s) if "T" in s else datetime.fromisoformat(s.replace(" ", "T"))
+
+
+def filter_replay(items, rc, n_synth=0):
+    """실데이터 정제 (r4 C4, reports/2026-11-30_r3/control/DB_ANOMALY_* 정제 규칙):
+      · exclude: [[시작, 끝], …] KST 'YYYY-MM-DD HH:MM' — 사람 작업·센서 0 개·보정 바뀜·고장 실례(평가용) 구간
+      · drop_soil_stuck_h: 토양 ≥ 99 % 가 이 시간 넘게 이어지거나 ≤ 2 % 인 행 (보정 범위 밖 고정)
+      · max_frac_of_synth: 실데이터 행 상한 = 합성 행 × 이 값 (Q16, 20 %) — 넘으면 날짜 고르게 해시로 고른다
+    → (남은 items, 뺀 수 {이유: 수})."""
+    from collections import Counter as _C
+    dropped = _C()
+    ex = [(_kst_minute(a), _kst_minute(b)) for a, b in (rc.get("exclude") or [])]
+    keep = []
+    for snap, info in items:
+        t = snap.local_time
+        if any(a <= t < b for a, b in ex):
+            dropped["excluded"] += 1
+            continue
+        keep.append((snap, info))
+    hours = rc.get("drop_soil_stuck_h")
+    if hours:
+        out, run = [], []
+
+        def flush():
+            if run and (run[-1][0].local_time - run[0][0].local_time).total_seconds() / 3600.0 >= float(hours):
+                dropped["soil_stuck"] += len(run)
+            else:
+                out.extend(run)
+            run.clear()
+
+        for it in keep:
+            m = it[0].soil_moisture
+            if m is not None and m <= 2.0:
+                flush()
+                dropped["soil_low"] += 1
+                continue
+            if m is not None and m >= 99.0:
+                run.append(it)
+                continue
+            flush()
+            out.append(it)
+        flush()
+        keep = sorted(out, key=lambda it: it[0].local_time)
+    frac = rc.get("max_frac_of_synth")
+    if frac and n_synth and len(keep) > int(n_synth * float(frac)):
+        cap = int(n_synth * float(frac))
+        ranked = sorted(keep, key=lambda it: hashlib.sha1(it[1]["utc"].encode()).hexdigest())
+        chosen = set(id(it) for it in ranked[:cap])
+        dropped["over_cap"] += len(keep) - cap
+        keep = [it for it in keep if id(it) in chosen]
+    return keep, dict(dropped)
 
 
 def label_balance(buckets):

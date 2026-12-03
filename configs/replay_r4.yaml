@@ -1,0 +1,18 @@
+# r4 실데이터 재생 매핑 (FEATURE_VERSION 5) — configs/replay.yaml + 개별 센서.
+# 내보내기: python scripts/export_r4.py --ssh <서버> --start 2026-11-03 --stop 2026-12-04 --out data/raw/r4_cube001_1103_1203.csv
+zone:
+  id: CUBE001
+  sensors:
+    temperature: CUBE001.temperature
+    humidity: CUBE001.humidity
+    lux: CUBE001.lux                                 # 펌웨어 평균 (조도계 오류값이 섞인 그대로 — autoctl 이 본 값)
+    soil_moisture: CUBE001.moisture_pct
+    lux_sensors: [CUBE001.lux_1, CUBE001.lux_2]      # 오류값을 뺀 1 분 평균 + '<열>_err' 오류값 수 (export_r4.py)
+    sht_count: CUBE001.sht45_count
+  sht_expected: 3                                    # CUBE001 온습도계 수
+  actuators:
+    light: CUBE001.led1
+    pump: CUBE001.pump
+    fan: CUBE001.fan1
+  soil_calibration: {air: CUBE001.air, water: CUBE001.water}
+  soil_sensor_ok: CUBE001.ads1115_ok

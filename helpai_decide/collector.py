@@ -10,6 +10,11 @@ shadow 수집기 — 젯슨에서 1 분마다 서버 api 를 **읽기만** 하�
     → Snapshot → state(features.py) → laya-edge /v1/systemone → 묶음 calibration.yaml 적용
     → 기준 판단(labeler.HARD = autoctl 규칙) 과 함께 <log_dir>/shadow-YYYY-MM-DD.jsonl (KST 날짜)
 
+작물 범위 (2026-12-03): /auto 응답의 crop(서버가 Supabase crops 표에서 300 초마다 읽어 검사한 값)을 쓴다.
+  서버에서 범위를 바꾸면 이미지를 다시 만들지 않아도 상태 문장·기준 판단이 따라간다.
+  crop 이 없거나 잘못되면 그 큐브의 마지막 서버 범위, 그것도 없으면 profiles/crops.json(--profile).
+  profile_source: file (또는 COLLECTOR_PROFILE_SOURCE=file) 이면 예전처럼 파일만. 기록의 profile 칸에 출처·범위를 남긴다.
+
 ★ 명령을 보내는 코드는 없다. ApiClient 는 GET 만, 경로 끝은 values·status·auto·history 만 허용한다.
   autoctl 이 켜진 큐브에 제어 라우트로 명령을 보내면 사람 조작으로 처리돼 autoctl 이 꺼진다(docs/05 §7).
 
@@ -34,15 +39,19 @@ import yaml
 
 from . import calibration as cal
 from . import labeler
-from .features import (FEATURE_VERSION, PUMP_WAIT_MIN, Snapshot, build_state, minutes_since_pulse, sensor_stuck,
-                       soil_calibrated_from_status, temp_context)
+from .features import (FEATURE_VERSION, PUMP_WAIT_MIN, Snapshot, build_state, lux_stuck, minutes_since_pulse,
+                       sensor_stuck, soil_calibrated_from_status, temp_context)
 from .predict import HttpPredictor, normalize_response
+from .profile import normalize_profile, summary as profile_summary
 from .questions import load_questions, questions_sha256
 
 KST = timezone(timedelta(hours=9))
 UTC = timezone.utc
 ALLOWED_LEAVES = ("values", "status", "auto", "history")
-HISTORY_FIELDS = ("temperature", "humidity", "moisture_pct", "pump", "led1", "fan1")   # led1·fan1: 장치 변화 무반응 (FEATURE_VERSION 4)
+HISTORY_FIELDS = ("temperature", "humidity", "moisture_pct", "pump", "led1", "fan1",   # led1·fan1: 장치 변화 무반응 (FEATURE_VERSION 4)
+                  "lux_1", "lux_2")                                                    # 조도계 멈춤 (FEATURE_VERSION 5) — api 상한 12 필드
+LUX_KEYS = ("lux_1", "lux_2", "lux_3", "lux_4")      # 펌웨어 보고에 칸이 있으면(값이 null 이어도) 달린 조도계
+SHT_KEYS = ("temp_1", "temp_2", "temp_3")
 CONTEXT_FIELDS = ("temperature", "humidity", "led1", "fan1")                          # features.temp_context 의 순서
 
 
@@ -287,6 +296,9 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
 
     led, fan = num("led1"), num("fan1")
     tc = temp_context(_context_points(hist, now, {f: num(f) for f in CONTEXT_FIELDS}))
+    lux_keys = [k for k in LUX_KEYS if k in v]          # 개별 센서 (FEATURE_VERSION 5) — 옛 펌웨어면 칸이 없어 None
+    sht_expected = sum(1 for k in SHT_KEYS if k in v) or None
+    sht_count = num("sht45_count")
     return Snapshot(
         local_time=local.replace(tzinfo=None, second=0, microsecond=0),
         temperature=num("temperature"), humidity=num("humidity"), lux=num("lux"), soil_moisture=num("moisture_pct"),
@@ -297,6 +309,10 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
         temp_trend_30m=_trend(hist.get("temperature"), now), humidity_trend_30m=_trend(hist.get("humidity"), now),
         temp_flat_30m=sensor_stuck(_window(hist.get("temperature", []), now), _window(hist.get("humidity", []), now)),
         max_data_age_s=None if not isinstance(seen, (int, float)) else max(0.0, now.timestamp() - float(seen)),
+        lux_sensors=[num(k) for k in lux_keys] or None,
+        lux_sensors_stuck=[lux_stuck(_window(hist.get(k, []), now), _window(hist.get("led1", []), now),
+                                     [_window(hist.get(o, []), now) for o in lux_keys if o != k]) for k in lux_keys] or None,
+        sht_count=None if sht_count is None else int(round(sht_count)), sht_expected=sht_expected,
         **tc,
     )
 
@@ -338,6 +354,38 @@ class Collector:
         self.log_dir = Path(cfg.get("log_dir", "data/shadow"))
         self.models_dir = (cfg.get("laya") or {}).get("models_dir")
         self.window = int(cfg.get("history_window_min", 125))
+        self.profile_source = cfg.get("profile_source", "server")
+        if self.profile_source not in ("server", "file"):
+            raise ValueError("profile_source 는 server 또는 file: %r" % self.profile_source)
+        self._server_profiles = {}        # sn -> 마지막으로 받은 서버 범위
+        self._profile_note = {}           # sn -> 마지막으로 알린 (출처, 범위) — 바뀔 때만 한 줄 남김
+
+    def pick_profile(self, sn, auto):
+        """이번 판단에 쓸 작물 범위와 출처(server · server_cached · file)."""
+        why = None
+        if self.profile_source == "server":
+            crop = (auto or {}).get("crop")
+            if crop:
+                try:
+                    p = normalize_profile(crop, (auto or {}).get("crop_id") or crop.get("id"))
+                    self._server_profiles[sn] = p
+                    return p, "server", None
+                except (ValueError, TypeError, AttributeError) as e:
+                    why = "서버 crop 검사 실패: %s" % e
+            elif auto is None:
+                why = "auto 응답 없음"
+            else:
+                why = "서버 crop 없음(crop_invalid=%s)" % (auto.get("crop_invalid"),)
+            if sn in self._server_profiles:
+                return self._server_profiles[sn], "server_cached", why
+        return self.profile, "file", why
+
+    def _note_profile(self, sn, source, profile, why):
+        key = (source, json.dumps(profile_summary(profile), sort_keys=True))
+        if self._profile_note.get(sn) != key:
+            self._profile_note[sn] = key
+            self.log("[shadow] %s 작물 범위 %s %s %s%s" % (sn, source, profile.get("id"), key[1],
+                                                       (" — " + why) if why else ""))
 
     def _get(self, sn, leaf, errors, params=None):
         try:
@@ -369,11 +417,16 @@ class Collector:
             rec["skipped"] = "values 없음"
             rec["errors"] = errors
             return rec
+        profile, source, why = self.pick_profile(sn, auto)
+        self._note_profile(sn, source, profile, why)
         snap = build_snapshot(now, values, status, auto, (hist or {}).get("rows"), today)
-        state = build_state(snap, self.profile)
+        state = build_state(snap, profile)
+        rec["profile"] = {"source": source, "crop_id": profile.get("id"), "ranges": profile_summary(profile)}
+        if why:
+            rec["profile"]["note"] = why
         rec["snapshot"] = snap.to_dict()
         rec["state"] = state
-        rec["baseline"] = {q: labeler.HARD[q][1](snap, self.profile) for q in self.questions if q in labeler.HARD}
+        rec["baseline"] = {q: labeler.HARD[q][1](snap, profile) for q in self.questions if q in labeler.HARD}
         st = (auto or {}).get("state") or {}
         rec["autoctl"] = {"enabled": (auto or {}).get("enabled"), "crop_id": (auto or {}).get("crop_id"),
                           "phase": st.get("phase"), "rules": st.get("rules"), "alerts": st.get("alerts"),
@@ -451,6 +504,8 @@ def load_config(path, env=os.environ):
     api["instance"] = env.get("COLLECTOR_INSTANCE", api.get("instance") or "")
     if env.get("COLLECTOR_CUBES"):
         cfg["cubes"] = [s.strip() for s in env["COLLECTOR_CUBES"].split(",") if s.strip()]
+    if env.get("COLLECTOR_PROFILE_SOURCE"):    # 2026-12-03: server(기본, /auto 의 crop) | file(profiles/crops.json 만)
+        cfg["profile_source"] = env["COLLECTOR_PROFILE_SOURCE"].strip().lower()
     if env.get("COLLECTOR_LAYA") in ("0", "1"):
         cfg.setdefault("laya", {})["enabled"] = env["COLLECTOR_LAYA"] == "1"
     if env.get("COLLECTOR_LAYA_URL"):          # GPU 판 laya-edge 가 젯슨 호스트에서 돌 때 http://127.0.0.1:8000 (manual/03 §5)

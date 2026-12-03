@@ -35,6 +35,7 @@ class Fake(BaseHTTPRequestHandler):
     calls = []            # (method, path, auth)
     fail_401_once = False
     refresh_seen = []
+    crop = None           # /auto 의 crop (서버 작물 범위). None 이면 응답에 넣지 않음
 
     def _send(self, code, obj):
         b = json.dumps(obj).encode()
@@ -61,7 +62,8 @@ class Fake(BaseHTTPRequestHandler):
         if leaf == "status":
             return self._send(200, {"sn": "CUBE001", "status": {"air": 21000, "water": 11100}})
         if leaf == "auto":
-            return self._send(200, {"sn": "CUBE001", "enabled": True, "crop_id": "rose", "state": {
+            extra = {} if Fake.crop is None else {"crop": Fake.crop, "crop_invalid": None}
+            return self._send(200, {"sn": "CUBE001", "enabled": True, "crop_id": "rose", **extra, "state": {
                 "phase": "day", "rules": ["배기팬: 온도 높음"], "alerts": [], "paused": None, "last_eval": now - 5,
                 "last_action": {"t": now - 60, "sent": {"fan1": 33}, "result": "ok"},
                 "pump_count": 2, "pump_last_at": now - 75 * 60}})
@@ -118,6 +120,7 @@ class CollectorTest(unittest.TestCase):
         Fake.calls.clear()
         Fake.refresh_seen.clear()
         Fake.fail_401_once = False
+        Fake.crop = None
         self.env = {"SUPABASE_URL": self.base, "SUPABASE_ANON_KEY": "anon", "SUPABASE_REFRESH_TOKEN": "rt-1",
                     "LAYA_API_KEY": "k"}
 
@@ -164,6 +167,56 @@ class CollectorTest(unittest.TestCase):
         f = self.tmp / "logs" / "shadow-2026-11-27.jsonl"
         self.assertTrue(f.exists())
         self.assertEqual(json.loads(f.read_text(encoding="utf-8").splitlines()[0])["sn"], "CUBE001")
+
+    def test_profile_from_server_auto(self):
+        """2026-12-03: 작물 범위는 /auto 의 crop(서버 정본)을 쓴다 — 없으면 마지막 서버 값, 그것도 없으면 파일."""
+        server = json.loads(json.dumps({k: v for k, v in P.items()}))
+        server["temp_night"] = {"min": 20.0, "max": 30.0}
+        server["soil_moisture"] = {"min": 70.0, "max": 80.0}
+        server["source"] = "supabase"
+        logs = []
+        c = self._collector(laya=False)
+        c.log = logs.append
+        # 1) crop 없음 → 파일
+        rec = c.tick()[0]
+        self.assertEqual(rec["profile"]["source"], "file")
+        self.assertEqual(rec["profile"]["ranges"]["soil_moisture"], [P["soil_moisture"]["min"], P["soil_moisture"]["max"]])
+        # 2) crop 있음 → 서버 범위로 상태 문장·기준 판단
+        Fake.crop = server
+        rec = c.tick()[0]
+        self.assertEqual(rec["profile"]["source"], "server")
+        self.assertEqual(rec["profile"]["ranges"]["soil_moisture"], [70.0, 80.0])
+        self.assertEqual(rec["profile"]["ranges"]["temp_night"], [20.0, 30.0])
+        self.assertIn("below min 70.0", rec["state"]["soil"])
+        self.assertEqual(rec["baseline"]["irrigate_now"], "true")
+        # 3) 다시 crop 이 빠짐 → 마지막 서버 값 유지
+        Fake.crop = None
+        rec = c.tick()[0]
+        self.assertEqual(rec["profile"]["source"], "server_cached")
+        self.assertEqual(rec["profile"]["ranges"]["soil_moisture"], [70.0, 80.0])
+        self.assertIn("note", rec["profile"])
+        # 4) 잘못된 crop(min ≥ max) → 쓰지 않고 마지막 서버 값
+        bad = json.loads(json.dumps(server))
+        bad["soil_moisture"] = {"min": 80, "max": 70}
+        Fake.crop = bad
+        rec = c.tick()[0]
+        self.assertEqual(rec["profile"]["source"], "server_cached")
+        self.assertIn("검사 실패", rec["profile"]["note"])
+        # 범위·출처가 바뀔 때만 로그 한 줄 (file → server → server_cached, 4) 는 3) 과 같아 없음)
+        self.assertEqual(len([l for l in logs if "작물 범위" in l]), 3)
+        # 여전히 읽기만
+        self.assertTrue(all(m == "GET" for m, _, _ in Fake.calls))
+
+    def test_profile_source_file(self):
+        Fake.crop = {"bad": 1}
+        c = self._collector(laya=False)
+        c.profile_source = "file"
+        self.assertEqual(c.tick()[0]["profile"]["source"], "file")
+        cfg_file = self.tmp / "c.yaml"
+        cfg_file.write_text("api: {instance: x}\n", encoding="utf-8")
+        self.assertEqual(co.load_config(str(cfg_file), env={"COLLECTOR_PROFILE_SOURCE": "FILE"})["profile_source"], "file")
+        with self.assertRaises(ValueError):
+            co.Collector({"profile_source": "x"}, P, Q, api=None)
 
     def test_every_s_env_and_record(self):
         """2026-12-01: 주기를 COLLECTOR_EVERY_S 로 바꾸고, 줄마다 every_s 를 남긴다(plug-agent 가 시간으로 센다)."""

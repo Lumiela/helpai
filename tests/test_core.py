@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 핵심 모듈 시험 (의존성: pyyaml 만). 실행: python -m unittest discover -s tests -t .
-교사 라벨 기준 = 서버 api autoctl (docs/05). 장미 crops.json: 온도 22~30 · 습도 60~70 · 토양 30~60 · 조도 6000~12000 · 01:00~23:00.
+교사 라벨 기준 = 서버 api autoctl (docs/05). 장미 crops.json: 온도 낮 22~30 · 밤 20~30 · 습도 60~70 · 토양 70~80 · 조도 6000~12000 · 01:00~23:00 (2026-12-03 서버 변경 반영).
 """
 import json
 import random
@@ -22,7 +22,7 @@ NIGHT = datetime(2026, 6, 10, 23, 30)
 
 
 def snap(**kw):
-    base = dict(local_time=DAY, temperature=24.0, humidity=66.0, lux=8000, soil_moisture=45.0, soil_calibrated=True,
+    base = dict(local_time=DAY, temperature=24.0, humidity=66.0, lux=8000, soil_moisture=75.0, soil_calibrated=True,
                 led_pct=50, fan_pct=33, irrigations_today=0, minutes_since_irrigation=None,
                 temp_trend_30m=0.0, humidity_trend_30m=0.0, max_data_age_s=5)
     base.update(kw)
@@ -41,7 +41,8 @@ class ProfileTest(unittest.TestCase):
     def test_crops_json(self):
         self.assertEqual(P["temp_day"], {"min": 22.0, "max": 30.0})
         self.assertEqual(P["humidity_day"], {"min": 60.0, "max": 70.0})
-        self.assertEqual(P["soil_moisture"], {"min": 30.0, "max": 60.0})
+        self.assertEqual(P["temp_night"], {"min": 20.0, "max": 30.0})
+        self.assertEqual(P["soil_moisture"], {"min": 70.0, "max": 80.0})
         self.assertEqual((P["photoperiod"]["on_min"], P["photoperiod"]["off_min"]), (60, 1380))
 
     def test_photoperiod(self):
@@ -56,7 +57,7 @@ class FeatureTest(unittest.TestCase):
         st = build_state(snap(), P)
         self.assertEqual(list(st), ["crop", "time", "temperature", "humidity", "light", "soil", "irrigation", "fan",
                                     "data"])
-        self.assertEqual(FEATURE_VERSION, 4)
+        self.assertEqual(FEATURE_VERSION, 5)                 # r4: 개별 센서 (docs/04 §7)
 
     def test_sentences(self):
         self.assertIn("above max 30.0 by 1.2", build_state(snap(temperature=31.2), P)["temperature"])
@@ -140,7 +141,8 @@ class IrrigationTest(unittest.TestCase):
         self.assertEqual(hard("irrigate_now", soil_moisture=25.0, irrigations_today=1, minutes_since_irrigation=61),
                          "true")
         self.assertEqual(hard("irrigate_now", soil_moisture=25.0, pump_on=True), "false")
-        self.assertEqual(hard("irrigate_now", soil_moisture=45.0), "false")
+        self.assertEqual(hard("irrigate_now", soil_moisture=75.0), "false")
+        self.assertEqual(hard("irrigate_now", soil_moisture=66.0), "true")      # 12-03 범위: 옛 범위로는 과습, 새 범위로는 건조
         self.assertEqual(hard("irrigate_now", soil_moisture=25.0, local_time=NIGHT), "true")   # 하루 종일
 
 
@@ -148,7 +150,7 @@ class StressSuspectTest(unittest.TestCase):
     def test_stress(self):
         self.assertEqual(hard("plant_stress"), "none")
         self.assertEqual(hard("plant_stress", humidity=50.0), "mild")
-        self.assertEqual(hard("plant_stress", soil_moisture=70.0), "mild")
+        self.assertEqual(hard("plant_stress", soil_moisture=85.0), "mild")
         self.assertEqual(hard("plant_stress", lux=3000, led_pct=100), "mild")
         self.assertEqual(hard("plant_stress", temperature=31.0), "moderate")
         self.assertEqual(hard("plant_stress", soil_moisture=25.0, irrigations_today=4), "moderate")

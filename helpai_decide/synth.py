@@ -12,7 +12,7 @@ import random
 from datetime import datetime, timedelta
 
 from .features import FAN_STEPS, FAR_C, HUM_BAND, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN, Snapshot, TEMP_BAND
-from .profile import is_light_period, ranges_at
+from .profile import is_light_period, normalize_profile, ranges_at
 
 DEFAULTS = {
     "n": 20000,
@@ -26,6 +26,10 @@ DEFAULTS = {
     "year": 2026,
     "boundary_led_lux_n": 0,    # 기본 n 개 뒤에 붙이는 'LED 높음 + 조도 800~3,000' 행 (r2, docs/06 §5-4). 0 이면 r1 과 같다
     "temp_fault_n": 0,          # 그 뒤에 붙이는 규칙 밖 온도 이상 행 (r3, docs/04 §6). 0 이면 r2 와 같은 행
+    # r4 (FEATURE_VERSION 5, docs/07 r4) — 모두 따로 된 난수열이라 앞의 행은 그대로
+    "range_mix_n": 0,           # C3d: 행마다 작물 범위를 새로 뽑은 행 (seed + 3)
+    "sensor_fault_n": 0,        # C3c: 조도계 하나·모두 고장, 온습도계 일부·모두 응답 없음, 정상(개별 값 있음) (seed + 4)
+    "extreme_n": 0,             # C3b: LED 높음 + 조도 0 ~ 100, 토양 0/100, 습도 97 ~ 100, 불가능한 온도 (seed + 5)
 }
 # LED ≥ 80 % 일 때 조도 경계: 규칙 기준 LUX_LOW_UNDER_LED(1,000) 앞뒤와, 그 위 3,000 까지.
 # r1 합성 train 에서 낮 · LED ≥ 80 % · 조도 1,000~1,999 는 13 행뿐(밤 포함 34) → 실데이터(11-04~19, 조도 1,000~2,100)에서 헛경보.
@@ -33,6 +37,11 @@ BOUNDARY_LUX_CENTER, BOUNDARY_LUX_SD = 1000.0, 150.0
 BOUNDARY_LUX_RANGE = (800.0, 3000.0)
 # r3: 규칙 밖 온도 이상 (features.temp_context 의 결과 값을 직접 만든다 — 주입한 고장이 곧 정답)
 TEMP_FAULTS = ("temp_spike", "temp_humidity_mismatch", "temp_no_response")
+SENSOR_FAULTS = ("sensors_ok", "lux_one_error", "lux_one_none", "lux_one_stuck", "lux_all_failed", "sht_partial",
+                 "sht_none")
+EXTREMES = ("led_high_lux_dark", "soil_extreme", "humidity_full", "temp_impossible")
+LUX_ERROR_VALUE = 54612.5       # BH1750 읽기 실패 (65535 / 1.2) — 12-03 실기록의 값
+SHT_N = 3                       # CUBE001 온습도계 수
 ANOMALIES = ("stuck_temperature", "no_rise_after_watering", "led_high_lux_low", "stale", "missing_reading",
              "soil_sensor_error")
 
@@ -170,21 +179,123 @@ def sample_temp_fault(rng, profile, cfg):
     return snap, kind
 
 
-def generate(profile, cfg=None):
-    """(Snapshot, scenario) 를 n 개 (+ boundary_led_lux_n 개 + temp_fault_n 개) 내놓는 생성기.
-    보강 행은 **따로 된 난수열(seed + 1)** 로 만들어 기본 n 개는 보강이 있든 없든 똑같다."""
+def random_profile(rng, base):
+    """C3d: 작물 범위를 새로 뽑는다 — 범위가 바뀌어도(12-03 서버 변경처럼) 다시 학습하지 않게.
+    폭은 실제 작물표에 있을 만한 값. 광주기는 절반은 그대로, 절반은 켜는 시각 0 ~ 8 시 · 끄는 시각 16 ~ 23 시."""
+    ri = rng.randint
+    td_lo = ri(16, 26)
+    td_hi = td_lo + ri(4, 10)
+    tn_lo = td_lo - ri(0, 5)
+    tn_hi = max(tn_lo + 3, td_hi - ri(0, 3))
+    h_lo = ri(40, 70)
+    h_hi = min(95, h_lo + ri(8, 25))
+    if rng.random() < 0.7:
+        hn_lo, hn_hi = h_lo, h_hi
+    else:
+        hn_lo = max(20, h_lo + ri(-5, 5))
+        hn_hi = min(98, max(hn_lo + 5, h_hi + ri(-5, 5)))
+    m_lo = ri(20, 75)
+    m_hi = min(95, m_lo + ri(8, 40))
+    l_lo = ri(30, 100) * 100
+    l_hi = l_lo + ri(30, 100) * 100
+    pp = dict(base["photoperiod"])
+    if rng.random() < 0.5:
+        pp = {"on": "%02d:00" % ri(0, 8), "off": "%02d:00" % ri(16, 23)}
+    d = {"id": base.get("id"), "name": base.get("name"), "source": "synth range mix",
+         "temp_day": {"min": td_lo, "max": td_hi}, "temp_night": {"min": tn_lo, "max": tn_hi},
+         "humidity_day": {"min": h_lo, "max": h_hi}, "humidity_night": {"min": hn_lo, "max": hn_hi},
+         "soil_moisture": {"min": m_lo, "max": m_hi}, "lux_day": {"min": l_lo, "max": l_hi},
+         "photoperiod": {"on": pp["on"], "off": pp["off"]}}
+    return normalize_profile(d, base.get("id"))
+
+
+def sample_sensor_fault(rng, profile, cfg):
+    """C3c: 보통 행(다른 이상·누락 없음)에 개별 센서 상태를 얹는다. 펌웨어 평균(lux)은 실제처럼 고장 값까지 섞어 만든다."""
+    c = dict(cfg, anomaly_rate=0.0, missing_rate=0.0)
+    snap, _ = sample_snapshot(rng, profile, c)
+    kind = rng.choice(SENSOR_FAULTS)
+    L = snap.lux
+    v = [round(L * rng.uniform(0.9, 1.1), 1) for _ in range(2)]
+    stuck = [False, False]
+    i = rng.randrange(2)
+    lux = round((v[0] + v[1]) / 2, 1)
+    snap.sht_expected, snap.sht_count = SHT_N, SHT_N
+    if kind == "lux_one_error":                              # 12-03 조도 튐: 오류값이 남은 센서와 평균됨
+        v[i] = LUX_ERROR_VALUE
+        lux = round((v[0] + v[1]) / 2, 1)
+    elif kind == "lux_one_none":                             # 펌웨어는 응답한 센서만 평균
+        v[i] = None
+        lux = v[1 - i]
+    elif kind == "lux_one_stuck":                            # 같은 값에 굳음 (≥ 1 lux)
+        v[i] = float(round(rng.uniform(50, 20000)))
+        stuck[i] = True
+        lux = round((v[0] + v[1]) / 2, 1)
+    elif kind == "lux_all_failed":
+        pat = rng.choice(("none", "error", "mixed"))
+        if pat == "none":
+            v, lux = [None, None], None
+        elif pat == "error":
+            v, lux = [LUX_ERROR_VALUE, LUX_ERROR_VALUE], LUX_ERROR_VALUE
+        else:
+            v = [None, None]
+            v[i] = LUX_ERROR_VALUE
+            lux = LUX_ERROR_VALUE
+    elif kind == "sht_partial":                              # 펌웨어는 응답한 온습도계만 평균 — 값은 그대로
+        snap.sht_count = rng.choice((1, 2))
+    elif kind == "sht_none":
+        snap.sht_count = 0
+        snap.temperature = snap.humidity = None
+        snap.temp_trend_30m = snap.humidity_trend_30m = None
+    snap.lux_sensors, snap.lux_sensors_stuck, snap.lux = v, stuck, lux
+    return snap, kind
+
+
+def sample_extreme(rng, profile, cfg):
+    """C3b: 학습에 없던 극단값 (r3 값만 바꿔 묻기에서 빈 곳)."""
+    kind = rng.choice(EXTREMES)
+    c = dict(cfg, anomaly_rate=0.0, missing_rate=0.0)
+    if kind == "led_high_lux_dark":
+        c.update(night_frac=0.0, midnight_frac=0.0)
+    snap, _ = sample_snapshot(rng, profile, c)
+    if kind == "led_high_lux_dark":                          # r3 약점: 조도계 고장(LED 100 %, 조도 0)
+        snap.led_pct = rng.choice((80, 90, 100, 100))
+        snap.lux = float(round(rng.uniform(0, 100)))
+    elif kind == "soil_extreme":
+        snap.soil_moisture = rng.choice((0.0, 100.0, round(rng.uniform(0, 3), 1), round(rng.uniform(97, 100), 1)))
+        snap.soil_calibrated, snap.soil_sensor_ok = True, True
+    elif kind == "humidity_full":
+        snap.humidity = 100.0 if rng.random() < 0.5 else round(rng.uniform(97, 100), 1)
+    else:                                                    # SHT45 오류값 −45 · 130 °C 와 그 밖의 불가능한 값
+        snap.temperature = rng.choice((-45.0, 130.0, round(rng.uniform(-40, -10.5), 1), round(rng.uniform(60.5, 125), 1)))
+    return snap, kind
+
+
+def generate3(profile, cfg=None):
+    """(Snapshot, scenario, 그 행의 작물 범위) 를 내놓는다. 기본 n 개 + 보강 블록(각각 따로 된 난수열 —
+    앞의 행은 보강이 있든 없든 똑같다): LED·조도 경계(seed + 1) · 온도 이상(+ 2) · 범위 섞기(+ 3) · 센서 고장(+ 4) · 극단값(+ 5)."""
     c = dict(DEFAULTS)
     c.update(cfg or {})
-    rng = random.Random(c["seed"])
+    seed = int(c["seed"])
+    rng = random.Random(seed)
     for _ in range(int(c["n"])):
-        yield sample_snapshot(rng, profile, c)
-    nb = int(c.get("boundary_led_lux_n") or 0)
-    if nb:
-        rng2 = random.Random(int(c["seed"]) + 1)
-        for _ in range(nb):
-            yield sample_led_lux_boundary(rng2, profile, c)
-    nf = int(c.get("temp_fault_n") or 0)
-    if nf:
-        rng3 = random.Random(int(c["seed"]) + 2)              # 따로 된 난수열 — 앞의 행은 그대로
-        for _ in range(nf):
-            yield sample_temp_fault(rng3, profile, c)
+        yield sample_snapshot(rng, profile, c) + (profile,)
+    blocks = (("boundary_led_lux_n", 1, sample_led_lux_boundary), ("temp_fault_n", 2, sample_temp_fault),
+              ("range_mix_n", 3, None), ("sensor_fault_n", 4, sample_sensor_fault), ("extreme_n", 5, sample_extreme))
+    for key, off, fn in blocks:
+        k = int(c.get(key) or 0)
+        if not k:
+            continue
+        r = random.Random(seed + off)
+        for _ in range(k):
+            if fn is None:
+                var = random_profile(r, profile)
+                snap, _ = sample_snapshot(r, var, c)
+                yield snap, "range_mix", var
+            else:
+                yield fn(r, profile, c) + (profile,)
+
+
+def generate(profile, cfg=None):
+    """(Snapshot, scenario) — generate3 에서 범위를 뺀 것 (범위 섞기 행의 정답은 generate3 의 범위로 매긴다)."""
+    for snap, scenario, _ in generate3(profile, cfg):
+        yield snap, scenario

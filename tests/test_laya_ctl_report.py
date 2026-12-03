@@ -54,5 +54,18 @@ class LayaCtlReportTest(unittest.TestCase):
         self.assertTrue(runs[-1].get("ongoing"))
 
 
+
+    def test_profile_source_and_changes(self):
+        """2026-12-03: 수집기가 어느 범위로 문장을 만들었나 (server · server_cached · file · 옛 수집기)."""
+        old = {"soil_moisture": [30.0, 60.0]}
+        new = {"soil_moisture": [70.0, 80.0]}
+        rows = [row(0), row(1), row(2), row(3)]
+        rows[1]["profile"] = {"source": "file", "ranges": old}
+        rows[2]["profile"] = {"source": "server", "ranges": new}
+        rows[3]["profile"] = {"source": "server", "ranges": new}
+        s = rep.analyze(rows)["summary"]
+        self.assertEqual(s["profile_source"], {"없음(12-03 전 수집기)": 1, "file": 1, "server": 2})
+        self.assertEqual([c["ranges"] for c in s["profile_changes"]], [old, new])
+
 if __name__ == "__main__":
     unittest.main()

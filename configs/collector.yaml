@@ -18,6 +18,8 @@ auth:                     # 서버는 Supabase 로그인 토큰(JWT)을 받는�
 cubes: [CUBE001]          # autoctl 과 같이 큐브 단위
 every_s: 60                # 환경변수 COLLECTOR_EVERY_S(10 ~ 90) 가 우선 — 줄마다 every_s 로 남는다 (reports/2026-11-30_r3/jetson/RESOURCE_1201.md)
 history_window_min: 125   # 30 분 추세 + 60·120 분 온습도 변화(FEATURE_VERSION 4) + 여유
+profile_source: server    # 작물 범위: server = /auto 응답의 crop(서버 Supabase 정본, 바뀌면 바로 따라감) · file = profiles/crops.json 만.
+                          # 환경변수 COLLECTOR_PROFILE_SOURCE 가 우선. server 인데 crop 이 없으면 마지막 서버 값 → 파일 (2026-12-03)
 
 laya:
   enabled: true           # 묶음이 아직 없으면 false — 기준 판단·autoctl 만 기록한다
