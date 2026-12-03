@@ -717,6 +717,12 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
   .dk-status .dk-tiles { gap: 6px; }
   .dk-status .dk-tile { padding: 7px 11px; }
   .dk-status .dk-tile b { font-size: 16px; }
+  /* 2026-12-03: 흙 pH 칸은 한 줄로(이름 · 막대 · 값). 산성/중성/알칼리 글자는 뺀다 */
+  .dk-status .dk-tile-ph { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+  .dk-tile-ph .dk-ph-row { display: contents; }
+  .dk-tile-ph .dk-ph-row b { order: 3; }
+  .dk-tile-ph .dk-ph-mini { order: 2; margin-top: 0; }
+  .dk-tile-ph .dk-ph-mini-scale { display: none; }
 }
 @media (min-width: 1024px) and (max-height: 760px) {
   .dk-trend-read small { display: none; }
