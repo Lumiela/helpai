@@ -1,0 +1,343 @@
+{
+ "summary": {
+  "source": "InfluxDB sensors, measurement mqtt, cube CUBE001, field lux > 15000 (5 s raw)",
+  "range_kst": "2026-11-29 00:00 ~ 2026-12-03 09:25",
+  "samples": 95,
+  "runs": 26,
+  "single_sample_runs": 15,
+  "lux_range": [
+   28241.2,
+   31042.1
+  ],
+  "day_runs": 26,
+  "night_runs": 0,
+  "day_runs_followed_by_led_decrease": 15
+ },
+ "runs": [
+  {
+   "start_kst": "2026-11-30 17:51:51",
+   "end_kst": "2026-11-30 17:51:51",
+   "samples": 1,
+   "lux_min": 30992.1,
+   "lux_max": 30992.1,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-11-30 22:06:23",
+   "end_kst": "2026-11-30 22:06:23",
+   "samples": 1,
+   "lux_min": 30888.7,
+   "lux_max": 30888.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-11-30 22:08:38",
+   "end_kst": "2026-11-30 22:08:38",
+   "samples": 1,
+   "lux_min": 30132.1,
+   "lux_max": 30132.1,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-11-30 22:21:43",
+   "end_kst": "2026-11-30 22:21:43",
+   "samples": 1,
+   "lux_min": 30883.7,
+   "lux_max": 30883.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-11-30 22:23:48",
+   "end_kst": "2026-11-30 22:23:48",
+   "samples": 1,
+   "lux_min": 30888.7,
+   "lux_max": 30888.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-12-01 09:18:33",
+   "end_kst": "2026-12-01 09:18:33",
+   "samples": 1,
+   "lux_min": 30882.5,
+   "lux_max": 30882.5,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "09:18:38",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-01 09:31:08",
+   "end_kst": "2026-12-01 09:31:08",
+   "samples": 1,
+   "lux_min": 31008.3,
+   "lux_max": 31008.3,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-12-01 09:40:38",
+   "end_kst": "2026-12-01 09:40:38",
+   "samples": 1,
+   "lux_min": 30989.2,
+   "lux_max": 30989.2,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "09:40:58",
+     "delta": -10.0
+    },
+    {
+     "t": "09:41:08",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-01 09:40:53",
+   "end_kst": "2026-12-01 09:41:18",
+   "samples": 5,
+   "lux_min": 29636.7,
+   "lux_max": 30992.9,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "09:40:58",
+     "delta": -10.0
+    },
+    {
+     "t": "09:41:08",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-01 09:58:03",
+   "end_kst": "2026-12-01 09:58:03",
+   "samples": 1,
+   "lux_min": 31042.1,
+   "lux_max": 31042.1,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "09:58:08",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-01 10:53:58",
+   "end_kst": "2026-12-01 10:53:58",
+   "samples": 1,
+   "lux_min": 30864.6,
+   "lux_max": 30864.6,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-12-02 18:48:09",
+   "end_kst": "2026-12-02 18:48:09",
+   "samples": 1,
+   "lux_min": 30910.8,
+   "lux_max": 30910.8,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-12-03 02:15:13",
+   "end_kst": "2026-12-03 02:15:13",
+   "samples": 1,
+   "lux_min": 30830.0,
+   "lux_max": 30830.0,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-12-03 03:47:53",
+   "end_kst": "2026-12-03 03:48:03",
+   "samples": 3,
+   "lux_min": 30825.0,
+   "lux_max": 30826.2,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "03:48:43",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 03:48:23",
+   "end_kst": "2026-12-03 03:48:38",
+   "samples": 4,
+   "lux_min": 30825.4,
+   "lux_max": 30831.2,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "03:48:43",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 03:49:38",
+   "end_kst": "2026-12-03 03:50:03",
+   "samples": 6,
+   "lux_min": 30122.5,
+   "lux_max": 30129.6,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "03:50:43",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 03:50:23",
+   "end_kst": "2026-12-03 03:50:53",
+   "samples": 5,
+   "lux_min": 29528.3,
+   "lux_max": 30131.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "03:50:43",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 07:46:08",
+   "end_kst": "2026-12-03 07:46:08",
+   "samples": 1,
+   "lux_min": 30922.5,
+   "lux_max": 30922.5,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-12-03 07:47:58",
+   "end_kst": "2026-12-03 07:48:18",
+   "samples": 5,
+   "lux_min": 30202.1,
+   "lux_max": 30923.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": []
+  },
+  {
+   "start_kst": "2026-12-03 07:48:58",
+   "end_kst": "2026-12-03 07:49:18",
+   "samples": 5,
+   "lux_min": 30922.1,
+   "lux_max": 30923.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "07:49:53",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 07:49:38",
+   "end_kst": "2026-12-03 07:49:43",
+   "samples": 2,
+   "lux_min": 30924.2,
+   "lux_max": 30924.2,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "07:49:53",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 07:49:58",
+   "end_kst": "2026-12-03 07:51:03",
+   "samples": 14,
+   "lux_min": 29085.4,
+   "lux_max": 30216.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "07:50:53",
+     "delta": -10.0
+    },
+    {
+     "t": "07:51:03",
+     "delta": -10.0
+    },
+    {
+     "t": "07:51:23",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 07:51:18",
+   "end_kst": "2026-12-03 07:51:18",
+   "samples": 1,
+   "lux_min": 29091.2,
+   "lux_max": 29091.2,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "07:51:23",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 07:52:23",
+   "end_kst": "2026-12-03 07:52:23",
+   "samples": 1,
+   "lux_min": 28634.2,
+   "lux_max": 28634.2,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "07:52:53",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 07:52:38",
+   "end_kst": "2026-12-03 07:53:03",
+   "samples": 6,
+   "lux_min": 28241.2,
+   "lux_max": 28637.9,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "07:52:53",
+     "delta": -10.0
+    }
+   ]
+  },
+  {
+   "start_kst": "2026-12-03 07:53:23",
+   "end_kst": "2026-12-03 07:55:33",
+   "samples": 25,
+   "lux_min": 28244.2,
+   "lux_max": 28651.7,
+   "photoperiod": "day",
+   "led_decrease_within_60s": [
+    {
+     "t": "07:54:53",
+     "delta": -10.0
+    }
+   ]
+  }
+ ]
+}
