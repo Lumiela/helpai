@@ -15,7 +15,7 @@
 
 import { instanceFromPath, instanceHome } from './instancePath';
 
-export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab' | 'camera' | 'growth' | 'edge';
+export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab' | 'camera' | 'growth' | 'edge' | 'cells';
 
 const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = {
   actuators: 'presets',
@@ -27,6 +27,7 @@ const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = 
   camera: 'camera',
   growth: 'report', // 2026-12-01 생육 리포트 페이지
   edge: 'edge', // 2026-12-02 젯슨 엣지 서버(개발자 도구가 켜졌을 때만)
+  cells: 'cells', // 2026-12-02 칸 판별기 · 높이 모듈 설정(개발자)
 };
 
 const SEGMENT_TAB: Record<string, TabId> = Object.fromEntries(

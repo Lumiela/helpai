@@ -28,6 +28,7 @@ import { InstancePanel } from './components/InstancePanel';
 import { CameraLab } from './components/CameraLab';
 import { GrowthReportPage } from './desk/GrowthReportPage';
 import { CubeSelectScreen } from './desk/CubeSelectScreen';
+import { CellEditorPage } from './desk/CellEditorPage';
 import { DevUnlockDialog } from './desk/DevUnlockDialog';
 import { devGate, isUnlocked, normalizeHash } from './lib/devAuth';
 import { ReportsPanel } from './components/ReportsPanel';
@@ -220,7 +221,7 @@ export default function App() {
     } catch {
       // 저장 공간을 못 쓰는 환경에서는 설정을 기억하지 않는다.
     }
-    if (!devMode && (activeTab === 'notification-lab' || activeTab === 'reports')) setActiveTab('overview');
+    if (!devMode && (activeTab === 'notification-lab' || activeTab === 'reports' || activeTab === 'cells')) setActiveTab('overview');
     // 알림 API 테스트도 개발자 도구일 때만(꺼져 있으면 주소로 들어와도 Home 으로)
     if ((activeTab === 'notify-lab' || activeTab === 'edge') && !devMode) setActiveTab('overview');
   }, [devMode, activeTab, setActiveTab]);
@@ -811,6 +812,9 @@ export default function App() {
         {activeTab === 'growth' && (authed ? <GrowthReportPage zones={zones} /> : (
           <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
         ))}
+
+        {/* 2026-12-02 미리보기: 칸 판별기 · 높이 모듈 설정(개발자 도구) */}
+        {activeTab === 'cells' && devMode && <CellEditorPage zones={zones} />}
 
         {activeTab === 'camera' && (authed ? <CameraLab cubes={cubes} admin={false} /> : (
           <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
