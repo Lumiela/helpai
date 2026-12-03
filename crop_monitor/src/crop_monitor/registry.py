@@ -74,7 +74,9 @@ def height_config() -> HeightConfig:
     h.pop("autocalib", None)  # 보정 관리 설정은 calibration.manager.load_config() 가 읽음
     if h.get("calib"):
         h["calib"] = resolve(h["calib"])
-    return HeightConfig(**h)
+    # 2026-12-03: run.py --from-api 이면 서버(api)에 큐브별로 저장된 높이 계산 켜기 · 지금 보정으로 덮음 (crop_monitor.cube_settings)
+    from crop_monitor import cube_settings
+    return HeightConfig(**cube_settings.apply_height(h))
 
 
 def clear_caches() -> None:

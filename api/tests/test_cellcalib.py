@@ -196,6 +196,46 @@ class TestSave(_Patched):
             cellcalib.save("jetson-01", "CUBE001", 3, None, PLANTS, None, None, None)
 
 
+class TestSeed(_Patched):
+    def test_seed_calibrations_and_settings_once(self):
+        import base64
+        from app import cellcalib_seed
+        buf = io.BytesIO()
+        np.savez(buf, K1=np.eye(3), size=np.array([640, 480]))
+        npz = buf.getvalue()
+        self.fake.t["cubes"] = [{"sn": "CUBE001", "instance_id": "jetson-01"}]
+        data = {"source": "네이버 crop_monitor 설정", "holes": {"CL": HOLES, "CR": HOLES}, "plants": PLANTS,
+                "height_enabled": False, "current": "20261130T130852_A",
+                "calibrations": [{"id": "20261127T110958_initial", "meta": {"source": "initial"}, "report": None,
+                                  "npz_b64": base64.b64encode(npz).decode()},
+                                 {"id": "20261130T130852_A", "meta": {"source": "A", "baseline_mm": 36.5}, "report": {"x": 1},
+                                  "npz_b64": base64.b64encode(npz).decode()}]}
+        saved = supa.ENABLED
+        supa.ENABLED = True
+        try:
+            with self.assertRaises(SystemExit):                    # 다른 인스턴스
+                cellcalib_seed.seed("jetson-02", "CUBE001", data)
+            r = cellcalib_seed.seed("jetson-01", "CUBE001", data)
+            with self.assertRaises(SystemExit):                    # 두 번째는 덮어쓰지 않음
+                cellcalib_seed.seed("jetson-01", "CUBE001", data)
+        finally:
+            supa.ENABLED = saved
+        self.assertEqual(r["calibrations_added"], ["20261127T110958_initial", "20261130T130852_A"])
+        s = r["settings"]
+        self.assertEqual((s["version"], s["calib_id"], s["height_enabled"]), (1, "20261130T130852_A", False))
+        h = self.fake.select("cube_cell_settings_history", {})
+        self.assertEqual(len(h), 1)
+        self.assertEqual(h[0]["changed"], ["seed"])
+        self.assertEqual(h[0]["after"]["seed"]["calib"], "20261130T130852_A")
+        self.assertTrue(h[0]["note"].startswith("처음 값: 네이버"))
+        rows = self.fake.select("stereo_calibrations", {"id": "eq.20261130T130852_A"})
+        self.assertEqual(supa.bytea_bytes(rows[0]["npz"]), npz)
+        self.assertEqual(rows[0]["meta"]["id"], "20261130T130852_A")
+        cal = cellcalib.calib_view("jetson-01", "CUBE001")
+        self.assertEqual([x["id"] for x in cal["history"]], ["20261130T130852_A", "20261127T110958_initial"])
+        self.assertEqual([x["current"] for x in cal["history"]], [True, False])
+
+
 class TestRoutes(_Patched):
     @classmethod
     def setUpClass(cls):

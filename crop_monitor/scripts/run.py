@@ -93,7 +93,16 @@ def main() -> None:
         out.mkdir(parents=True, exist_ok=True)
 
     if args.from_api:
-        images = _images_from_api(args.since, out or PROJECT_ROOT / "out" / "api_inputs" / stamp)
+        work = out or PROJECT_ROOT / "out" / "api_inputs" / stamp
+        # 2026-12-03: 서버 사진이면 같은 큐브의 칸 · 높이 설정(대시보드 "칸 · 높이 설정", Supabase)도 api 에서 받아 씀
+        from crop_monitor import cube_settings
+        s = cube_settings.load_from_api(work)
+        if s["source"] == "api":
+            print(f"칸 · 높이 설정: 서버(api) {s['cube']} 버전 {s['version']} · 높이 계산 {'켜짐' if s['height_enabled'] else '꺼짐'}"
+                  f" · 보정 {s['calib_id'] or '설정 파일'}" + (f" ({s['reason']})" if s["reason"] else ""))
+        else:
+            print(f"칸 · 높이 설정: 설정 파일 ({s['reason']})")
+        images = _images_from_api(args.since, work)
     else:
         images = {"CL": args.CL, "CR": args.CR}
 
