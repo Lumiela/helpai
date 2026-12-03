@@ -7,6 +7,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+# 2026-12-03 칸·높이 설정의 계산 코드(팀원 보정 스튜디오 crop_monitor 복사본, 출처는 crop_monitor/README.md)
+COPY crop_monitor ./crop_monitor
+ENV PYTHONPATH=/app/crop_monitor/src CROP_MONITOR_ROOT=/app/crop_monitor
 
 # 8000 은 nginx(web) 가 내부망에서 붙는 포트. 호스트로는 내보내지 않는다.
 EXPOSE 8000

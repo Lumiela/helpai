@@ -64,4 +64,6 @@ def save_holes(cfg, cam: str, holes: dict, header: str = "") -> Path:
 def load_config(path="config/rose/growth.yaml"):
     cfg = load_yaml(resolve(path))
     cfg["holes"] = _load_holes(cfg)
-    return cfg
+    # 2026-12-03: run.py --from-api 이면 서버(api)에 큐브별로 저장된 구멍 위치 · 식물 표로 덮음 (crop_monitor.cube_settings)
+    from crop_monitor import cube_settings
+    return cube_settings.apply_growth(cfg)

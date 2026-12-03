@@ -74,9 +74,9 @@ import hmac
 from fastapi import Request
 from fastapi.responses import FileResponse
 
-from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, crops, edge, leafdx, provision, registry, report, supa, writer
+from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, crops, edge, leafdx, provision, registry, report, supa, writer
 
-VERSION = "0.9.16"  # 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
+VERSION = "0.9.17"  # 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
 # 0.9.14 = 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
 # 0.9.13 = 2026-12-01: Laya 제어 — 자동 제어가 켜진 큐브에서 쓸 수 있는 Laya 답(수집기 기록, 90초 안)이 있으면 배기팬·LED·급수를 Laya 가 판단(확신 낮은 항목은 규칙, 데이터 이상이면 출력 유지, 안전 한도는 코드), 답이 없으면 규칙(app/laya.py·autoctl.py). 0.9.12 2026-11-30: 플러그 값을 kind=data · 필드 plug_<이름> 으로(그라파나 '자동 추가 필드' 행에 저절로). 0.9.11 2026-11-30: 큐브 전원 플러그 값(전력·전압·전류·켜짐·누적 전력량·온도·긴급 정지·버튼 이벤트·접속)을 InfluxDB 에(kind=plug). 0.9.10 2026-11-30: 플러그 첫 설정 — 설정 보드에 notify/plug_setup 보내기(대시보드 '플러그 추가'), 설정 보드 결과(<큐브>-AP/plug_setup) 보관·조회
 # 0.9.9 = 2026-11-28: 다른 값에서 나오는 칸 빼기(SQL v9 — 리포트 회차 날짜·간격·시작 시각·진행 단계·재료 크기·덮어쓴 횟수, 재료 크기, 잎 판정 촬영 계기·원본, 높이 꼭대기·중앙, 큐브 자동 관수, InfluxDB topic·host 태그)
@@ -549,6 +549,7 @@ async def lifespan(app):
 
 app = FastAPI(title="smartcube-api", version=VERSION, lifespan=lifespan)
 app.include_router(report.router)   # AI 리포트(2026-10-07 젯슨 작성 방식, app/report.py)
+app.include_router(cellcalib.router)   # 칸·높이 설정(2026-12-03, app/cellcalib.py)
 
 
 # ── 브로커 계정 확인(백그라운드) ──
@@ -777,7 +778,7 @@ def _instance_status(iid):
             "camera": camera.status(), "cameras": {cam: camera.info(cam) for cam in registry.cameras_of(iid)},
             "auto": autoctl.status(),
             "report": report.status(),
-            "leafdx": leafdx.stats, "supabase": supa.stats, "crops": crops.status(),
+            "leafdx": leafdx.stats, "cellcalib": cellcalib.stats, "supabase": supa.stats, "crops": crops.status(),
             "provision": provision.status(),
             "sse_subscribers": {sn: len(q) for sn, q in _subs.items() if sn in sns}}
 
