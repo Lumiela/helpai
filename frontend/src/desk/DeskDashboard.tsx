@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
-  Bell, ChevronDown, ChevronRight, Droplets, Fan, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
+  Bell, ChevronDown, ChevronRight, Droplets, Fan, Home, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
   Sprout, Waves, Wind, ArrowUpRight, Printer, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
   Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText, Router, Wrench, Bot, Grid3x3,
 } from 'lucide-react';
@@ -111,7 +111,9 @@ const reportedOf = (a: ActuatorState, k: DeviceKey): number | boolean =>
 export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   const zone = p.zones.find((z) => z.id === p.zoneId) ?? p.zones[0] ?? null;
   const a = zone ? p.reported[zone.id] ?? DEFAULT_ACTUATOR : DEFAULT_ACTUATOR;
-  const [view, setView] = useState<'cube' | 'analysis'>('cube');
+  // 기능 페이지 왼쪽 메뉴의 '기록'은 state.view 로 바로 기록(그래프) 화면을 연다
+  const loc = useLocation();
+  const [view, setView] = useState<'cube' | 'analysis'>(() => ((loc.state as { view?: string } | null)?.view === 'analysis' ? 'analysis' : 'cube'));
   const [drawer, setDrawer] = useState(false);
   const [camera, setCamera] = useState(false);
   const [query, setQuery] = useState('');
@@ -163,7 +165,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
         <TopBar {...p} zone={zone} view={view} onView={setView} query={query} onQuery={setQuery}
           onSearch={() => { if (hit('조명', '팬', '바람', '급수', '물', '환기', '조작')) setDrawer(true); }} />
         <div className="dk-body">
-          <Rail items={p.menu} onControls={() => setDrawer(true)} devMode={p.devMode} onToggleDev={p.onToggleDev} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
+          <Rail view={view} onView={setView} items={p.menu} onControls={() => setDrawer(true)} devMode={p.devMode} onToggleDev={p.onToggleDev} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
           <main className="dk-main">
             {view === 'cube'
               ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => setDrawer(true)} crops={p.crops} canControl={p.canControl} onSetCrop={(id) => p.onSetCrop(zone.id, id)}
@@ -212,19 +214,15 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
 
 // ---------- 상단 바 ----------
 const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | 'analysis'; onView: (v: 'cube' | 'analysis') => void; query: string; onQuery: (q: string) => void; onSearch: () => void }> = ({
-  view, onView, query, onQuery, onSearch, alertsCount, menu, userEmail, onEmergencyStop, canControl, zones, zone, onSelectZone,
+  view, alertsCount, menu, userEmail, onEmergencyStop, canControl, zones, zone, onSelectZone,
 }) => {
   const logsHref = menu.find((x) => x.key === 'logs')?.to;
   return (
   <header className="dk-top">
     <span className="dk-logo" aria-label="스마트큐브"><Sprout aria-hidden="true" /></span>
-    <div className="dk-tabs" role="tablist" aria-label="화면">
-      <button type="button" role="tab" aria-selected={view === 'analysis'} className={view === 'analysis' ? 'is-on' : ''} onClick={() => onView('analysis')}>
-        {view === 'analysis' && <span className="dk-tab-dot" aria-hidden="true" />}분석
-      </button>
-      <button type="button" role="tab" aria-selected={view === 'cube'} className={view === 'cube' ? 'is-on' : ''} onClick={() => onView('cube')}>
-        {view === 'cube' && <span className="dk-tab-dot" aria-hidden="true" />}내 큐브
-      </button>
+    {/* 2026-12-03 사용자 결정: 기록 · 내 큐브 고르기는 왼쪽 메뉴로. 위에는 지금 화면 이름만. '분석' → '기록'(모바일 앱과 같은 이름) */}
+    <div className="dk-tabs" aria-label="지금 화면">
+      <span className="dk-tab-link is-on" aria-current="page"><span className="dk-tab-dot" aria-hidden="true" />{view === 'analysis' ? '기록' : '내 큐브'}</span>
     </div>
     <div className="dk-top-right">
       {/* 2026-11-30 사용자 결정: 검색창 없앰 */}
@@ -251,15 +249,18 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
 
 // ---------- 왼쪽 아이콘 레일 (640px 미만에서는 하단 탭 바) ----------
 // 2026-11-30 사용자 결정: 평소엔 아이콘만, 마우스를 올리면 이름이 펼쳐진다(내용을 밀지 않고 위에 겹쳐서).
-// 내 큐브 · 분석은 위 탭에 있으므로 여기서 뺐고, 메뉴 서랍을 거치지 않고 기능 페이지로 바로 간다.
+// 2026-12-03: 내 큐브(집) · 기록을 맨 위에 두고, 그 아래 조작 · 기능 페이지로 바로 간다.
 const RAIL_ICON: Partial<Record<string, React.ElementType>> = {
   growth: NotebookText, cells: Grid3x3, devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical, edge: Router,
 };
-const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; devMode: boolean; onToggleDev: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
-  items, onControls, devMode, onToggleDev, canSignOut, onSignOut,
+const Rail: React.FC<{ view: 'cube' | 'analysis'; onView: (v: 'cube' | 'analysis') => void; items: AppMenuItem[]; onControls: () => void; devMode: boolean; onToggleDev: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
+  view, onView, items, onControls, devMode, onToggleDev, canSignOut, onSignOut,
 }) => (
   <nav className="dk-rail dk-rail-x" aria-label="주 메뉴">
     <div className="dk-rail-in">
+      <button type="button" className={`dk-rail-btn ${view === 'cube' ? 'is-on' : ''}`} aria-current={view === 'cube' ? 'page' : undefined} onClick={() => onView('cube')}><Home aria-hidden="true" /><span>내 큐브</span></button>
+      <button type="button" className={`dk-rail-btn ${view === 'analysis' ? 'is-on' : ''}`} aria-current={view === 'analysis' ? 'page' : undefined} onClick={() => onView('analysis')}><LineChart aria-hidden="true" /><span>기록</span></button>
+      <span className="dk-rail-sep" aria-hidden="true" />
       <button type="button" className="dk-rail-btn dk-rail-ctl" onClick={onControls}><SlidersHorizontal aria-hidden="true" /><span>조작</span></button>
       <span className="dk-rail-sep" aria-hidden="true" />
       {/* 알림 이력은 오른쪽 위 종 아이콘(확인할 알림 수 표시)에 있으므로 왼쪽 줄에서는 뺀다(2026-11-30 중복 정리) */}

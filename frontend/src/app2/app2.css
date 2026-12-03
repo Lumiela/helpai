@@ -397,7 +397,7 @@
 .sc-demo { margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; background: #fff6dd; color: #6b4f00; font-size: 13px; font-weight: 700; text-align: center; }
 
 /* ---------- 상태 화면 큐브: 주석 콜아웃 + 돋보기 렌즈 (2026-11-24) ---------- */
-.cx { position: relative; width: 100%; aspect-ratio: 100 / 120; margin: 4px 0 -19%; --cx-lime: var(--smartcube-interior-green); --cx-warn: #C9772B; }
+.cx { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 100 / 120; margin: 4px 0 -19%; --cx-lime: var(--smartcube-interior-green); --cx-warn: #C9772B; }
 .cx-cube { position: absolute; }
 .cx-shadow { position: absolute; left: 6%; right: 6%; bottom: -3%; height: 7%; border-radius: 50%; background: radial-gradient(closest-side, rgba(40,52,46,.28), rgba(40,52,46,0)); }
 .cx-cube .sc { position: relative; }
@@ -424,6 +424,12 @@
 .cx-label small { font-size: 12px; color: #7B857F; }
 .cx-label b { font-size: 17px; font-weight: 500; color: #1C211F; letter-spacing: -0.01em; word-break: keep-all; }
 .cx-label.is-warn b { color: var(--cx-warn); }
+/* 2026-12-03: 좁은 폰(360px 등)에서 아래 줄 급수 · 흙 촉촉함 · 온도·습도 값이 겹쳐서, 그림 폭에 맞춰 글자를 줄인다(최대 17px) */
+.cx-label b { font-size: clamp(13px, 4.6cqw, 17px); }
+/* 아래 줄 세 칸은 폭을 나눠 갖고, 범위를 벗어나 글자가 길어지면(예: 31.2°C 조금 더워요) 두 줄로 내린다 */
+.cx-label-water, .cx-label-air { width: 31%; }
+.cx-label-water, .cx-label-soil, .cx-label-air { white-space: normal; }
+.cx-label-water b, .cx-label-soil b, .cx-label-air b { overflow-wrap: normal; word-break: keep-all; } /* 숫자 · 단위 가운데서 끊지 않는다 */
 .cx-label.is-picked small { color: var(--smartcube-interior-green); }
 @keyframes cx-fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 
@@ -539,3 +545,24 @@
 .a2-tabbar { bottom: calc(22px + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 44px)); }
 .a2-brand { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; background: var(--smartcube-interior-green); color: #f8faef; }
 .a2-brand svg { width: 22px; height: 22px; }
+
+/* 2026-12-03 웹과 맞춤: 조작 탭 프리셋 · 상태 화면 흙 pH */
+.a2-presets .a2-h2 { margin: 0; }
+.a2-presets-more { font-size: 13px; font-weight: 600; color: var(--smartcube-interior-green); text-decoration: none; }
+.a2-presets-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
+.a2-preset { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 58px; padding: 10px 12px; border: 1px solid rgba(40, 52, 46, .12); border-radius: 16px; background: #fff; text-align: left; }
+.a2-preset b { font-size: 14px; font-weight: 600; color: #1C211F; }
+.a2-preset small { font-size: 12px; line-height: 1.35; color: #7B857F; }
+.a2-preset.is-on { border-color: var(--smartcube-interior-green); background: rgba(54, 84, 61, .08); }
+.a2-preset.is-on b { color: var(--smartcube-interior-green); }
+.a2-preset:disabled { opacity: .5; }
+.sc-ph { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(40, 52, 46, .08); }
+.sc-ph-top { display: flex; align-items: baseline; gap: 8px; }
+.sc-ph-top b { font-size: 18px; font-weight: 600; color: #1C211F; }
+.sc-ph-top small:last-child { margin-left: auto; }
+.sc-ph.is-warn .sc-ph-top b, .sc-ph.is-warn .sc-ph-top small:last-child { color: #A85F1E; }
+.sc-ph-bar { position: relative; height: 6px; margin-top: 8px; border-radius: 999px; background: linear-gradient(90deg, #f3c9a8, #e9ecea 50%, #b9cde3); }
+.sc-ph-band { position: absolute; top: -2px; bottom: -2px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--smartcube-interior-green); background: rgba(54, 84, 61, .18); }
+.sc-ph-dot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--smartcube-interior-green); box-shadow: 0 0 0 2px #fff; }
+.sc-ph.is-warn .sc-ph-dot { background: #C9772B; }
+.sc-ph-scale { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: #7B857F; }

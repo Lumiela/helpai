@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Camera, Wrench, Grid3x3, Image, NotebookText, FileText, FlaskConical, Leaf, LogOut, Plug, RefreshCw, Router, SlidersHorizontal, Sprout } from 'lucide-react';
+import { Bell, Camera, Wrench, Grid3x3, Home, LineChart, Image, NotebookText, FileText, FlaskConical, LogOut, Plug, RefreshCw, Router, SlidersHorizontal, Sprout } from 'lucide-react';
 import type { AppMenuItem } from '../lib/appMenu';
 import type { TabId } from '../lib/routes';
 import './desk.css';
@@ -70,7 +70,9 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
           {/* 2026-11-30: 메인과 같이 마우스를 올리면 이름이 펼쳐진다 */}
           <nav className="dk-rail dk-rail-x" aria-label="주 메뉴">
             <div className="dk-rail-in">
-            <Link className="dk-rail-btn" to={p.homeHref}><Leaf aria-hidden="true" /><span>내 큐브</span></Link>
+            <Link className="dk-rail-btn" to={p.homeHref}><Home aria-hidden="true" /><span>내 큐브</span></Link>
+            <Link className="dk-rail-btn" to={p.homeHref} state={{ view: 'analysis' }}><LineChart aria-hidden="true" /><span>기록</span></Link>
+            <span className="dk-rail-sep" aria-hidden="true" />
             {/* 알림 이력은 오른쪽 위 종 아이콘에 있으므로 왼쪽 줄에서는 뺀다(2026-11-30 중복 정리) */}
             {p.menu.filter((x) => x.key !== 'logs').map((x) => {
               const Icon = ICON[x.key] ?? SlidersHorizontal;

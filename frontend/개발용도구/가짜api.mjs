@@ -202,6 +202,8 @@ function telemetry(c) {
     temperature: m.temperature, humidity: m.humidity, lux: m.lux,
     temp_1: r1(m.temperature - 0.2), hum_1: r1(m.humidity + 0.5), temp_2: r1(m.temperature + 0.2), hum_2: r1(m.humidity - 0.5), sht45_count: 2,
     chip_temp: r1(47.5 + 0.8 * Math.sin(t / 5e4) + (o.fan1 + o.fan2) / 200),
+    // 2026-12-03: 실제 큐브처럼 흙 pH(soil_ph)도 보낸다 → 큐브 상태 카드의 흙 pH 칸이 미리보기에도 보인다
+    soil_rs485_ok: true, soil_ph: r1(6.2 + 0.15 * Math.sin(t / 6e4)),
   };
 }
 

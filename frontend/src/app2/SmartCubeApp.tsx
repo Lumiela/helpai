@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
   ArrowLeft, ArrowUpRight, Bell, Camera, Droplets, Fan, Activity, LayoutGrid, Lightbulb, Loader2, Menu, OctagonAlert,
   Search, SlidersHorizontal, Wind, WifiOff, CircleAlert,
@@ -10,6 +11,8 @@ import { DEFAULT_ACTUATOR, relativeTime } from '../lib/deviceMap';
 import { LiveCameraView } from '../components/LiveCameraView';
 import { EmptyCubes, type EmptyState } from '../components/EmptyCubes';
 import type { AppMenuItem } from '../lib/appMenu';
+import { QUICK_PRESETS, presetUpdates, readPresets } from '../lib/presets';
+import { extraMetricsOf } from '../lib/extraMetrics';
 import {
   FAN_WORDS, categoryOf, isOff, lightHours, levelOf, metricsOf, overall, reportedOf, val, word,
   type Category, type DeviceKey, type Metric, type MetricKey,
@@ -60,6 +63,7 @@ export interface Ctx {
   send: (k: DeviceKey, target: number | boolean, updates: Partial<ActuatorState>) => void;
   askWater: () => void;
   pend: (k: DeviceKey) => 'waiting' | 'late' | null;
+  apply: (updates: Partial<ActuatorState>) => void; // 프리셋처럼 여러 장치를 한 번에
 }
 
 // ---------- ?demo 체험 모드 ----------
@@ -104,6 +108,16 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
   const [pending, setPending] = useState<PendingMap>({});
   const zone = (open && p.zones.find((z) => z.id === open)) || p.zones[0] || null;
   const a = zone ? p.reported[zone.id] ?? DEFAULT_ACTUATOR : DEFAULT_ACTUATOR;
+  // 2026-12-03: 기능 페이지 아래 메뉴의 '기록'(state.view = 'analysis')을 누르고 오면 첫 큐브의 기록 탭을 연다
+  const loc = useLocation();
+  const wantRecords = (loc.state as { view?: string } | null)?.view === 'analysis';
+  const firstId = p.zones[0]?.id ?? null;
+  useEffect(() => {
+    if (!wantRecords || !firstId) return;
+    setOpen(firstId);
+    setTab('records');
+    window.history.replaceState({ ...window.history.state, usr: null }, '');
+  }, [wantRecords, firstId]);
 
   useEffect(() => { window.scrollTo(0, 0); }, [tab, open]);
   // 휴대폰 뒤로 가기 버튼으로도 목록으로 돌아오게
@@ -136,6 +150,7 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
     zone, a, m, crop, now: p.now, canControl: p.canControl, lockReason,
     send: (k, target, updates) => { setPending((prev) => ({ ...prev, [k]: { target, at: Date.now() } })); p.onUpdate(zone.id, updates); },
     askWater: () => setWaterAsk(true),
+    apply: (updates) => p.onUpdate(zone.id, updates),
     pend: (k) => { const x = pending[k]; if (!x) return null; return Date.now() - x.at < RESPONSE_TIMEOUT_MS ? 'waiting' : 'late'; },
   };
   const unhandled = p.logs.filter((l) => l.handled === false && (l.severity === 'danger' || l.severity === 'warning')).length;
@@ -156,7 +171,7 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
             <>
               <CubeHeader ctx={ctx} alertCount={alertCount} onBack={back} onAlerts={() => setTab('alerts')} onStop={() => setStopAsk(true)} />
               {tab === 'status' && <StatusScreen ctx={ctx} devMode={p.devMode} onGo={setTab} />}
-              {tab === 'control' && <ControlScreen ctx={ctx} cropAssigned={Boolean(zone.cropId)} onSettings={() => setSettings(true)}
+              {tab === 'control' && <ControlScreen ctx={ctx} cropAssigned={Boolean(zone.cropId)} onSettings={() => setSettings(true)} presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null}
                 onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })} onStop={() => setStopAsk(true)} />}
               {tab === 'records' && <RecordsScreen ctx={ctx} />}
               {tab === 'alerts' && <AlertsScreen ctx={ctx} logs={p.logs} />}
@@ -189,7 +204,7 @@ export function activeAlertCount(zone: ZoneConfig, m: Record<MetricKey, Metric>)
   return Object.values(m).filter(isOff).length;
 }
 
-// ---------- ① 첫 화면: 내 화분 ----------
+// ---------- ① 첫 화면: 내 큐브(2026-12-03 '내 화분' → 웹과 같은 '내 큐브') ----------
 const CATS: Array<{ key: Category | 'all'; label: string }> = [
   { key: 'all', label: '전체' }, { key: 'leafy', label: '잎채소' }, { key: 'flower', label: '꽃' }, { key: 'herb', label: '허브' },
 ];
@@ -227,7 +242,7 @@ const PlantList: React.FC<{ zones: ZoneConfig[]; crops: CropProfile[]; userEmail
         </label>
         <button type="button" className="a2-round" aria-label="검색어와 분류 초기화" onClick={() => { setCat('all'); setQ(''); }}><SlidersHorizontal aria-hidden="true" strokeWidth={1.6} /></button>
       </div>
-      <h1 id="a2-mine" className="a2-h2 a2-mine">내 화분</h1>
+      <h1 id="a2-mine" className="a2-h2 a2-mine">내 큐브</h1>
       <div className="a2-chips" role="radiogroup" aria-label="분류">
         {CATS.map((c) => <button key={c.key} type="button" role="radio" aria-checked={cat === c.key} className={cat === c.key ? 'is-on' : ''} onClick={() => setCat(c.key)}>{c.label}</button>)}
       </div>
@@ -262,7 +277,7 @@ const CubeHeader: React.FC<{ ctx: Ctx; alertCount: number; onBack: () => void; o
   const { zone } = ctx;
   return (
     <header className="a2-detail-top">
-      <button type="button" className="a2-round" onClick={onBack} aria-label="내 화분 목록으로"><ArrowLeft aria-hidden="true" strokeWidth={1.6} /></button>
+      <button type="button" className="a2-round" onClick={onBack} aria-label="내 큐브 목록으로"><ArrowLeft aria-hidden="true" strokeWidth={1.6} /></button>
       <div className="min-w-0 flex-1">
         <p className="a2-detail-name">{zone.cropId ? zone.crop : '작물 미설정'}</p>
         <small className="a2-label">{zone.code} · {zone.live ? `연결됨 · ${relativeTime(zone.lastSeen, ctx.now)}` : `연결 끊김${zone.lastSeen ? ` · ${relativeTime(zone.lastSeen, ctx.now)} 값` : ''}`}</small>
@@ -309,6 +324,8 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
         : { icon: Droplets, title: '물 주기', sub: `흙이 ${m.soil.range.min}% 아래로 내려가면`, action: null };
   // 콜아웃 5개: 실제 값만, 없으면 "—", 범위 밖이면 주황 + 쉬운 말
   const v = (mm: Metric, unit: string) => (mm.value === null ? '—' : `${val(mm)}${unit}`);
+  // 좁은 폰에서 아래 줄 값이 두 줄로 내려갈 때 '24.9°C · 61%' 나 '조금 더워요' 가운데서 끊기지 않게(숫자와 상태어 사이에서만 줄바꿈)
+  const nb = (t: string) => t.replace(/ /g, '\u00a0');
   // 잎 상태: AI 분석 값이 아직 없어서, 재배 환경이 식물이 좋아하는 범위를 벗어났는지로 판단한다
   const offList = (Object.values(m) as Metric[]).filter(isOff);
   const leaf = !zone.live || o.measured === 0 ? { name: '잎 상태', value: '—' }
@@ -317,9 +334,9 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
   const callouts: CalloutItem[] = [
     { key: 'light', name: '빛', value: m.light.value === null ? '—' : `${val(m.light)} klx · ${scene.led > 0 ? `밝기 ${scene.led}%` : '조명 꺼짐'}`, warn: isOff(m.light), onPick: () => onGo('control') },
     { key: 'camera', name: '카메라', value: '실시간 보기', onPick: () => setCamera(true) },
-    { key: 'soil', name: '흙 촉촉함', value: m.soil.value === null ? '—' : `${val(m.soil)}% ${word(m.soil)}`, warn: isOff(m.soil), onPick: () => onGo('control') },
-    { key: 'air', name: '온도 · 습도', value: isOff(m.temp) ? `${v(m.temp, '°C')} ${word(m.temp)}` : isOff(m.air) ? `${v(m.air, '%')} ${word(m.air)}` : m.temp.value === null && m.air.value === null ? '—' : `${v(m.temp, '°C')} · ${v(m.air, '%')}`, warn: isOff(m.temp) || isOff(m.air), onPick: () => onGo('control') },
-    { key: 'water', name: '급수', value: !zone.live ? '—' : scene.pump ? '물 올리는 중' : '저면관수 · 대기', onPick: () => onGo('control') },
+    { key: 'soil', name: '흙 촉촉함', value: m.soil.value === null ? '—' : `${val(m.soil)}% ${nb(word(m.soil))}`, warn: isOff(m.soil), onPick: () => onGo('control') },
+    { key: 'air', name: '온도 · 습도', value: isOff(m.temp) ? `${v(m.temp, '°C')} ${nb(word(m.temp))}` : isOff(m.air) ? `${v(m.air, '%')} ${nb(word(m.air))}` : m.temp.value === null && m.air.value === null ? '—' : nb(`${v(m.temp, '°C')} · ${v(m.air, '%')}`), warn: isOff(m.temp) || isOff(m.air), onPick: () => onGo('control') },
+    { key: 'water', name: '급수', value: !zone.live ? '—' : scene.pump ? '물 올리는 중' : '대기', onPick: () => onGo('control') },
   ];
   return (
     <section className="a2-overview" aria-label="지금 상태">
@@ -378,6 +395,7 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
           </div>
           {next.action && <button type="button" className="sc-sum-btn" disabled={ctx.lockReason !== null} onClick={next.action.run}>{next.action.label}</button>}
         </div>
+        <PhRow zone={zone} />
       </div>
     </section>
   );
@@ -395,8 +413,8 @@ const QuickBtn: React.FC<{ icon: React.ElementType; on: boolean; pend: 'waiting'
 );
 
 // ---------- ② 조절 탭(장치 전부 한 화면) ----------
-const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () => void; onToggleAuto: () => void; onStop: () => void }> = ({
-  ctx, cropAssigned, onSettings, onToggleAuto, onStop,
+const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () => void; onToggleAuto: () => void; onStop: () => void; presetsHref: string | null }> = ({
+  ctx, cropAssigned, onSettings, onToggleAuto, onStop, presetsHref,
 }) => {
   const { zone, a, m } = ctx;
   const led = a.ledGrowLight ? a.ledIntensity : 0;
@@ -423,6 +441,8 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
 
       {ctx.lockReason && <p className="a2-lock"><CircleAlert aria-hidden="true" strokeWidth={1.6} />{ctx.lockReason}</p>}
 
+      <Presets ctx={ctx} href={presetsHref} />
+
       <Device icon={Lightbulb} title="조명" state={st(led > 0 ? `켜짐 ${led}%` : '꺼짐')} on={zone.live && led > 0} pend={ctx.pend('led')}><LightItem ctx={ctx} /></Device>
       <Device icon={Droplets} title="물" state={st(a.irrigationPump ? '물 올리는 중' : `흙 ${word(m.soil)}`)} on={zone.live && a.irrigationPump} pend={ctx.pend('water')}><WaterItem ctx={ctx} /></Device>
       <Device icon={Wind} title="바람 · 순환팬" state={st(FAN_WORDS[inner])} on={zone.live && inner > 0} pend={ctx.pend('inner')}><FanItem ctx={ctx} which="inner" /></Device>
@@ -432,6 +452,52 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
         <OctagonAlert aria-hidden="true" strokeWidth={1.8} />긴급 정지 · 모두 끄기
       </button>
     </section>
+  );
+};
+
+// 2026-12-03 웹 조작 서랍과 같은 '프리셋으로 한 번에': 저장한 설정(이 기기) + 기본 프리셋 3개
+const Presets: React.FC<{ ctx: Ctx; href: string | null }> = ({ ctx, href }) => {
+  const { zone, a } = ctx;
+  const saved = (() => { try { return readPresets().filter((x) => x.zoneId === zone.id); } catch { return []; } })();
+  const locked = ctx.lockReason !== null;
+  return (
+    <div className="a2-card a2-presets">
+      <div className="a2-row-between">
+        <h2 className="a2-h2">프리셋으로 한 번에</h2>
+        {href && <Link to={href} className="a2-presets-more">저장 · 관리</Link>}
+      </div>
+      <div className="a2-presets-list">
+        {saved.map((x) => (
+          <button key={x.id} type="button" className={`a2-preset ${a.activePresetId === x.id ? 'is-on' : ''}`} disabled={locked} onClick={() => ctx.apply(presetUpdates(x))}>
+            <b>{x.name}</b><small>저장한 설정</small>
+          </button>
+        ))}
+        {QUICK_PRESETS.map((x) => (
+          <button key={x.id} type="button" className={`a2-preset ${a.activePresetName === x.name && !a.activePresetId ? 'is-on' : ''}`} disabled={locked} onClick={() => ctx.apply(x.updates)}>
+            <b>{x.name}</b><small>{x.desc}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// 2026-12-03 웹 큐브 상태와 같은 흙 pH(센서 값이 있을 때만). 작물표에 범위가 없으면 일반 기준 5.5~7.0
+const PhRow: React.FC<{ zone: ZoneConfig }> = ({ zone }) => {
+  const ph = extraMetricsOf(zone).find((x) => x.key === 'ph');
+  if (!ph || ph.value === null) return null;
+  const band = ph.range ?? { min: 5.5, max: 7.0 };
+  const ok = ph.value >= band.min && ph.value <= band.max;
+  const pct = (v: number) => `${Math.min(100, Math.max(0, (v / 14) * 100))}%`;
+  return (
+    <div className={`sc-ph ${ok ? '' : 'is-warn'}`} role="img" aria-label={`흙 pH ${ph.value.toFixed(1)}, 좋은 범위 ${band.min}~${band.max}`}>
+      <div className="sc-ph-top"><small className="a2-label">흙 pH</small><b>{ph.value.toFixed(1)}</b><small className="a2-label">{ok ? '알맞아요' : ph.value < band.min ? '산성이 강해요' : '알칼리가 강해요'}</small></div>
+      <div className="sc-ph-bar" aria-hidden="true">
+        <span className="sc-ph-band" style={{ left: pct(band.min), width: `calc(${pct(band.max)} - ${pct(band.min)})` }} />
+        <span className="sc-ph-dot" style={{ left: pct(ph.value) }} />
+      </div>
+      <div className="sc-ph-scale" aria-hidden="true"><span>산성</span><span>중성</span><span>알칼리</span></div>
+    </div>
   );
 };
 
