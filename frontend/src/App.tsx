@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { DeskPageFrame } from './desk/DeskPageFrame';
 import { ActuatorControl } from './components/ActuatorControl';
 import { NotificationConsole } from './components/NotificationConsole';
+import { EdgeServerPanel } from './components/EdgeServerPanel';
 import { EdgeDevicesList } from './components/EdgeDevicesList';
 import { AlarmRulesAndLogs } from './components/AlarmRulesAndLogs';
 import { ActuatorState, EdgeDevice, NotificationLogItem, ZoneConfig } from './types/smartfarm';
@@ -222,7 +223,7 @@ export default function App() {
     }
     if (!devMode && (activeTab === 'notification-lab' || activeTab === 'reports' || activeTab === 'cells')) setActiveTab('overview');
     // 알림 API 테스트도 개발자 도구일 때만(꺼져 있으면 주소로 들어와도 Home 으로)
-    if (activeTab === 'notify-lab' && !devMode) setActiveTab('overview');
+    if ((activeTab === 'notify-lab' || activeTab === 'edge') && !devMode) setActiveTab('overview');
   }, [devMode, activeTab, setActiveTab]);
 
   // 모르는 주소 조각(/i/x/nope)은 Home 으로 고쳐 쓴다
@@ -821,6 +822,9 @@ export default function App() {
 
         {/* 알림 라이브러리 시험(2026-11-30 사용자 결정: 배포에서도 개발자 도구를 켜면 보임) */}
         {activeTab === 'notify-lab' && devMode && <NotificationConsole />}
+
+        {/* 젯슨 엣지 서버(2026-12-02 사용자 결정: 대시보드 버튼으로도 켜고 끈다) */}
+        {activeTab === 'edge' && devMode && authed && <EdgeServerPanel />}
       </div>
       {askDev && <DevUnlockDialog gate={DEV_GATE} hash={DEV_HASH} onUnlock={unlockDev} onClose={() => setAskDev(false)} />}
     </DeskPageFrame>

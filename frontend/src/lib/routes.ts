@@ -9,12 +9,13 @@
 //   /i/<iid>/camera          카메라 (2026-11-30 일반 사용자용: 최근 사진 · 지금 찍기)
 //   /i/<iid>/lab             카메라 점검 (개발자 도구가 켜졌을 때만, 2026-11-30 이름 바꿈)
 //   /i/<iid>/notify-lab      알림 API 테스트 (2026-11-30 따로 뺌. 개발자 도구가 켜졌을 때만)
+//   /i/<iid>/edge            젯슨 엣지 서버 (2026-12-02, 개발자 도구가 켜졌을 때만)
 //
 // 탭 ID(코드 내부 이름)는 그대로 두고 주소 조각만 읽기 쉬운 영어로 한다. 순수 함수만 두어 node:test 로 검사한다.
 
 import { instanceFromPath, instanceHome } from './instancePath';
 
-export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab' | 'camera' | 'growth' | 'cells';
+export type TabId = 'overview' | 'zone-detail' | 'actuators' | 'devices' | 'logs' | 'reports' | 'notification-lab' | 'notify-lab' | 'camera' | 'growth' | 'edge' | 'cells';
 
 const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = {
   actuators: 'presets',
@@ -25,6 +26,7 @@ const TAB_SEGMENT: Record<Exclude<TabId, 'overview' | 'zone-detail'>, string> = 
   'notify-lab': 'notify-lab',
   camera: 'camera',
   growth: 'report', // 2026-12-01 생육 리포트 페이지
+  edge: 'edge', // 2026-12-02 젯슨 엣지 서버(개발자 도구가 켜졌을 때만)
   cells: 'cells', // 2026-12-02 칸 판별기 · 높이 모듈 설정(개발자)
 };
 

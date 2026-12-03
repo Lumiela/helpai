@@ -729,6 +729,9 @@ const INSTANCE = [
     auth: 'off', sse_subscribers: Object.fromEntries(Object.values(cubes).map((c) => [c.sn, c.sse])),
   })],
   ['GET', /^\/crops$/, () => ({ crops: CROPS, invalid: {}, file_error: null })],
+  // 2026-12-02 젯슨 엣지 서버(개발자 도구 '엣지 서버' 페이지) — 상태·켜기/끄기 흉내
+  ['GET', /^\/edge$/, () => edgeMock()],
+  ['POST', /^\/edge\/mode$/, (ctx) => { EDGE.mode = !!ctx.body.on; EDGE.phase = EDGE.mode ? 'watch' : 'off'; EDGE.events.push({ t: Date.now() / 1000, msg: `엣지 서버 모드 ${EDGE.mode ? '켬' : '끔'} (연습용)` }); return edgeMock(); }],
   ['GET', /^\/cubes$/, () => Object.values(cubes).map(cubeSummary)],
   ['POST', /^\/cubes$/, (ctx) => {
     const id = String(ctx.body.sn ?? '').trim().toUpperCase();
@@ -927,6 +930,15 @@ function match(table, method, pathname) {
     if (found) return { handler, m: found };
   }
   return null;
+}
+
+const EDGE = { mode: false, phase: 'off', events: [{ t: Date.now() / 1000 - 600, msg: "현장 와이파이 값 받음: '연습용 와이파이' (큐브 CUBE001)" }] };
+function edgeMock() {
+  const t = Date.now() / 1000;
+  return { mode: EDGE.mode, phase: EDGE.phase, since: t - 120, wifi: { ssid: '연습용 와이파이', cube: 'CUBE001', at: t - 600 },
+    ap_active: false, stack_running: false, last_sync: t - 90, last_sync_error: null, pending_upload: null,
+    last_upload: null, last_upload_error: null, events: EDGE.events, now: t,
+    host: 'helphyai-jetson', lan_ip: '10.10.10.55', mac: '48:b0:2d:00:00:01', version: 'edge-agent-1.0', temp_c: 41.5 };
 }
 
 for (const id of CUBE_SNS) addCube(id);

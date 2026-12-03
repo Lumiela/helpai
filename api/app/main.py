@@ -74,9 +74,10 @@ import hmac
 from fastapi import Request
 from fastapi.responses import FileResponse
 
-from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, crops, leafdx, provision, registry, report, supa, writer
+from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, crops, edge, leafdx, provision, registry, report, supa, writer
 
-VERSION = "0.9.14"  # 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
+VERSION = "0.9.16"  # 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
+# 0.9.14 = 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
 # 0.9.13 = 2026-12-01: Laya 제어 — 자동 제어가 켜진 큐브에서 쓸 수 있는 Laya 답(수집기 기록, 90초 안)이 있으면 배기팬·LED·급수를 Laya 가 판단(확신 낮은 항목은 규칙, 데이터 이상이면 출력 유지, 안전 한도는 코드), 답이 없으면 규칙(app/laya.py·autoctl.py). 0.9.12 2026-11-30: 플러그 값을 kind=data · 필드 plug_<이름> 으로(그라파나 '자동 추가 필드' 행에 저절로). 0.9.11 2026-11-30: 큐브 전원 플러그 값(전력·전압·전류·켜짐·누적 전력량·온도·긴급 정지·버튼 이벤트·접속)을 InfluxDB 에(kind=plug). 0.9.10 2026-11-30: 플러그 첫 설정 — 설정 보드에 notify/plug_setup 보내기(대시보드 '플러그 추가'), 설정 보드 결과(<큐브>-AP/plug_setup) 보관·조회
 # 0.9.9 = 2026-11-28: 다른 값에서 나오는 칸 빼기(SQL v9 — 리포트 회차 날짜·간격·시작 시각·진행 단계·재료 크기·덮어쓴 횟수, 재료 크기, 잎 판정 촬영 계기·원본, 높이 꼭대기·중앙, 큐브 자동 관수, InfluxDB topic·host 태그)
 # 0.9.8 = 2026-11-27: AI 리포트(설정·회차·결과·재료)·잎 판정·높이 결과(깊이 배열 포함)·작물 환경표를 Supabase 에 저장
@@ -528,7 +529,10 @@ async def lifespan(app):
     n_alerts = await asyncio.to_thread(alerts.load)
     log("알림 이력: %d건 이어받음, 표 %s" % (n_alerts, {True: "alerts", False: "없음(메모리만)", None: "안 씀"}[alerts.stats["table"]]))
     alerts_task = asyncio.get_running_loop().create_task(alerts.run())
+    edge.start(log)
+    log("젯슨 엣지 서버 연동: %s" % (("%s%s" % (edge.URL, ", 못 넘긴 와이파이 값 있음" if edge.stats["wifi_pending"] else "")) if edge.ENABLED else "끔(EDGE_AGENT_URL 없음)"))
     yield
+    edge.stop()
     alerts_task.cancel()
     await asyncio.to_thread(alerts.flush)
     provision_task.cancel()
@@ -584,6 +588,17 @@ def _schedule_broker_ensure():
 _last_fired: Optional[str] = None
 _last_pair_fired: Optional[str] = None   # 예약 동시 촬영(PAIR_SNAPSHOT_TIMES) 마지막 시각 키
 _pair_tasks: set = set()
+
+
+def _snap_cmd(cam: str, payload: dict, at_ms: Optional[int] = None) -> dict:
+    """촬영 명령에 플래시(2026-12-02, 0.9.15)를 붙인다. 카메라가 속한 큐브의 최신 led1·lux 로 판단(camera.flash_needed).
+    at_ms 가 있으면 함께 찍는 카메라들의 공통 촬영 시각 — 플래시를 쓸 때만 보낸다(안 쓰면 받는 즉시 촬영, 지금과 같음)."""
+    values, _status, values_at = _auto_snapshot(camera.cube_of(cam) or "")
+    if camera.flash_needed(values, values_at):
+        payload = dict(payload, flash=1)
+        if at_ms:
+            payload["at"] = at_ms
+    return payload
 
 
 def _cam_publish(cam: str, payload: dict) -> bool:
@@ -651,8 +666,9 @@ async def _camera_scheduler():
                 _last_fired = key
                 cams = registry.all_cameras()
                 n = 0
+                at_ms = camera.sync_at_ms()          # 모든 카메라에 같은 촬영 시각 → 플래시가 겹친다(0.9.15)
                 for cam in cams:
-                    if _cam_publish(cam, {"snap": 1, "trigger": "periodic"}):
+                    if _cam_publish(cam, _snap_cmd(cam, {"snap": 1, "trigger": "periodic"}, at_ms)):
                         n += 1
                 camera.stats["scheduled"] += n
                 log("[camera] 주기 촬영 명령 %s → 카메라 %d대" % (key, n))
@@ -694,8 +710,9 @@ async def _scheduled_pair(key: str, cam_a: str, cam_b: str):
         arrived[i] = time.monotonic()
         return info
 
+    at_ms = camera.sync_at_ms()              # 두 카메라에 같은 촬영 시각 → 플래시가 겹친다(0.9.15)
     for c, r in zip(cams, reqs):
-        if not _cam_publish(c, {"snap": 1, "req": r, "trigger": "pair"}):
+        if not _cam_publish(c, _snap_cmd(c, {"snap": 1, "req": r, "trigger": "pair"}, at_ms)):
             for r2 in reqs:
                 camera.drop(r2)
             camera.stats["pair_fail"] += 1
@@ -717,10 +734,12 @@ async def _scheduled_pair(key: str, cam_a: str, cam_b: str):
     skew = abs(cap_a - cap_b) if cap_a and cap_b else None
     arrival = int(round(abs(arrived[0] - arrived[1]) * 1000))
     camera.stats["pair_ok"] += 1
+    overlap = camera.flash_overlap_ms(a, b)
     camera.stats["pair_last"] = {"key": key, "result": "ok", "pair_id": pair_id,
-                                 "capture_skew_ms": skew, "arrival_skew_ms": arrival}
-    log("[camera] 예약 동시 촬영 %s 성공: %s + %s, pair_id=%s, 촬영 시각 차 %s, 도착 차 %dms"
-        % (key, cam_a, cam_b, pair_id, ("%dms" % skew) if skew is not None else "알 수 없음", arrival))
+                                 "capture_skew_ms": skew, "arrival_skew_ms": arrival, "flash_overlap_ms": overlap}
+    log("[camera] 예약 동시 촬영 %s 성공: %s + %s, pair_id=%s, 촬영 시각 차 %s, 도착 차 %dms, 플래시 겹침 %s"
+        % (key, cam_a, cam_b, pair_id, ("%dms" % skew) if skew is not None else "알 수 없음", arrival,
+           ("%dms" % overlap) if overlap is not None else "없음"))
 
 
 def _check_sn(sn):
@@ -783,7 +802,8 @@ def health():
                      "crops": crops.status()["crops"]},
             "writer": {"enabled": w["enabled"], "queued": w["queued"], "written_lines": w["written_lines"],
                        "failed_batches": w["failed_batches"], "last_error": w["last_error"]},
-            "alerts": {k: v for k, v in alerts.status().items() if k in ("table", "checks", "items", "open", "plug")}}
+            "alerts": {k: v for k, v in alerts.status().items() if k in ("table", "checks", "items", "open", "plug")},
+            "edge": edge.public()}
 
 
 # ── 전역: 내 정보·큐브 등록 ──
@@ -1576,6 +1596,8 @@ async def dev_snapshot_upload(request: Request, cam: str = Query(...), trigger: 
                               cap_at: Optional[int] = Query(None, ge=0, description="카메라 촬영 시각(NTP epoch ms, 펌웨어 0.7.1-captime 부터). 0 = 미동기"),
                               cmd_ms: Optional[int] = Query(None, ge=0, description="명령 수신 → 촬영까지 ms"),
                               cap_ms: Optional[int] = Query(None, ge=0, description="촬영 소요 ms"),
+                              flash_on: Optional[int] = Query(None, ge=0, description="플래시 켠 시각(NTP epoch ms, 펌웨어 prov4 부터). 안 쓰면 생략"),
+                              flash_off: Optional[int] = Query(None, ge=0, description="플래시 끈 시각(NTP epoch ms)"),
                               iid: str = Depends(device_auth)):
     """카메라가 찍은 JPEG 본문(image/jpeg). req 가 있으면 기다리던 즉시 촬영 요청을 깨운다."""
     cam = _check_camera_sn(cam)
@@ -1595,6 +1617,9 @@ async def dev_snapshot_upload(request: Request, cam: str = Query(...), trigger: 
         meta["cmd_ms"] = cmd_ms
     if cap_ms is not None:
         meta["cap_ms"] = cap_ms
+    if flash_on and flash_off:      # 0 은 NTP 미동기 → 기록하지 않음
+        meta["flash_on_at"] = flash_on
+        meta["flash_off_at"] = flash_off
     try:
         info = await asyncio.get_running_loop().run_in_executor(None, camera.store, iid, cam, data, trigger, meta)
     except Exception as e:   # noqa: BLE001
@@ -1750,6 +1775,9 @@ def provision_list(iid: str, user: auth.User = Depends(auth.owner)):
 class ProvisionRegister(BaseModel):
     code: str = Field(..., min_length=4, max_length=32)
     sn: str = Field(..., min_length=1, max_length=32)
+    # 2026-12-02(0.9.16, 설정 보드 0.1.7~): 사용자가 설정 보드에 넣은 현장 와이파이 — 젯슨 엣지 서버에 넘긴다(저장·기록 안 함)
+    wifi_ssid: Optional[str] = Field(None, max_length=32)
+    wifi_pass: Optional[str] = Field(None, max_length=64)
 
 
 @app.post("/dev/provision/register")
@@ -1777,8 +1805,35 @@ async def dev_provision_register(body: ProvisionRegister):
         raise HTTPException(e.status, e.detail)
     await _broker_after_change(iid, rec["cube_sn"])
     audit.fire(iid, None, setup, "provision_register", {"cube": rec["cube_sn"]}, "ok")
+    if body.wifi_ssid:
+        edge.forward_wifi(body.wifi_ssid, body.wifi_pass or "", rec["cube_sn"])
     return {"ok": True, "instance_id": iid, "broker_password": pw, "cube": rec["cube_sn"],
             "expected": provision.expected(rec["cube_sn"]), "timeout_s": provision.TIMEOUT_S}
+
+
+# ── 젯슨 엣지 서버(2026-12-02, 사용자 결정: 대시보드 버튼으로도 켜고 끈다) ──
+
+class EdgeMode(BaseModel):
+    on: bool
+
+
+@app.get("/i/{iid}/edge")
+async def edge_status(iid: str, user: auth.User = Depends(auth.owner)):
+    """젯슨 엣지 서버 상태(모드·단계·AP·현장 와이파이 이름·마지막 동기화·기록 올리기). 비밀번호는 없다."""
+    try:
+        return await edge.status()
+    except edge.EdgeError as e:
+        raise HTTPException(e.status, e.detail)
+
+
+@app.post("/i/{iid}/edge/mode")
+async def edge_mode(iid: str, body: EdgeMode, user: auth.User = Depends(auth.owner)):
+    try:
+        st = await edge.set_mode(body.on, getattr(user, "email", "") or "dashboard")
+    except edge.EdgeError as e:
+        raise HTTPException(e.status, e.detail)
+    audit.fire(iid, user, "*", "edge_mode", {"on": body.on}, "ok")
+    return st
 
 
 def _cube_boards(iid: str, sn: str):
@@ -1933,7 +1988,7 @@ async def snapshot_request(iid: str, sn: str, body: SnapshotRequest = SnapshotRe
     req = camera.new_request_id()
     fut = camera.wait_for(req, asyncio.get_running_loop())
     result = "timeout"
-    payload = {"snap": 1, "req": req, "trigger": "request"}
+    payload = _snap_cmd(cam, {"snap": 1, "req": req, "trigger": "request"})   # 한 대만 찍으므로 공통 시각 없음
     if pct != 100:
         payload["zoom"] = pct
     try:
@@ -1989,9 +2044,10 @@ async def snapshot_pair_request(iid: str, sn: str, body: SnapshotPairRequest, us
         return info
 
     result = "timeout"
+    at_ms = camera.sync_at_ms()               # 두 카메라에 같은 촬영 시각 → 플래시가 겹친다(0.9.15)
     try:
         for c, r in zip(cams, reqs):          # 두 명령을 사이에 아무것도 기다리지 않고 연달아 발행
-            payload = {"snap": 1, "req": r, "trigger": "pair"}
+            payload = _snap_cmd(c, {"snap": 1, "req": r, "trigger": "pair"}, at_ms)
             if pct != 100:
                 payload["zoom"] = pct
             if not _cam_publish(c, payload):
@@ -2013,6 +2069,7 @@ async def snapshot_pair_request(iid: str, sn: str, body: SnapshotPairRequest, us
     skew = abs(cap_a - cap_b) if cap_a and cap_b else None
     return {"pair_id": pair_id, "capture_skew_ms": skew,
             "arrival_skew_ms": int(round(abs(arrived[0] - arrived[1]) * 1000)),
+            "flash_overlap_ms": camera.flash_overlap_ms(a, b),     # 0.9.15: 두 플래시가 함께 켜져 있던 시간. 플래시 안 쓰면 null
             "a": {**a, "camera": cams[0]}, "b": {**b, "camera": cams[1]}}
 
 

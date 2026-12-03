@@ -4,6 +4,8 @@ import { EdgeDevice } from '../types/smartfarm';
 import {
   BackendError,
   deleteCamera,
+  getEdgeStatus,
+  type EdgeStatus,
   deleteCube,
   getBroker,
   getCameras,
@@ -19,6 +21,7 @@ import {
 } from '../lib/backend';
 import { EdgeNotice } from '../lib/agToolkit';
 import { mergeDeviceRows } from '../lib/deviceMap';
+import { edgeRow } from '../lib/edgeRow';
 import { Dropdown } from './Dropdown';
 import { QrCode } from './QrCode';
 
@@ -117,6 +120,73 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
   // 설정 보드 장치 등록: 발급한 코드 목록과 지금 펼쳐 둔 코드
   const [codes, setCodes] = useState<ProvisionCode[]>([]);
   const [shownCode, setShownCode] = useState<string | null>(null);
+  // 엣지 서버(젯슨) 줄 — 2026-12-02 사용자 결정: 장치 표의 한 줄로, 항상 보이게. 이 페이지에는 모드를 표시하지 않는다
+  // (상태 = 연결됨·통신 끊김, 메뉴 = 응답 확인만. 모드·켜기·끄기는 개발자 도구 '엣지 서버' 페이지에서만).
+  // 서버에 엣지 연동이 없으면(404·503) 줄을 숨긴다. 15초마다 다시 묻는다.
+  const [edge, setEdge] = useState<EdgeStatus | null>(null);
+  const [edgeFailed, setEdgeFailed] = useState(false);
+  const [edgeAt, setEdgeAt] = useState<number | null>(null);
+  const [edgeTick, setEdgeTick] = useState(Date.now());
+
+  const loadEdge = async (): Promise<boolean> => {
+    try {
+      setEdge(await getEdgeStatus());
+      setEdgeFailed(false);
+      setEdgeAt(Date.now());
+      return true;
+    } catch (e) {
+      // 404(이전 api)·503(엣지 연동 없음)은 줄을 아예 안 보이고, 그 밖(젯슨에 안 닿음 등)은 '응답 없음'
+      const st = e instanceof BackendError ? e.status : 0;
+      setEdge(null);
+      setEdgeFailed(!(st === 404 || st === 503 || st === 401 || st === 403));
+      return false;
+    } finally {
+      setEdgeTick(Date.now());
+    }
+  };
+  useEffect(() => {
+    void loadEdge();
+    const t = window.setInterval(() => void loadEdge(), 15000);
+    return () => window.clearInterval(t);
+  }, []);
+  const edgeView = edgeRow(edge, edgeFailed, edgeAt, edgeTick);
+
+  // 다른 장치의 '응답 확인'과 같은 자리: 젯슨에 다시 묻고 결과를 알림으로
+  const edgeMenu = () => (
+    <Dropdown
+      label="엣지 서버 메뉴"
+      role="menu"
+      align="right"
+      floating
+      trigger={({ open, toggle, buttonProps }) => (
+        <button
+          type="button"
+          {...buttonProps}
+          onClick={toggle}
+          className="btn btn-secondary btn-sm px-2"
+          aria-label={open ? '엣지 서버 메뉴 닫기' : '엣지 서버 메뉴 열기'}
+        >
+          <Menu className="w-5 h-5" aria-hidden="true" />
+        </button>
+      )}
+    >
+      {(close) => (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            close();
+            void loadEdge().then((ok) =>
+              EdgeNotice.toast(ok ? '엣지 서버가 응답했습니다' : '엣지 서버가 응답하지 않습니다', 3000, { record: false }),
+            );
+          }}
+        >
+          <span>응답 확인</span>
+        </button>
+      )}
+    </Dropdown>
+  );
 
   const loadCameras = async () => {
     try {
@@ -603,7 +673,7 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
       )}
 
       {/* 2026-11-29: 비어 있으면 빈 표 대신 할 일을 알려 준다 */}
-      {rows.length === 0 && (
+      {rows.length === 0 && !edgeView && (
         <div className="panel p-6 empty-panel">
           <p className="empty-panel-title">아직 연결된 장치가 없어요</p>
           <p className="empty-panel-sub">큐브 전원을 켜고 와이파이에 연결한 뒤, 오른쪽 위 '장치 추가'를 눌러 주세요.</p>
@@ -661,10 +731,50 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
             </li>
           );
         })}
+        {edgeView && (
+          <li key="edge-server">
+            <button
+              type="button"
+              aria-expanded={expandedId === 'edge-server'}
+              aria-controls="device-detail-edge-server"
+              onClick={() => setExpandedId(expandedId === 'edge-server' ? null : 'edge-server')}
+              className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-inset"
+            >
+              <span className="font-semibold text-ink-strong">{edgeView.name}</span>
+              <span className="flex items-center gap-2 shrink-0">
+                <span className={`badge ${edgeView.badge.cls}`}>{edgeView.badge.text}</span>
+                <ChevronDown className={`w-4 h-4 text-ink-muted ${expandedId === 'edge-server' ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </span>
+            </button>
+            {expandedId === 'edge-server' && (
+              <div id="device-detail-edge-server" className="px-4 pb-4 space-y-3">
+                <dl className="kv">
+                  <dt>ID</dt>
+                  <dd>{edgeView.id}</dd>
+                  <dt>종류</dt>
+                  <dd>{edgeView.type}</dd>
+                  <dt>IP 주소</dt>
+                  <dd>{edgeView.ip}</dd>
+                  <dt>MAC 주소</dt>
+                  <dd>{edgeView.mac}</dd>
+                  <dt>펌웨어</dt>
+                  <dd>{edgeView.firmware}</dd>
+                  <dt>신호 세기</dt>
+                  <dd>{edgeView.signal}</dd>
+                  <dt>칩 온도</dt>
+                  <dd>{edgeView.chipTemp}</dd>
+                  <dt>마지막 통신</dt>
+                  <dd>{edgeView.lastPing}</dd>
+                </dl>
+                <div className="flex justify-end">{edgeMenu()}</div>
+              </div>
+            )}
+          </li>
+        )}
       </ul>
 
       {/* 넓은 화면: 표 */}
-      <div className={`device-table-list list-scroll hidden ${rows.length ? 'md:block' : ''} panel`} role="region" aria-label="장치 목록" tabIndex={0}>
+      <div className={`device-table-list list-scroll hidden ${rows.length || edgeView ? 'md:block' : ''} panel`} role="region" aria-label="장치 목록" tabIndex={0}>
         <table className="table">
           <thead>
             <tr>
@@ -708,6 +818,23 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
                 </tr>
               );
             })}
+            {edgeView && (
+              <tr key="edge-server">
+                <td className="font-semibold text-ink-strong whitespace-nowrap">{edgeView.name}</td>
+                <td className="whitespace-nowrap">{edgeView.id}</td>
+                <td className="whitespace-nowrap">{edgeView.type}</td>
+                <td className="whitespace-nowrap">{edgeView.ip}</td>
+                <td className="whitespace-nowrap text-ink-muted">{edgeView.mac}</td>
+                <td className="whitespace-nowrap">{edgeView.firmware}</td>
+                <td className="whitespace-nowrap">{edgeView.signal}</td>
+                <td className="whitespace-nowrap">{edgeView.chipTemp}</td>
+                <td className="whitespace-nowrap text-ink-muted">{edgeView.lastPing}</td>
+                <td className="whitespace-nowrap">
+                  <span className={`badge ${edgeView.badge.cls}`}>{edgeView.badge.text}</span>
+                </td>
+                <td className="text-right">{edgeMenu()}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
