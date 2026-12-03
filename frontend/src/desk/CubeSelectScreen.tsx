@@ -5,7 +5,7 @@ import { fmt } from '../lib/deviceMap';
 import './desk.css';
 
 // 2026-12-02 사용자 결정: 웹도 로그인 뒤 처음 들어오면 모바일 앱처럼 큐브 그림 카드에서 큐브를 고른다.
-// 고른 뒤 대시보드에서는 위쪽 드롭다운으로만 바꾼다. 큐브가 한 대면 이 화면 없이 바로 대시보드.
+// 고른 뒤 대시보드에서는 위쪽 드롭다운으로만 바꾼다. 2026-12-03 사용자: 큐브가 한 대여도 이 화면을 먼저 보여 준다.
 const CUBE_IMG = '/smart-cube-v3.webp';
 
 export const CubeSelectScreen: React.FC<{

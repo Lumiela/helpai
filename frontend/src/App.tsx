@@ -690,7 +690,8 @@ export default function App() {
     const menu = appMenu(route.iid, devMode);
     const devicesHref = route.iid ? pathForTab(route.iid, 'devices') : null;
     const empty: EmptyState = backend.state === 'ok' ? 'none' : backend.state === 'error' ? 'error' : 'loading';
-    if (wide && zones.length > 1 && !cubePicked && !route.sn) {
+    // 2026-12-03 사용자 "큐브가 1개라도 무조건 큐브 선택 페이지가 나오게": 한 대여도 처음엔 그림 카드에서 고른다(전에는 두 대 이상일 때만)
+    if (wide && zones.length > 0 && !cubePicked && !route.sn) {
       return <CubeSelectScreen zones={zones} userEmail={auth.claims?.email ?? null} canSignOut={auth.enabled} onSignOut={() => void auth.signOut()} onPick={pickCube} />;
     }
     return wide ? (
