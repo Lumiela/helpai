@@ -7,11 +7,12 @@
 
   · 브로커·Supabase 없이 돈다(test_api·test_autoctl 와 같은 환경변수). 작물 값은 이 파일의 가짜 값만 쓴다.
 """
+import json
 import os
 import sys
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 
 for k, v in {"AUTH_MODE": "required", "SUPABASE_JWT_SECRET": "test-secret-for-unit-tests-32bytes!!",
              "SUPABASE_ISSUER": "https://test.supabase.co/auth/v1", "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": "",
@@ -272,6 +273,83 @@ class PlugTests(Base):
         self.assertEqual(len(items()), 1)
         alerts.feed_plug([self.alert(NOON + 1900), self.alert(NOON + 600)], NOON + 1900)
         self.assertEqual(len(items()), 2)
+
+
+class PlugBasisTests(Base):
+    """0.9.18 — 수집기 기록의 기준 판단 이유를 센서·배선 점검 알림 본문에 (사용자 "알림으로 띄울 때 근거를 같이 올리게")."""
+    RT = datetime.fromtimestamp(NOON - 20, timezone.utc).isoformat(timespec="seconds")
+    alert = PlugTests.alert
+
+    def setUp(self):
+        super().setUp()
+        import tempfile
+        self.dir = tempfile.mkdtemp(prefix="smartcube-collector-")
+        old = alerts.BASIS_DIR
+        alerts.BASIS_DIR = self.dir
+        self.addCleanup(setattr, alerts, "BASIS_DIR", old)
+
+    def write(self, *recs):
+        day = datetime.fromtimestamp(NOON, KST).strftime("%Y-%m-%d")
+        with open(os.path.join(self.dir, "shadow-%s.jsonl" % day), "w", encoding="utf-8") as f:
+            for r in recs:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    def rec(self, t, reasons, sn="CUBE001"):
+        r = {"t": t, "sn": sn, "state": {"light": "LED 100 % (already at max); lux missing"}}
+        if reasons is not None:
+            r["baseline_reasons"] = {"data_suspect": reasons}
+        return r
+
+    def with_rt(self, a, rt=None):
+        a["record_t"] = rt or self.RT
+        return a
+
+    def test_reasons_in_message_and_detail(self):
+        other = datetime.fromtimestamp(NOON - 80, timezone.utc).isoformat(timespec="seconds")
+        self.write(self.rec(other, []), self.rec(self.RT, ["stale", "missing_lux"], sn="CUBE002"),
+                   self.rec(self.RT, ["stale", "missing_lux"]))
+        alerts.feed_plug([self.with_rt(self.alert(NOON, action={"auto_off": "ok"}))], NOON + 5)
+        r = items()[0]
+        self.assertEqual(r["message"], "센서 값이 이상합니다 — 센서 값이 30초 넘게 안 들어옴, 조도 값 없음. 센서와 배선을 "
+                                       "확인해 주세요. 이상이 있어 큐브 전원을 자동으로 껐습니다. 확인한 뒤 전원을 다시 켜 주세요.")
+        self.assertEqual(r["title"], "CUBE001 센서·배선 점검 필요")
+        self.assertNotIn("missing_lux", r["message"])
+        self.assertNotIn("detail", r)                             # 근거 원자료는 목록에 안 나감
+        basis = alerts._items[r["id"]]["detail"]["basis"]
+        self.assertEqual(basis["reasons"], ["stale", "missing_lux"])
+        self.assertEqual(basis["record_t"], self.RT)
+        self.assertIn("lux missing", basis["state"]["light"])
+
+    def test_reasons_kept_when_action_arrives_later(self):
+        self.write(self.rec(self.RT, ["missing_lux"]))
+        alerts.feed_plug([self.with_rt(self.alert(NOON))], NOON + 1)
+        self.assertEqual(items()[0]["message"], "센서 값이 이상합니다 — 조도 값 없음. 센서와 배선을 확인해 주세요.")
+        alerts.feed_plug([self.with_rt(self.alert(NOON, action={"auto_off": "ok"}))], NOON + 31)
+        self.assertEqual(items()[0]["message"], "센서 값이 이상합니다 — 조도 값 없음. 센서와 배선을 확인해 주세요. "
+                                                "이상이 있어 큐브 전원을 자동으로 껐습니다. 확인한 뒤 전원을 다시 켜 주세요.")
+
+    def test_old_wording_without_reasons(self):
+        plain = "센서 값이 이상합니다. 센서와 배선을 확인해 주세요."
+        cases = [(None, self.RT),                                 # 수집기 수정 전 기록(이유 칸 없음)
+                 ([], self.RT),                                   # 기준 판단은 이상 없음
+                 (["new_rule_x"], self.RT),                       # 모르는 코드는 본문에 안 넣음
+                 (["missing_lux"], "2026-12-01T02:59:00+00:00")]  # 기록 못 찾음
+        for i, (reasons, rt) in enumerate(cases):
+            with self.subTest(reasons=reasons, rt=rt):
+                alerts.reset_for_tests()
+                self.write(self.rec(self.RT, reasons))
+                alerts.feed_plug([self.with_rt(self.alert(NOON + i), rt)], NOON + i + 1)
+                self.assertEqual(items()[0]["message"], plain)
+        alerts.reset_for_tests()
+        os.remove(os.path.join(self.dir, os.listdir(self.dir)[0]))   # 파일 없음
+        alerts.feed_plug([self.with_rt(self.alert(NOON))], NOON + 1)
+        self.assertEqual(items()[0]["message"], plain)
+        self.assertIsNone(alerts._items[items()[0]["id"]]["detail"]["basis"])
+
+    def test_plant_stress_unchanged(self):
+        self.write(self.rec(self.RT, ["missing_lux"]))
+        alerts.feed_plug([self.with_rt(self.alert(NOON, reason="plant_stress_severe"))], NOON + 1)
+        self.assertEqual(items()[0]["message"], "식물이 스트레스를 받는 것 같습니다. 큐브 안을 확인해 주세요.")
 
 
 SECRET = os.environ["SUPABASE_JWT_SECRET"]

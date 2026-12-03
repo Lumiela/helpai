@@ -22,12 +22,18 @@
   · 플러그 에이전트 경보는 GET {PLUG_AGENT_URL}/alerts(X-Agent-Key) 를 읽어 새 것만 가져온다(플러그 에이전트는 고치지 않음).
     api 를 다시 켠 직후에는 10분 안에 난 경보만 가져온다(지운 경보가 되살아나지 않게).
   · Supabase 가 없으면(시험·개발) 메모리에만 둔다. 표가 없으면(SQL v10 전) 로그를 남기고 메모리에만 둔다.
+  · 센서·배선 점검(플러그 에이전트 data_suspect) 근거 (2026-12-03, api 0.9.18, 사용자 "알림으로 띄울 때 근거를 같이
+    올리게" · 근거 출처 = 수집기가 이유 기록 · 문구 = 본문 첫 줄에 덧붙임): 경보의 record_t 로 수집기 기록
+    (LAYA_LOG_DIR 의 shadow-YYYY-MM-DD.jsonl) 한 줄을 찾아 baseline_reasons.data_suspect(같은 입력에 대한 기준
+    판단의 이유)를 본문 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙인다. 이유 코드·Laya 입력 문장은 detail.basis 에만.
+    기록을 못 찾거나 이유가 없으면 예전 문구 그대로.
 
 환경변수
   ALERT_CHECK_SECONDS 30 · ALERT_OFFLINE_SECONDS 60 · ALERT_RANGE_SECONDS 600 · ALERT_REPEAT_SECONDS 1800
   PLUG_AGENT_URL (예: http://plug-agent:8090, 비우면 끔) · PLUG_AGENT_KEY (플러그 에이전트 AGENT_UI_KEY 와 같은 값)
 """
 import asyncio
+import json
 import os
 import secrets
 import threading
@@ -35,7 +41,7 @@ import time
 from datetime import datetime
 from typing import Callable, Dict, List, Optional
 
-from . import autoctl, crops, registry, supa
+from . import autoctl, crops, laya, registry, supa
 
 KST = autoctl.KST
 TABLE = "alerts"
@@ -366,10 +372,63 @@ def check(now: Optional[float] = None):
 PLUG_KIND = {"data_suspect": ("sensor_check", "wiring", "danger"),
              "plant_stress_severe": ("plant_state", "stress", "warning")}
 
+# 수집기 baseline_reasons.data_suspect 코드 → 알림 본문 문구 (팀 helpai_decide/labeler.py suspect_reasons 의 코드).
+# 여기 없는 코드는 본문에 넣지 않고 detail.basis 에만 남는다.
+REASON_WORDS = {
+    "stale": "센서 값이 30초 넘게 안 들어옴",
+    "missing_temp_humidity": "온습도 값 없음",
+    "missing_lux": "조도 값 없음",
+    "soil_sensor": "토양수분센서 값 없음",
+    "stuck_temperature": "온도·습도가 30분째 그대로",
+    "no_rise_after_watering": "급수 뒤 토양 수분이 오르지 않음",
+    "led_high_lux_low": "LED가 켜져 있는데 조도가 낮음",
+    "temp_spike": "온도가 갑자기 튐",
+    "temp_humidity_mismatch": "온도가 크게 변했는데 습도가 반응하지 않음",
+    "temp_no_response": "LED·팬을 바꿨는데 온도가 반응하지 않음",
+}
+BASIS_DIR = laya.LOG_DIR          # 수집기 기록 폴더(api 는 읽기 전용으로 붙임)
 
-def _plug_text(sn: str, reason: str, action: Optional[dict], auto_on: bool) -> tuple:
+
+def _suspect_basis(sn: str, record_t) -> Optional[dict]:
+    """플러그 에이전트 경보의 record_t 로 수집기 기록 한 줄을 찾아 데이터 이상 기준 판단의 이유와 Laya 입력 문장을
+    돌려준다. 기록을 못 찾거나 이유 칸이 없는 판(수집기 수정 전)이면 None."""
+    if not BASIS_DIR or not isinstance(record_t, str) or not record_t:
+        return None
+    try:
+        day = datetime.fromtimestamp(datetime.fromisoformat(record_t).timestamp(), KST).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+    try:
+        with open(os.path.join(BASIS_DIR, "shadow-%s.jsonl" % day), "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    needle = record_t.encode()
+    for line in reversed(data.splitlines()):
+        if needle not in line:
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get("sn") != sn or rec.get("t") != record_t:
+            continue
+        reasons = (rec.get("baseline_reasons") or {}).get("data_suspect")
+        if not isinstance(reasons, list):
+            return None
+        return {"record_t": record_t, "reasons": [str(r) for r in reasons], "state": rec.get("state")}
+    return None
+
+
+def _reason_text(reasons: Optional[List[str]]) -> str:
+    words = [REASON_WORDS[r] for r in (reasons or []) if r in REASON_WORDS]
+    return (" — " + ", ".join(words)) if words else ""
+
+
+def _plug_text(sn: str, reason: str, action: Optional[dict], auto_on: bool,
+               reasons: Optional[List[str]] = None) -> tuple:
     if reason == "data_suspect":
-        msg = "센서 값이 이상합니다. 센서와 배선을 확인해 주세요."
+        msg = "센서 값이 이상합니다%s. 센서와 배선을 확인해 주세요." % _reason_text(reasons)
         done = (action or {}).get("auto_off")
         if done == "ok":
             msg += (" 자동 제어가 큐브 전원을 껐습니다." if auto_on else " 이상이 있어 큐브 전원을 자동으로 껐습니다.")
@@ -398,7 +457,8 @@ def feed_plug(items: List[dict], now: Optional[float] = None):
             row = _items.get(aid) if aid else None
             if row is not None and action and (row.get("detail") or {}).get("action") != action:
                 auto_on = (row.get("detail") or {}).get("auto_mode", False)
-                _title, msg = _plug_text(sn, reason, action, auto_on)
+                basis = (row.get("detail") or {}).get("basis") or {}
+                _title, msg = _plug_text(sn, reason, action, auto_on, basis.get("reasons"))
                 with _lock:
                     row["message"] = msg
                     row["detail"] = dict(row.get("detail") or {}, action=action)
@@ -414,9 +474,11 @@ def feed_plug(items: List[dict], now: Optional[float] = None):
         if now - _last.get(k, float("-inf")) < REPEAT_S:
             continue
         auto_on = bool(_deps["auto_mode"](sn)) if "auto_mode" in _deps else False
-        title, msg = _plug_text(sn, reason, action, auto_on)
+        basis = _suspect_basis(sn, a.get("record_t")) if reason == "data_suspect" else None
+        title, msg = _plug_text(sn, reason, action, auto_on, (basis or {}).get("reasons"))
         detail = {"source": "plug-agent", "reason": reason, "plug_t": t, "confidence": a.get("confidence"),
-                  "revision": a.get("revision"), "action": action, "auto_mode": auto_on, "no_end": True}
+                  "revision": a.get("revision"), "action": action, "auto_mode": auto_on, "no_end": True,
+                  "record_t": a.get("record_t"), "basis": basis}
         row = _create(iid, sn, kind, key, severity, title, msg, detail, now, opens=False)
         _plug_rows[pk] = row["id"]
 
