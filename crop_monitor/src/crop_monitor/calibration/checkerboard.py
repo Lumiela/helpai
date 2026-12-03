@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 import sys
@@ -53,10 +54,12 @@ def _run(args: list[str]) -> str:
 def run(store: CalibStore, square_mm: float, board: str = "9x6", width: int = 640, pairs_dir: str | None = None,
         since: str | None = None, zip_path: str | None = None, min_pairs: int = 6, max_dy_px: float = 1.5, max_baseline_change: float = 0.10,
         activate: bool = True, keep_intrinsics: bool = False, max_focal_change: float = 0.20,
-        baseline_mm: float | None = None) -> CheckerboardResult:
+        baseline_mm: float | None = None, work_dir: str | Path | None = None) -> CheckerboardResult:
+    """work_dir: 사진 쌍(pairs/) · 계산 결과를 남길 폴더 (화면에서 바닥 거리 확인용). None 이면 임시 폴더."""
     log = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with (contextlib.nullcontext(str(work_dir)) if work_dir else tempfile.TemporaryDirectory()) as tmp:
         tmp = Path(tmp)
+        tmp.mkdir(parents=True, exist_ok=True)
         pairing = ""
         if sum(x is not None for x in (pairs_dir, since, zip_path)) > 1:
             return CheckerboardResult(False, "--dir, --since, --zip 중 하나만 쓰세요")
@@ -90,73 +93,22 @@ def run(store: CalibStore, square_mm: float, board: str = "9x6", width: int = 64
             except RuntimeError as e:
                 return CheckerboardResult(False, f"카메라 API 에서 사진 쌍을 모으지 못했습니다: {str(e).splitlines()[0]}",
                                           log="\n".join(log + [str(e)]), pairing=pairing)
-        n = len(list(Path(pairs_dir).glob("L_*.jpg")))
-        if n < min_pairs:
-            return CheckerboardResult(False, f"체커보드가 잡힌 사진 쌍이 {n}개뿐 (필요 {min_pairs}개). 보드를 여러 위치·각도로 더 찍으세요",
-                                      log="\n".join(log), pairing=pairing)
-        out = tmp / "stereo_calib.npz"
-        args = [str(SCRIPTS / "stereo_calibrate.py"), "--dir", pairs_dir, "--board", board,
-                "--square", str(square_mm), "--width", str(width), "--out", str(out), "--min-pairs", str(min_pairs)]
-        if keep_intrinsics:
-            args += ["--intrinsics", str(store.current)]
-        try:
-            log.append(_run(args))
-        except RuntimeError as e:
-            msg = str(e)
-            reason = "보정 계산(stereo_calibrate.py) 실패"
-            if "일관된 쌍이 부족" in msg:
-                reason = "평행화했을 때 일관된 사진 쌍이 6개 미만"
-                if not keep_intrinsics:
-                    reason += (" — 보드를 기울이지 않고 찍으면 렌즈 특성(초점거리)이 틀리게 계산됩니다. "
-                               "보드를 30° 정도 앞뒤·좌우로 기울여 더 찍거나, --keep-intrinsics 로 지금 렌즈 값을 고정하세요")
-            elif "해상도" in msg:
-                reason = [ln for ln in msg.splitlines() if "해상도" in ln][0]
-            return CheckerboardResult(False, reason, log="\n".join(log + [msg]), pairing=pairing)
-        report = json.loads((tmp / "stereo_calib_report.json").read_text(encoding="utf-8"))
-        measured_baseline = report.get("baseline_mm")
-        eff_square = square_mm
-        if baseline_mm and measured_baseline:
-            eff_square = round(square_mm * baseline_mm / measured_baseline, 4)
-            i = args.index("--square")
-            args[i + 1] = str(eff_square)
-            try:
-                log.append(_run(args))
-            except RuntimeError as e:
-                return CheckerboardResult(False, "간격을 맞춘 두 번째 계산 실패", log="\n".join(log + [str(e)]), pairing=pairing)
-            report = json.loads((tmp / "stereo_calib_report.json").read_text(encoding="utf-8"))
-            report["baseline_from_photos_mm"] = measured_baseline
-            report["baseline_forced_mm"] = baseline_mm
-            report["square_effective_mm"] = eff_square
-        c = geo.load(out)
+        # 계산은 파일 저장과 분리된 crop_monitor.calc.calib (api 도 같은 함수를 씀). 여기서는 저장소 값만 넘기고 결과를 저장
+        from crop_monitor.calc.calib import calibrate_dir
 
-        dy = report.get("rect_dy_median_px")
-        used = len(report.get("pairs_used") or [])
-        reason = ""
-        if dy is None or dy > max_dy_px:
-            reason = f"평행화 세로 어긋남 {dy}px 가 기준 {max_dy_px}px 보다 큼 → 보드가 흔들렸거나 초점이 안 맞음. 다시 촬영"
-        elif used < min_pairs:
-            reason = f"쓸 수 있는 쌍이 {used}개 (필요 {min_pairs}개)"
-        elif not keep_intrinsics and _focal_change(store, report) > max_focal_change:
-            reason = (f"새로 계산한 초점거리 {report.get('fx_left')}px 가 지금 보정과 {_focal_change(store, report):.0%} 다름 → "
-                      f"보드를 기울여 찍지 않아 렌즈 특성이 틀렸을 가능성. 기울인 사진을 더 찍거나 --keep-intrinsics 를 쓰세요")
-        elif baseline_mm is None:
-            prev = store.meta() or {}
-            pb = prev.get("baseline_mm")
-            if pb and abs(report["baseline_mm"] - pb) / pb > max_baseline_change:
-                reason = (f"카메라 간격이 {pb}mm → {report['baseline_mm']}mm 로 {max_baseline_change:.0%} 넘게 바뀜. "
-                          f"카메라를 옮겼다면 맞는 값이니 --force 로 저장하세요")
-        if reason:
-            return CheckerboardResult(False, reason, report, log="\n".join(log), pairing=pairing)
-
-        meta = dict(source="A", method=report.get("method"), rect_dy_median_px=dy, pairs_used=used,
-                    stereo_rms_px=report.get("stereo_rms_px"), square_mm=square_mm, board=board,
-                    baseline_mm=report.get("baseline_mm"),
-                    **({"baseline_from_photos_mm": measured_baseline, "baseline_forced_mm": baseline_mm,
-                        "square_effective_mm": eff_square} if baseline_mm else {}),
-                    swapped_lr=report.get("swapped_lr"), note="체커보드 재보정",
-                    intrinsics="지금 보정 값 고정" if keep_intrinsics else "새로 계산",
-                    input=("zip: " + Path(zip_path).name) if zip_path else ("api since " + since) if since else "dir")
-        cid = store.save(c, meta, activate=activate)
+        pdir = Path(pairs_dir)
+        cur = geo.load(store.current) if store.current.exists() else None
+        c = calibrate_dir(pdir if pdir.is_absolute() else PROJECT_ROOT / pdir, square_mm=square_mm, board=board,
+                          width=width, current=cur, keep_intrinsics=keep_intrinsics, baseline_mm=baseline_mm,
+                          prev_baseline_mm=(store.meta() or {}).get("baseline_mm"), min_pairs=min_pairs,
+                          max_dy_px=max_dy_px, max_baseline_change=max_baseline_change,
+                          max_focal_change=max_focal_change, work_dir=tmp,
+                          input_note=("zip: " + Path(zip_path).name) if zip_path else ("api since " + since) if since else "dir")
+        log.append(c.log)
+        if not c.ok:
+            return CheckerboardResult(False, c.reason, c.report, log="\n".join(log), pairing=pairing)
+        cid = store.save(geo.load(tmp / "stereo_calib.npz"), c.meta, activate=activate)
+        report = c.report
         # 원본 도구 보고서도 지금 보정 옆에 둠 (사용 설명서·진행정리와 같은 위치)
         if activate:
             (store.current.with_name(store.current.stem + "_report.json")).write_text(
@@ -165,10 +117,10 @@ def run(store: CalibStore, square_mm: float, board: str = "9x6", width: int = 64
 
 
 def _focal_change(store: CalibStore, report: dict) -> float:
+    from crop_monitor.calc.calib import _focal_change as fc
     try:
-        f0 = float(geo.load(store.current)["K1"][0, 0])
-        return abs(float(report["fx_left"]) - f0) / f0
-    except (KeyError, TypeError, ValueError, OSError):
+        return fc(geo.load(store.current), report)
+    except OSError:
         return 0.0
 
 
@@ -184,3 +136,39 @@ def _unzip(zip_path: str, out: Path):
 
 def baseline_mm(c: dict) -> float:
     return float(np.linalg.norm(geo.pose(c)[1]))
+
+
+def board_distances(c: dict, pairs_dir: str | Path, board: str = "9x6", limit: int | None = None) -> list[tuple[str, float]]:
+    """사진 쌍마다 체커보드까지의 거리(cm, 왼쪽 카메라 기준, 코너 중앙값). 보드가 안 잡힌 쌍은 뺌.
+    바닥에 놓은 보드 = 가장 먼 값 → 줄자로 잰 카메라 → 바닥 거리와 비교. (계산: crop_monitor.calc.calib)"""
+    from crop_monitor.calc.calib import board_distances_dir
+    return board_distances_dir(c, pairs_dir, board, limit)
+
+
+def run_with_tape(store: CalibStore, tape_cm: float, board: str = "9x6", **kw) -> tuple[CheckerboardResult, dict]:
+    """줄자로 잰 카메라 → 바닥 거리에 맞춰 A: 1차 계산(사진 간격) → 바닥 보드(가장 먼 보드) 거리 → 간격을 비례로 정해 2차 계산.
+    반환: (2차 결과, 정보 {first_id, baseline_photo_mm, floor_cm_photo, baseline_mm}). 1차가 실패하면 1차 결과."""
+    kw = dict(kw, activate=False, baseline_mm=None)
+    r1 = run(store, board=board, max_baseline_change=1e9, **kw)
+    if not r1.ok:
+        return r1, {}
+    pairs = Path(kw["work_dir"]) / "pairs" if kw.get("work_dir") and not kw.get("pairs_dir") else Path(kw.get("pairs_dir") or "")
+    dist = board_distances(store.load(r1.saved_id), pairs, board)
+    store.update_meta(r1.saved_id, note="줄자 맞춤 1차 계산 (사진 간격, 사용 안 함)")
+    if not dist:
+        return CheckerboardResult(False, "1차 보정으로 보드 거리를 잴 수 없습니다 (보드가 잡힌 쌍이 없음)", r1.report,
+                                  log=r1.log, pairing=r1.pairing), {}
+    floor = max(d for _, d in dist)
+    b0 = float(r1.report["baseline_mm"])
+    target = round(b0 * tape_cm / floor, 2)
+    kw2 = {k: v for k, v in kw.items() if k not in ("baseline_mm", "since", "zip_path", "pairs_dir")}
+    r2 = run(store, board=board, baseline_mm=target, pairs_dir=str(pairs), **kw2)   # 1차에서 모은 사진을 그대로 (다시 받지 않음)
+    return r2, dict(first_id=r1.saved_id, baseline_photo_mm=b0, floor_cm_photo=floor, baseline_mm=target)
+
+
+def apply(store: CalibStore, cid: str, report: dict | None = None) -> None:
+    """이력의 보정을 지금 보정으로 교체 (+ 원본 도구 보고서를 지금 보정 옆에)."""
+    store.activate(cid)
+    if report:
+        (store.current.with_name(store.current.stem + "_report.json")).write_text(
+            json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
