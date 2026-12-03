@@ -20,6 +20,8 @@ const ITEMS: Array<{ key: TabId; label: string; sub: string; dev?: boolean }> = 
   { key: 'camera', label: '카메라', sub: '최근 사진 · 지금 찍기' },
   { key: 'reports', label: 'AI 리포트', sub: '리포트 간격 · 회차 목록', dev: true },
   // 2026-11-30: '알림 API 테스트' → '카메라 점검'. 알림 시험은 아래 따로 뺀 페이지로
+  // 2026-12-02 팀 시안(칸 판별기 · 높이 모듈 설정)을 개발자 페이지로
+  { key: 'cells', label: '칸 · 높이 설정', sub: '트레이 칸 · 구멍 위치 · 높이 보정', dev: true },
   { key: 'notification-lab', label: '카메라 점검', sub: '즉시 촬영 · 동시 촬영(스테레오) · 최근 사진', dev: true },
   // 2026-11-30 사용자 결정: 알림 API 테스트도 배포(AWS)에서 개발자 도구를 켜면 보이게(카메라 점검과는 다른 페이지)
   { key: 'notify-lab', label: '알림 API 테스트', sub: 'Toast · InfoMessage · Message · DiscoverMessage 시험', dev: true },

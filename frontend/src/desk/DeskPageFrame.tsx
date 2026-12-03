@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Camera, Wrench, Image, NotebookText, FileText, FlaskConical, Leaf, LogOut, Plug, RefreshCw, SlidersHorizontal, Sprout } from 'lucide-react';
+import { Bell, Camera, Wrench, Grid3x3, Image, NotebookText, FileText, FlaskConical, Leaf, LogOut, Plug, RefreshCw, SlidersHorizontal, Sprout } from 'lucide-react';
 import type { AppMenuItem } from '../lib/appMenu';
 import type { TabId } from '../lib/routes';
 import './desk.css';
@@ -15,6 +15,7 @@ const ICON: Partial<Record<TabId, React.ElementType>> = {
   'notification-lab': Camera,
   camera: Image,
   growth: NotebookText,
+  cells: Grid3x3,
   'notify-lab': FlaskConical,
 };
 

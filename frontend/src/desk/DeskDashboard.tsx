@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Bell, ChevronDown, ChevronRight, Droplets, Fan, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
   Sprout, Waves, Wind, ArrowUpRight, Printer, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
-  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText, Wrench, Bot,
+  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText, Wrench, Bot, Grid3x3,
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
@@ -253,7 +253,7 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
 // 2026-11-30 사용자 결정: 평소엔 아이콘만, 마우스를 올리면 이름이 펼쳐진다(내용을 밀지 않고 위에 겹쳐서).
 // 내 큐브 · 분석은 위 탭에 있으므로 여기서 뺐고, 메뉴 서랍을 거치지 않고 기능 페이지로 바로 간다.
 const RAIL_ICON: Partial<Record<string, React.ElementType>> = {
-  growth: NotebookText, devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical,
+  growth: NotebookText, cells: Grid3x3, devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical,
 };
 const Rail: React.FC<{ items: AppMenuItem[]; onControls: () => void; devMode: boolean; onToggleDev: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
   items, onControls, devMode, onToggleDev, canSignOut, onSignOut,
