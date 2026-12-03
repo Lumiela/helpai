@@ -329,6 +329,7 @@ class TestAutofit(_Patched):
         self.assertTrue(calls)
         self.assertEqual(r["picks"], [1] * len(calls))
         self.assertEqual({c["model"] for c in calls}, {cellcalib.GEMINI_MODEL})
+        self.assertEqual({c["output_config"]["effort"] for c in calls}, {"low"})   # 2026-12-03 "추론을 낮춰"
         self.assertTrue(any(p.get("type") == "image" for c in calls for p in c["messages"][0]["content"]))
         self.assertEqual(r["usage"]["requests"], len(calls))
 
