@@ -7,3 +7,7 @@ httpx>=0.27,<1
 # AI 리포트 그래프(2026-10-07): 젯슨 api 안에서 LangGraph 로 작성, GPU 서버 llama-server(OpenAI 호환)는 추론만. 판 고정
 langgraph==1.2.14
 langchain-openai==1.6.7
+# 칸·높이 설정(2026-12-03): 팀원 계산 코드(구멍 찾기·AI 다듬기·체커보드 보정)가 쓰는 것. 팀원 uv.lock 과 같은 판
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pyyaml>=6.0
