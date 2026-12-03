@@ -129,7 +129,6 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
   // 자동 찾기 · AI 다듬기: 화면에 보이는 사진으로 계산 → 지금 카메라의 구멍만 바꿈(저장 안 함)
   const fit = async (kind: 'autofit' | 'refine') => {
     if (!saved) return;
-    if (kind === 'refine' && !window.confirm('AI로 다듬기는 요금이 드는 작업이에요(카메라마다 AI 요청 3번). 진행할까요?')) return;
     const c = cam;
     setBusy(kind);
     setMsg({ kind: 'info', text: kind === 'autofit' ? `${c} 밝기로 찾는 중…` : `${c} AI가 후보를 고르는 중… (1~2분)` });
