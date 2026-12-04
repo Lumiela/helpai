@@ -16,7 +16,7 @@ import copy
 from functools import lru_cache
 from pathlib import Path
 
-from crop_monitor.keys import read_key
+from crop_monitor.keys import read_key, vlm_off
 from crop_monitor.registry import resolve
 
 from .rose_pipeline import RosePipeline
@@ -54,7 +54,12 @@ def _pipeline(config_path: str, has_key: bool, on_missing_key: str) -> tuple[Ros
 
 def run(images: dict, spec: dict, out_dir: Path | None = None) -> tuple[dict, list[str]]:
     config_path = str(resolve(spec.get("config", "config/rose/growth.yaml")))
-    pipeline, warnings = _pipeline(config_path, read_key() is not None, spec.get("on_missing_key", "disable_vlm"))
+    if vlm_off():   # run.py --no-vlm: 이번 실행만 Claude(Gemini) 재판단·검수·누락 추가를 끔
+        pipeline, warnings = _pipeline(config_path, False, "disable_vlm")
+        warnings = tuple("생장 단계: 이번 실행은 VLM(재판단·검수·누락 추가)을 끄고 YOLO 결과만 사용" if "API 키가 없어" in w else w
+                         for w in warnings)
+    else:
+        pipeline, warnings = _pipeline(config_path, read_key() is not None, spec.get("on_missing_key", "disable_vlm"))
 
     import warnings as _w
     with _w.catch_warnings(record=True) as caught:      # presence.method: fixed 의 '표 ≠ 사진 판단' 경고를 보고서로

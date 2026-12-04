@@ -89,6 +89,15 @@ def fetch_image(row: dict) -> np.ndarray:
     return img
 
 
+def find_pair(day: str, pair_id: str) -> dict | None:
+    """그날의 동시 촬영 쌍 중 pair_id 하나 (2026-12-04, run.py --pair). 반환: latest_pairs 항목과 같은 모양, 없으면 None."""
+    for p in list_pairs(day):
+        if p["pair_id"] == pair_id:
+            return dict(pair_id=p["pair_id"], taken_at=p["taken_at"],
+                        images={name: fetch_image(row) for name, row in p["rows"].items()})
+    return None
+
+
 def latest_pairs(n: int = 1, since: str = "", days: int = 3) -> list[dict]:
     """최근 동시 촬영 쌍 n 개 (새로운 순). 반환: [{pair_id, taken_at, images: {카메라 이름: BGR}}]."""
     found = []

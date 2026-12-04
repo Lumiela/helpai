@@ -22,7 +22,7 @@ from pathlib import Path
 
 import cv2
 
-from crop_monitor.keys import read_key
+from crop_monitor.keys import read_key, vlm_off
 from crop_monitor.registry import resolve
 
 from .leafdx import LeafPipeline, draw_result
@@ -73,7 +73,9 @@ def run(images: dict, spec: dict, out_dir: Path | None = None) -> tuple[dict, li
 
     v = spec.get("vlm") or {}
     ver = None
-    if v.get("enabled"):
+    if v.get("enabled") and vlm_off():   # run.py --no-vlm
+        warnings.append("잎 이상: 이번 실행은 VLM 재확인을 끔")
+    elif v.get("enabled"):
         try:
             ver = _verifier(v)
         except Exception as e:
