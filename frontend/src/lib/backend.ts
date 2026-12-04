@@ -361,6 +361,18 @@ export function getHealth() {
   return request<{ ok: boolean; mqtt_connected: boolean; instances: number; cubes: number; uptime_s: number; auth_mode?: string }>('/health', undefined, API_ROOT);
 }
 
+// 가짜 api 시뮬레이션 상황(2026-12-04, AWS 시뮬레이션 운영). 실제 api 에는 없는 칸·경로라 /health 에 mock 이 있을 때만 쓴다.
+export type MockMode = 'ok' | 'warn' | 'critical' | 'offline';
+export interface MockInfo { mode: MockMode; modes: MockMode[]; sessions: string }
+
+export function getMockInfo() {
+  return request<{ mock?: MockInfo }>('/health', undefined, API_ROOT).then((h) => h.mock ?? null);
+}
+
+export function postMockMode(mode: MockMode) {
+  return request<{ ok: boolean; mode: MockMode }>(`/mock/mode/${mode}`, { method: 'POST' }, API_ROOT);
+}
+
 export function getMeGlobal() {
   return request<MeGlobal>('/me', undefined, API_ROOT);
 }
