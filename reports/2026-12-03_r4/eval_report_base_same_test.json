@@ -1,0 +1,89 @@
+{
+  "preds": "F:\\helpai-train\\helpai-decision\\runs\\2026-12-03_r4\\pred_test_base_fp16.jsonl",
+  "thresholds": {
+    "accuracy_min": 0.9,
+    "ece_max": 0.1
+  },
+  "questions": {
+    "data_suspect": {
+      "n": 3365,
+      "temperature": 0.878,
+      "accuracy": 0.9596,
+      "ece": 0.0342,
+      "brier": 0.0751,
+      "mean_confidence": 0.9937,
+      "confusion": {
+        "false->false": 2259,
+        "false->true": 107,
+        "true->false": 29,
+        "true->true": 970
+      },
+      "pass": true
+    },
+    "fan_action": {
+      "n": 3365,
+      "temperature": 1.0141,
+      "accuracy": 0.9988,
+      "ece": 0.0508,
+      "brier": 0.0218,
+      "mean_confidence": 0.948,
+      "confusion": {
+        "down->down": 465,
+        "hold->hold": 1423,
+        "hold->off": 4,
+        "off->off": 714,
+        "up->up": 759
+      },
+      "pass": true
+    },
+    "irrigate_now": {
+      "n": 3365,
+      "temperature": 0.9586,
+      "accuracy": 1.0,
+      "ece": 0.0266,
+      "brier": 0.0142,
+      "mean_confidence": 0.9734,
+      "confusion": {
+        "false->false": 2562,
+        "true->true": 803
+      },
+      "pass": true
+    },
+    "light_action": {
+      "n": 3365,
+      "temperature": 0.8319,
+      "accuracy": 1.0,
+      "ece": 0.0305,
+      "brier": 0.0084,
+      "mean_confidence": 0.9695,
+      "confusion": {
+        "decrease->decrease": 197,
+        "hold->hold": 1382,
+        "increase->increase": 1176,
+        "off->off": 610
+      },
+      "pass": true
+    },
+    "plant_stress": {
+      "n": 3365,
+      "temperature": 0.8957,
+      "accuracy": 0.9632,
+      "ece": 0.0881,
+      "brier": 0.0771,
+      "mean_confidence": 0.9266,
+      "confusion": {
+        "mild->mild": 792,
+        "mild->none": 4,
+        "mild->severe": 9,
+        "moderate->moderate": 826,
+        "moderate->severe": 98,
+        "none->none": 826,
+        "none->severe": 5,
+        "severe->moderate": 8,
+        "severe->severe": 797
+      },
+      "pass": true
+    }
+  },
+  "all_pass": true
+}

@@ -1,0 +1,50 @@
+# r4b 데이터셋 (docs/11 C7) — python -m helpai_decide dataset build --config configs/dataset_r4b.yaml --out data/dataset_r4b
+# r4 (configs/dataset_r4.yaml) 와 같고 replay.counterfactual 만 더함: train 실데이터의 60 % 를 토양 · 급수 상태만 바꾼 사본으로
+# (행 수 그대로, 정답은 교사). r4 급수 퇴행(reports/2026-12-03_r4 §5) — 학습 실데이터에 급수 true 가 2 / 3,328 행뿐이었다.
+# FEATURE_VERSION 5 · 질문 판 4. 합성 30,500 + 실데이터(합성의 20 % 이하).
+val_frac: 0.1
+test_frac: 0.1
+state_token_budget: 300
+
+synth:
+  enabled: true
+  n: 20000
+  seed: 20261127
+  edge_frac: 0.6
+  anomaly_rate: 0.15
+  missing_rate: 0.03
+  night_frac: 0.2
+  comfort_frac: 0.15
+  midnight_frac: 0.04
+  year: 2026
+  boundary_led_lux_n: 2000     # r2
+  temp_fault_n: 3000           # r3
+  range_mix_n: 2500            # r4 C3d 범위 섞기 (seed + 3)
+  sensor_fault_n: 2000         # r4 C3c 개별 센서 (seed + 4)
+  extreme_n: 1000              # r4 C3b 극단값 (seed + 5)
+
+replay:
+  enabled: true
+  zone_config: configs/replay_r4.yaml
+  subsample_min: 5
+  csv:
+    - data/raw/r4_cube001_1103_1203.csv     # scripts/export_r4.py (11-03 ~ 12-03 KST)
+  max_frac_of_synth: 0.2       # Q16
+  counterfactual:              # r4b — synth.counterfactual_soil, val · test 는 실제 그대로
+    frac: 0.6
+    seed: 20261204
+    splits: [train]
+  drop_soil_stuck_h: 6         # 토양 ≥ 99 % 6 시간 넘게 · ≤ 2 % (보정 범위 밖 / 흙에서 뺌) — DB_ANOMALY_1127-1203 §6 규칙 4
+  exclude:                     # KST [시작, 끝). 조명을 CUBE001 로 옮기기 전(11-04 전)도 뺀다 (light-check)
+    - ["2026-11-03 00:00", "2026-11-04 00:00"]
+    - ["2026-11-16 11:05", "2026-11-16 11:30"]   # 토양 재보정 (보정 B → C)
+    - ["2026-11-20 18:40", "2026-11-24 09:30"]   # 센서 0 개 · 부팅 기본값 3 일
+    - ["2026-11-25 18:35", "2026-11-26 10:00"]   # 센서 0 개
+    - ["2026-12-01 09:18", "2026-12-01 10:00"]   # 사람 개입 추정
+    - ["2026-12-01 15:24", "2026-12-01 16:44"]   # 물컵 시험
+    - ["2026-12-02 09:34", "2026-12-02 09:50"]   # 사람 개입 추정
+    - ["2026-12-02 18:30", "2026-12-02 19:00"]   # 토양 센서 뺌 (docs/09 A)
+    - ["2026-12-03 09:07", "2026-12-04 00:00"]   # 조도계 고장 · 현장 점검 → 고장 실례 평가 세트로 (docs/09 B)
+
+shadow:
+  enabled: false

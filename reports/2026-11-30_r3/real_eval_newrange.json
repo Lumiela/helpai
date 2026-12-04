@@ -1,0 +1,139 @@
+{
+ "model_dir": "F:/helpai-train/helpai-decision/runs/2026-11-30_r3/onnx_fp16_op17",
+ "subsample_min": 5,
+ "periods": {
+  "C": {
+   "csv": "F:/helpai-train/helpai-decision/data/raw/period_C_20261123_1129.csv",
+   "dates": [
+    "2026-11-24",
+    "2026-11-29"
+   ],
+   "rows": 1257,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.9992,
+    "data_suspect": 1.0
+   },
+   "low_conf_lt_0_9": {
+    "fan_action": 3,
+    "light_action": 0,
+    "irrigate_now": 13,
+    "plant_stress": 6,
+    "data_suspect": 0
+   },
+   "gold_dist": {
+    "fan_action": {
+     "hold": 1250,
+     "off": 4,
+     "up": 2,
+     "down": 1
+    },
+    "light_action": {
+     "hold": 1144,
+     "off": 108,
+     "increase": 5
+    },
+    "irrigate_now": {
+     "false": 1243,
+     "true": 14
+    },
+    "plant_stress": {
+     "mild": 553,
+     "moderate": 393,
+     "none": 306,
+     "severe": 5
+    },
+    "data_suspect": {
+     "false": 949,
+     "true": 308
+    }
+   },
+   "suspect_reasons": {
+    "soil_sensor": 307,
+    "missing_temp_humidity": 303,
+    "missing_lux": 268
+   },
+   "disagreements": [
+    [
+     "plant_stress severe→moderate",
+     1
+    ]
+   ],
+   "data_suspect_miss_by_day": {}
+  },
+  "B": {
+   "csv": "F:/helpai-train/helpai-decision/data/raw/period_B_20261103_1119.csv",
+   "dates": [
+    "2026-11-04",
+    "2026-11-19"
+   ],
+   "rows": 4394,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.9993,
+    "data_suspect": 0.9943
+   },
+   "low_conf_lt_0_9": {
+    "fan_action": 0,
+    "light_action": 1,
+    "irrigate_now": 0,
+    "plant_stress": 266,
+    "data_suspect": 0
+   },
+   "gold_dist": {
+    "fan_action": {
+     "hold": 4224,
+     "off": 170
+    },
+    "light_action": {
+     "hold": 3450,
+     "increase": 572,
+     "off": 372
+    },
+    "irrigate_now": {
+     "false": 4392,
+     "true": 2
+    },
+    "plant_stress": {
+     "mild": 2847,
+     "moderate": 1323,
+     "severe": 207,
+     "none": 17
+    },
+    "data_suspect": {
+     "false": 3822,
+     "true": 572
+    }
+   },
+   "suspect_reasons": {
+    "soil_sensor": 232,
+    "missing_temp_humidity": 217,
+    "missing_lux": 172,
+    "led_high_lux_low": 134,
+    "no_rise_after_watering": 11,
+    "stuck_temperature": 3,
+    "temp_humidity_mismatch": 2
+   },
+   "disagreements": [
+    [
+     "data_suspect true→false",
+     25
+    ],
+    [
+     "plant_stress severe→moderate",
+     3
+    ]
+   ],
+   "data_suspect_miss_by_day": {
+    "2026-11-06": 1,
+    "2026-11-12": 12,
+    "2026-11-13": 12
+   }
+  }
+ },
+ "model_calls": 5651
+}

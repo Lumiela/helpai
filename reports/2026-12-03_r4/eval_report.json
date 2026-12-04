@@ -1,0 +1,84 @@
+{
+  "preds": "F:\\helpai-train\\helpai-decision\\runs\\2026-12-03_r4\\pred_test_fp16.jsonl",
+  "thresholds": {
+    "accuracy_min": 0.9,
+    "ece_max": 0.1
+  },
+  "questions": {
+    "data_suspect": {
+      "n": 3365,
+      "temperature": 0.9232,
+      "accuracy": 0.997,
+      "ece": 0.0003,
+      "brier": 0.0058,
+      "mean_confidence": 0.9968,
+      "confusion": {
+        "false->false": 2366,
+        "true->false": 10,
+        "true->true": 989
+      },
+      "pass": true
+    },
+    "fan_action": {
+      "n": 3365,
+      "temperature": 1.0537,
+      "accuracy": 1.0,
+      "ece": 0.0507,
+      "brier": 0.0163,
+      "mean_confidence": 0.9493,
+      "confusion": {
+        "down->down": 465,
+        "hold->hold": 1427,
+        "off->off": 714,
+        "up->up": 759
+      },
+      "pass": true
+    },
+    "irrigate_now": {
+      "n": 3365,
+      "temperature": 0.4521,
+      "accuracy": 0.9845,
+      "ece": 0.0324,
+      "brier": 0.0301,
+      "mean_confidence": 0.9814,
+      "confusion": {
+        "false->false": 2562,
+        "true->false": 52,
+        "true->true": 751
+      },
+      "pass": true
+    },
+    "light_action": {
+      "n": 3365,
+      "temperature": 0.9809,
+      "accuracy": 1.0,
+      "ece": 0.026,
+      "brier": 0.01,
+      "mean_confidence": 0.974,
+      "confusion": {
+        "decrease->decrease": 197,
+        "hold->hold": 1382,
+        "increase->increase": 1176,
+        "off->off": 610
+      },
+      "pass": true
+    },
+    "plant_stress": {
+      "n": 3365,
+      "temperature": 0.8733,
+      "accuracy": 0.9988,
+      "ece": 0.0706,
+      "brier": 0.0126,
+      "mean_confidence": 0.9282,
+      "confusion": {
+        "mild->mild": 801,
+        "mild->none": 4,
+        "moderate->moderate": 924,
+        "none->none": 831,
+        "severe->severe": 805
+      },
+      "pass": true
+    }
+  },
+  "all_pass": true
+}

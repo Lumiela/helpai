@@ -1,0 +1,152 @@
+{
+ "note": "같은 표본(outcome.sample 600/묶음) · r4 = r4 코드(판 5)+runs/2026-12-03_r4/onnx_fp16 · r3 = r3 코드(판 4, git archive 사본)+runs/2026-11-30_r3/onnx_fp16_op17 · 데이터 r4_cube001_1103_1203.csv · exclude = dataset_r4",
+ "rates": {
+  "fan_action/event_bad": {
+   "n": 24,
+   "teacher": 24,
+   "r3": 24,
+   "r4": 24,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  },
+  "fan_action/event_ok": {
+   "n": 7,
+   "teacher": 6,
+   "r3": 6,
+   "r4": 6,
+   "teacher_rate": 0.8571,
+   "r3_rate": 0.8571,
+   "r4_rate": 0.8571
+  },
+  "fan_action/event_other": {
+   "n": 24,
+   "teacher": 0,
+   "r3": 0,
+   "r4": 0,
+   "teacher_rate": 0.0,
+   "r3_rate": 0.0,
+   "r4_rate": 0.0
+  },
+  "fan_action/need": {
+   "n": 600,
+   "teacher": 600,
+   "r3": 600,
+   "r4": 600,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  },
+  "fan_action/no_need": {
+   "n": 600,
+   "teacher": 600,
+   "r3": 600,
+   "r4": 600,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  },
+  "fan_action/self_recover": {
+   "n": 232,
+   "teacher": 225,
+   "r3": 225,
+   "r4": 225,
+   "teacher_rate": 0.9698,
+   "r3_rate": 0.9698,
+   "r4_rate": 0.9698
+  },
+  "irrigate_now/event_other": {
+   "n": 4,
+   "teacher": 0,
+   "r3": 0,
+   "r4": 0,
+   "teacher_rate": 0.0,
+   "r3_rate": 0.0,
+   "r4_rate": 0.0
+  },
+  "irrigate_now/need": {
+   "n": 600,
+   "teacher": 600,
+   "r3": 600,
+   "r4": 392,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 0.6533
+  },
+  "irrigate_now/no_need": {
+   "n": 600,
+   "teacher": 600,
+   "r3": 600,
+   "r4": 600,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  },
+  "light_action/event_bad": {
+   "n": 3,
+   "teacher": 3,
+   "r3": 3,
+   "r4": 3,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  },
+  "light_action/event_ok": {
+   "n": 65,
+   "teacher": 65,
+   "r3": 64,
+   "r4": 65,
+   "teacher_rate": 1.0,
+   "r3_rate": 0.9846,
+   "r4_rate": 1.0
+  },
+  "light_action/event_other": {
+   "n": 59,
+   "teacher": 0,
+   "r3": 0,
+   "r4": 0,
+   "teacher_rate": 0.0,
+   "r3_rate": 0.0,
+   "r4_rate": 0.0
+  },
+  "light_action/need": {
+   "n": 600,
+   "teacher": 600,
+   "r3": 600,
+   "r4": 600,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  },
+  "light_action/no_need": {
+   "n": 600,
+   "teacher": 600,
+   "r3": 600,
+   "r4": 600,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  },
+  "light_action/self_recover": {
+   "n": 12,
+   "teacher": 12,
+   "r3": 12,
+   "r4": 12,
+   "teacher_rate": 1.0,
+   "r3_rate": 1.0,
+   "r4_rate": 1.0
+  }
+ },
+ "irrigate_need_by_day": {
+  "2026-12-02": {
+   "n": 213,
+   "r3": 213,
+   "r4": 213
+  },
+  "2026-12-03": {
+   "n": 387,
+   "r3": 387,
+   "r4": 179
+  }
+ }
+}

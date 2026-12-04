@@ -8,6 +8,7 @@
   · 팬 현재 단계(0·33·66·100)와 LED 현재값을 고르게 섞는다 — autoctl 은 "지금 단계에서 한 칸"을 정하기 때문
   · 일정 비율로 이상 시나리오를 섞는다.
 """
+import dataclasses
 import random
 from datetime import datetime, timedelta
 
@@ -132,6 +133,41 @@ def sample_snapshot(rng, profile, cfg):
         if rng.random() < cfg["missing_rate"]:
             s[k] = None
     return Snapshot(**s), scenario
+
+
+CF_SOIL_KEYS = ("soil_moisture", "irrigations_today", "minutes_since_irrigation",
+                "moisture_change_since_irrigation", "pump_on", "soil_calibrated")
+
+
+def counterfactual_soil(snap, profile, rng):
+    """실데이터 반사실 사본 (r4b, docs/11 C7): 토양 · 급수 상태(CF_SOIL_KEYS)만 다시 뽑고 나머지는 실제 그대로.
+    r4 는 학습 실데이터에 급수 true 가 거의 없어(2 / 3,328) '실데이터 모양 = 급수 안 함'을 배웠다 — 같은 실제 장면에서
+    토양이 하한 아래 · 범위 안 · 위, 급수 0 ~ 4 회, 대기 지남 · 안 지남, 펌프 켜짐을 섞어 보여 주고 정답은 교사가 다시 붙인다.
+    토양 값이 없거나 센서가 고장이면 None (보강 안 함). 보정 안 됨 · 모름이면 75 % 를 보정됨으로 — 11-26 · 27 실데이터는
+    보정 안 됨이라 늘 급수 false 였고, 보정된 12-02 · 03 을 r4 가 같은 모양으로 보고 틀렸다. 보정됨은 그대로 둔다."""
+    if not snap.soil_sensor_ok or snap.soil_moisture is None:
+        return None
+    lo, hi = float(profile["soil_moisture"]["min"]), float(profile["soil_moisture"]["max"])
+    band = rng.choices(("below", "within", "above"), weights=(0.55, 0.25, 0.20))[0]
+    if band == "below":
+        m = lo - (rng.uniform(0.1, 3.0) if rng.random() < 0.5 else rng.uniform(3.0, 30.0))
+    elif band == "within":
+        m = rng.uniform(lo, hi)
+    else:
+        m = hi + (rng.uniform(0.1, 3.0) if rng.random() < 0.5 else rng.uniform(3.0, 15.0))
+    m = round(min(95.0, max(5.0, m)), 1)
+    count = rng.choices(range(PUMP_MAX_PER_DAY + 1), weights=(0.45, 0.2, 0.12, 0.08, 0.15))[0]
+    since = rise = None
+    if count > 0:
+        since = round(rng.uniform(0.5, PUMP_WAIT_MIN - 0.5) if rng.random() < 0.35
+                      else rng.uniform(PUMP_WAIT_MIN + 0.5, 600.0), 1)
+        if since <= 30:
+            rise = round(rng.uniform(1.5, 10.0), 1)
+    cal = snap.soil_calibrated
+    if cal is not True and rng.random() < 0.75:
+        cal = True
+    return dataclasses.replace(snap, soil_moisture=m, irrigations_today=count, minutes_since_irrigation=since,
+                               moisture_change_since_irrigation=rise, pump_on=rng.random() < 0.03, soil_calibrated=cal)
 
 
 def sample_led_lux_boundary(rng, profile, cfg):

@@ -1,0 +1,59 @@
+{
+  "revision": "2026-12-03_r4b",
+  "created_utc": "2026-12-03T20:12:33+00:00",
+  "base": "convaiinnovations/laya (typed-decisions)",
+  "precision": "fp16",
+  "questions_sha256": "7949aa4c0276a64a367d3d1c7fb176437cff187b99919676b1848a4f8a5bc973",
+  "feature_version": 5,
+  "kit_commit": "f0094c1",
+  "exporter_commit": "60d5ee6",
+  "dataset": {
+    "rows_synth": 30500,
+    "replay_excluded": 1508,
+    "replay_soil_stuck": 2478,
+    "replay_soil_low": 16,
+    "rows_replay": 3834,
+    "replay_counterfactual": 1839,
+    "split_train": 27733,
+    "split_val": 3236,
+    "split_test": 3365
+  },
+  "eval": {
+    "data_suspect": {
+      "n": 3365,
+      "temperature": 0.9279,
+      "accuracy": 0.997,
+      "ece": 0.0002,
+      "brier": 0.0059
+    },
+    "fan_action": {
+      "n": 3365,
+      "temperature": 1.1712,
+      "accuracy": 1.0,
+      "ece": 0.0575,
+      "brier": 0.013
+    },
+    "irrigate_now": {
+      "n": 3365,
+      "temperature": 1.023,
+      "accuracy": 1.0,
+      "ece": 0.0167,
+      "brier": 0.0047
+    },
+    "light_action": {
+      "n": 3365,
+      "temperature": 1.2111,
+      "accuracy": 1.0,
+      "ece": 0.0263,
+      "brier": 0.0115
+    },
+    "plant_stress": {
+      "n": 3365,
+      "temperature": 0.6845,
+      "accuracy": 0.9988,
+      "ece": 0.0738,
+      "brier": 0.0064
+    }
+  },
+  "notes": ""
+}

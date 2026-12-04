@@ -1,0 +1,40 @@
+{
+  "rows_compared": 3365,
+  "questions": {
+    "fan_action": {
+      "n": 3365,
+      "top1_same": 3365,
+      "abs_diff_max": 0.0234,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 5e-05
+    },
+    "light_action": {
+      "n": 3365,
+      "top1_same": 3365,
+      "abs_diff_max": 0.01686,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 3e-05
+    },
+    "irrigate_now": {
+      "n": 3365,
+      "top1_same": 3354,
+      "abs_diff_max": 0.8315,
+      "top1_agreement": 0.9967,
+      "mean_max_abs_diff": 0.00283
+    },
+    "plant_stress": {
+      "n": 3365,
+      "top1_same": 3365,
+      "abs_diff_max": 0.00407,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 6e-05
+    },
+    "data_suspect": {
+      "n": 3365,
+      "top1_same": 3365,
+      "abs_diff_max": 0.0001,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 1e-05
+    }
+  }
+}

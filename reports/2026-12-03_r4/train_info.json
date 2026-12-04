@@ -1,0 +1,22 @@
+{
+  "seconds": 18629.9,
+  "config": {
+    "epochs": 4,
+    "micro_batch": 8,
+    "grad_accum": 8,
+    "encoder_lr": 2.5e-05,
+    "head_lr": 0.0001,
+    "min_lr": 1e-06,
+    "weight_decay": 0.01,
+    "grad_clip": 1.0,
+    "loss": "rlcd",
+    "calib_frac": 0.1,
+    "calib_max": 400,
+    "seed": 0,
+    "gradient_checkpointing": false,
+    "log_every": 100,
+    "eval_data": "data\\dataset_r4\\val.jsonl"
+  },
+  "laya": "0.5.5",
+  "result": "{'train_items': 138265, 'calibration_items': 400, 'eval_items': 16180, 'skipped': {}, 'epoch_loss': [0.6293157885837979, 0.2704729082283057, 0.17416120966753187, 0.15702915527556524], 'temperature': [3.767488479614258, 1.0, 3.933232307434082], 'temperature_by_options': {}, 'n_by_bucket': {'choice:3-5': 232, 'noul:2': 168}, 'calibration': {'choice': {'items': 232, 'temperature': 3.767488479614258, 'issues': [], 'accuracy': 1.0, 'mean_confidence': 0.9575619059570983}, 'score': {'items': 0, 'temperature': 1.0, 'issues': []}, 'noul': {'items': 168, 'temperature': 3.933232307434082, 'issues': [], 'accuracy': 0.9940476190476191, 'mean_confidence': 0.9902680193000035}}, 'abstention_thresholds': {'choice:3-5': 0.3969, 'noul:2': 0.557}, 'train_report': {'eval_source': 'data\\\\dataset_r4\\\\val.jsonl', 'eval_mode': 'held_out', 'is_held_out': True, 'eval_items': 16180, 'note': 'Metrics reflect independent held-out evaluation.', 'before': {'items': 16180, 'loss': 1.0533, 'accuracy': 0.4571, 'mean_confidence': 0.4221, 'ece': 0.0425, 'brier': 0.5797, 'brier_top1': 0.2284, 'by_type': {'choice': {'items': 9708, 'loss': 1.3124, 'accuracy': 0.3549, 'mean_confidence': 0.3438, 'ece': 0.0237, 'brier': 0.6585, 'brier_top1': 0.2234}, 'noul': {'items': 6472, 'loss': 0.6646, 'accuracy': 0.6105, 'mean_confidence': 0.5395, 'ece': 0.0783, 'brier': 0.4615, 'brier_top1': 0.2358}}}, 'after': {'items': 16180, 'loss': 0.0928, 'accuracy': 0.9989, 'mean_confidence': 0.9647, 'ece': 0.0342, 'brier': 0.0093, 'brier_top1': 0.0125, 'by_type': {'choice': {'items': 9708, 'loss': 0.1352, 'accuracy': 0.9996, 'mean_confidence': 0.9513, 'ece': 0.0483, 'brier': 0.0121, 'brier_top1': 0.0164}, 'noul': {'items': 6472, 'loss': 0.0292, 'accuracy': 0.998, 'mean_confidence': 0.9848, 'ece': 0.0132, 'brier': 0.005, 'brier_top1': 0.0067}}}, 'comparison': {'delta_accuracy': 0.5418, 'delta_loss': -0.9605, 'delta_ece': -0.0083, 'delta_brier': -0.5704, 'delta_brier_top1': -0.2159, 'delta_mean_confidence': 0.5426}, 'calibration':"
+}

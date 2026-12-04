@@ -11,9 +11,12 @@ Laya 학습 행 형식 (laya.train 이 읽는 그대로):
   · 합성: id 해시로 80/10/10 — 재현 가능
   · 재생: **날짜 단위** — 마지막 날짜들이 test, 그 앞이 val. 같은 날이 train·test 에 섞이면 점수가 부풀려진다
   · 같은 state 문장은 한 번만(중복 제거) — 재생 데이터는 분마다 거의 같아서 subsample_min 마다 하나씩
+  · replay.counterfactual {frac, seed, splits=[train]}: 그 split 의 실데이터 행 중 frac 을 토양 · 급수 상태만 바꾼
+    사본(scenario real_cf, synth.counterfactual_soil)으로 바꿔 넣는다 — 행 수 그대로, 정답은 교사 (r4b)
 """
 import hashlib
 import json
+import random
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +38,11 @@ def _hash_split(key, val_frac, test_frac):
     if h < test_frac + val_frac:
         return "val"
     return "train"
+
+
+def _unit(key):
+    """문자열 → [0, 1) (재현 가능한 해시)."""
+    return int(hashlib.sha1(key.encode()).hexdigest()[:8], 16) / float(0x100000000)
 
 
 def _date_splits(dates, val_frac, test_frac):
@@ -97,10 +105,20 @@ def build(cfg, profile, questions, out_dir, log=print):
         items, dropped = filter_replay(items, rc, n_synth=sum(len(v) for v in buckets.values()))
         stats.update({"replay_" + k: v for k, v in dropped.items()})
         dsplit = _date_splits([i["local_date"] for _, i in items], val_frac, test_frac)
+        cf = rc.get("counterfactual") or {}
+        cf_frac, cf_seed = float(cf.get("frac", 0.0)), str(cf.get("seed", 0))
+        cf_splits = set(cf.get("splits", ["train"]))
         for snap, info in items:
-            rid = "replay-%s" % info["utc"]
-            add(dsplit[info["local_date"]], make_row(snap, profile, questions),
-                {"id": rid, "source": "replay", "scenario": "real", "snapshot": snap.to_dict(), **info})
+            split = dsplit[info["local_date"]]
+            rid, scenario, extra = "replay-%s" % info["utc"], "real", {}
+            if cf_frac and split in cf_splits and _unit("%s|%s" % (cf_seed, info["utc"])) < cf_frac:
+                # r4b 반사실 보강: 토양 · 급수 상태만 바꾼 사본으로 바꿔 넣는다(행 수 그대로). val · test 는 실제 그대로
+                c = synth.counterfactual_soil(snap, profile, random.Random("%s|%s|cf" % (cf_seed, info["utc"])))
+                if c is not None:
+                    snap, rid, scenario, extra = c, "replay-cf-%s" % info["utc"], "real_cf", {"cf_of": info["utc"]}
+                    stats["replay_counterfactual"] += 1
+            add(split, make_row(snap, profile, questions),
+                {"id": rid, "source": "replay", "scenario": scenario, "snapshot": snap.to_dict(), **info, **extra})
 
     hc = cfg.get("shadow")
     if hc and hc.get("enabled", True):
