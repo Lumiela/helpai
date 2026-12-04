@@ -567,6 +567,8 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 :is(.dk-page, .inst-card) .table { background: transparent; }
 :is(.dk-page, .inst-card) .table th { background: transparent; color: var(--dk-muted); font-size: 12px; font-weight: 600; border-bottom: 1px solid rgba(28, 33, 31, .08); }
 :is(.dk-page, .inst-card) .table td { border-color: rgba(28, 33, 31, .06); }
+/* 2026-12-04 스크롤 목록의 고정 머리글(.list-scroll thead sticky)은 표 판과 같은 배경 — 투명하면 아래 줄 글자가 비쳐 겹침(사용자 지적, 알림 이력·장치 목록) */
+:is(.dk-page, .inst-card) .list-scroll thead th { background: var(--dk-card); }
 :is(.dk-page, .inst-card) :is(select, input[type="text"], input[type="number"], input[type="date"], input[type="datetime-local"], input[type="password"], textarea) { height: 38px; border-radius: 12px; border: 1px solid #d5dcd8; background: #fff; padding: 0 12px; font-size: 13px; color: var(--dk-ink); }
 :is(.dk-page, .inst-card) textarea { height: auto; padding: 10px 12px; }
 :is(.dk-page, .inst-card) .seg { border-radius: 999px; background: rgba(255, 255, 255, .55); padding: 3px; border: 0; }
