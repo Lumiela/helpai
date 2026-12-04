@@ -1,0 +1,351 @@
+{
+ "model_dir": "F:\\helpai-train\\helpai-decision\\runs\\2026-12-04_r5\\onnx_fp16",
+ "onsets_kst": [
+  "02:00",
+  "05:30",
+  "09:00",
+  "12:30",
+  "16:00",
+  "19:30"
+ ],
+ "periods": {
+  "C": {
+   "csv": "data/raw/period_C_20261123_1129.csv",
+   "dates": [
+    "2026-11-24",
+    "2026-11-29"
+   ],
+   "baseline_rows": 1257,
+   "baseline_subsample_min": 5,
+   "baseline": {
+    "rule_true": 308,
+    "autoctl_true": 308,
+    "model_true": 308,
+    "model_true_rule_false": 0,
+    "model_false_rule_true": 0
+   },
+   "baseline_new_reason_rows": {}
+  },
+  "B": {
+   "csv": "data/raw/period_B_20261103_1119.csv",
+   "dates": [
+    "2026-11-04",
+    "2026-11-19"
+   ],
+   "baseline_rows": 4394,
+   "baseline_subsample_min": 5,
+   "baseline": {
+    "rule_true": 572,
+    "autoctl_true": 423,
+    "model_true": 547,
+    "model_true_rule_false": 0,
+    "model_false_rule_true": 25
+   },
+   "baseline_new_reason_rows": {
+    "temp_humidity_mismatch": 2
+   }
+  }
+ },
+ "faults": {
+  "stuck_sht45": {
+   "desc": "온습도 센서(SHT45) 멈춤 — 온도·습도가 시작 값에 고정",
+   "duration_min": 90,
+   "expected_reason": "stuck_temperature",
+   "model_masked_episodes": 6,
+   "detect": {
+    "autoctl": {
+     "detected": 0,
+     "episodes": 107,
+     "rate": 0.0,
+     "delay_min": null
+    },
+    "rule": {
+     "detected": 107,
+     "episodes": 107,
+     "rate": 1.0,
+     "delay_min": {
+      "min": 6.0,
+      "median": 30.0,
+      "max": 30.0
+     }
+    },
+    "model": {
+     "detected": 101,
+     "episodes": 107,
+     "rate": 0.944,
+     "delay_min": {
+      "min": 6.0,
+      "median": 30.0,
+      "max": 77.0
+     }
+    }
+   },
+   "fan_up_new_min": null
+  },
+  "stuck_temp_only": {
+   "desc": "온도만 고정, 습도는 정상",
+   "duration_min": 90,
+   "expected_reason": "temp_no_response",
+   "model_masked_episodes": 6,
+   "detect": {
+    "autoctl": {
+     "detected": 0,
+     "episodes": 107,
+     "rate": 0.0,
+     "delay_min": null
+    },
+    "rule": {
+     "detected": 11,
+     "episodes": 107,
+     "rate": 0.103,
+     "delay_min": {
+      "min": 10.0,
+      "median": 32.0,
+      "max": 83.0
+     }
+    },
+    "model": {
+     "detected": 11,
+     "episodes": 107,
+     "rate": 0.103,
+     "delay_min": {
+      "min": 10.0,
+      "median": 32.0,
+      "max": 83.0
+     }
+    }
+   },
+   "fan_up_new_min": null
+  },
+  "dropout": {
+   "desc": "보고 끊김 — 모든 값이 10 분 동안 안 옴",
+   "duration_min": 10,
+   "expected_reason": "stale",
+   "model_masked_episodes": 9,
+   "detect": {
+    "autoctl": {
+     "detected": 107,
+     "episodes": 108,
+     "rate": 0.991,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.0
+     }
+    },
+    "rule": {
+     "detected": 107,
+     "episodes": 108,
+     "rate": 0.991,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.0
+     }
+    },
+    "model": {
+     "detected": 99,
+     "episodes": 108,
+     "rate": 0.917,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 6.0
+     }
+    }
+   },
+   "fan_up_new_min": null
+  },
+  "missing_th": {
+   "desc": "온습도 값만 20 분 누락",
+   "duration_min": 20,
+   "expected_reason": "missing_temp_humidity",
+   "model_masked_episodes": 8,
+   "detect": {
+    "autoctl": {
+     "detected": 107,
+     "episodes": 108,
+     "rate": 0.991,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.0
+     }
+    },
+    "rule": {
+     "detected": 107,
+     "episodes": 108,
+     "rate": 0.991,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.0
+     }
+    },
+    "model": {
+     "detected": 100,
+     "episodes": 108,
+     "rate": 0.926,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 16.0
+     }
+    }
+   },
+   "fan_up_new_min": null
+  },
+  "lux_fail": {
+   "desc": "조도계 고장 — LED 100 % 인데 조도 0",
+   "duration_min": 60,
+   "expected_reason": "led_high_lux_low",
+   "model_masked_episodes": 7,
+   "detect": {
+    "autoctl": {
+     "detected": 0,
+     "episodes": 107,
+     "rate": 0.0,
+     "delay_min": null
+    },
+    "rule": {
+     "detected": 105,
+     "episodes": 107,
+     "rate": 0.981,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 29.0
+     }
+    },
+    "model": {
+     "detected": 100,
+     "episodes": 107,
+     "rate": 0.935,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 29.0
+     }
+    }
+   },
+   "fan_up_new_min": null
+  },
+  "soil_err": {
+   "desc": "토양 센서(ADS1115) 오류 플래그",
+   "duration_min": 60,
+   "expected_reason": "soil_sensor",
+   "model_masked_episodes": 7,
+   "detect": {
+    "autoctl": {
+     "detected": 102,
+     "episodes": 107,
+     "rate": 0.953,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 29.0
+     }
+    },
+    "rule": {
+     "detected": 102,
+     "episodes": 107,
+     "rate": 0.953,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 29.0
+     }
+    },
+    "model": {
+     "detected": 100,
+     "episodes": 107,
+     "rate": 0.935,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 29.0
+     }
+    }
+   },
+   "fan_up_new_min": null
+  },
+  "spike": {
+   "desc": "온도 순간 튐 +8 °C (3 분)",
+   "duration_min": 3,
+   "expected_reason": "temp_spike",
+   "model_masked_episodes": 10,
+   "detect": {
+    "autoctl": {
+     "detected": 0,
+     "episodes": 108,
+     "rate": 0.0,
+     "delay_min": null
+    },
+    "rule": {
+     "detected": 106,
+     "episodes": 108,
+     "rate": 0.981,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.0
+     }
+    },
+    "model": {
+     "detected": 97,
+     "episodes": 108,
+     "rate": 0.898,
+     "delay_min": {
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.0
+     }
+    }
+   },
+   "fan_up_new_min": {
+    "rule": 3,
+    "model": 3
+   }
+  },
+  "drift": {
+   "desc": "온도 서서히 틀어짐 +0.05 °C/분 (2 시간 +6 °C)",
+   "duration_min": 120,
+   "expected_reason": "temp_humidity_mismatch",
+   "model_masked_episodes": 6,
+   "detect": {
+    "autoctl": {
+     "detected": 0,
+     "episodes": 107,
+     "rate": 0.0,
+     "delay_min": null
+    },
+    "rule": {
+     "detected": 96,
+     "episodes": 107,
+     "rate": 0.897,
+     "delay_min": {
+      "min": 21.0,
+      "median": 79.0,
+      "max": 119.0
+     }
+    },
+    "model": {
+     "detected": 90,
+     "episodes": 107,
+     "rate": 0.841,
+     "delay_min": {
+      "min": 22.0,
+      "median": 78.0,
+      "max": 119.0
+     }
+    }
+   },
+   "fan_up_new_min": {
+    "rule": 85,
+    "model": 85
+   }
+  }
+ },
+ "model_calls": 54338,
+ "elapsed_s": 4813.1
+}

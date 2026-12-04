@@ -1,0 +1,926 @@
+{
+ "model_dir": "runs/2026-12-04_r5/onnx_fp16",
+ "ranges": {
+  "건조 선호": {
+   "n": 400,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "더운 작물": {
+   "n": 400,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 0.995,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.995,
+   "top_disagreements": [
+    [
+     "data_suspect true→false",
+     2
+    ]
+   ]
+  },
+  "서늘한 작물": {
+   "n": 400,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "서버 새 범위(12-03)": {
+   "n": 400,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 0.995,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.995,
+   "top_disagreements": [
+    [
+     "data_suspect true→false",
+     2
+    ]
+   ]
+  },
+  "옛 범위(~12-03)": {
+   "n": 400,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 0.995,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.995,
+   "top_disagreements": [
+    [
+     "data_suspect true→false",
+     2
+    ]
+   ]
+  },
+  "좁은 범위": {
+   "n": 400,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  }
+ },
+ "calls": 14915,
+ "sensors": {
+  "led_lux_boundary": {
+   "n": 2000,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "lux_all_failed": {
+   "n": 105,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "lux_one_error": {
+   "n": 125,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "lux_one_none": {
+   "n": 118,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "lux_one_stuck": {
+   "n": 112,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "range_mix": {
+   "n": 2500,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.9992,
+    "data_suspect": 0.9968,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.9968,
+   "top_disagreements": [
+    [
+     "data_suspect true→false",
+     8
+    ],
+    [
+     "plant_stress mild→none",
+     2
+    ]
+   ]
+  },
+  "sensors_ok": {
+   "n": 104,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "sht_none": {
+   "n": 122,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "sht_partial": {
+   "n": 114,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "temp_humidity_mismatch": {
+   "n": 1008,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "temp_no_response": {
+   "n": 996,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.999,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.999,
+   "top_disagreements": [
+    [
+     "plant_stress mild→none",
+     1
+    ]
+   ]
+  },
+  "temp_spike": {
+   "n": 996,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.999,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.999,
+   "top_disagreements": [
+    [
+     "plant_stress mild→none",
+     1
+    ]
+   ]
+  }
+ },
+ "extremes": {
+  "humidity_full": {
+   "n": 85,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "led_high_lux_dark": {
+   "n": 106,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "led_lux_boundary": {
+   "n": 2000,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "range_mix": {
+   "n": 2500,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.9992,
+    "data_suspect": 0.9968,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.9968,
+   "top_disagreements": [
+    [
+     "data_suspect true→false",
+     8
+    ],
+    [
+     "plant_stress mild→none",
+     2
+    ]
+   ]
+  },
+  "soil_extreme": {
+   "n": 108,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "temp_humidity_mismatch": {
+   "n": 1008,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "temp_impossible": {
+   "n": 101,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "temp_no_response": {
+   "n": 996,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.999,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.999,
+   "top_disagreements": [
+    [
+     "plant_stress mild→none",
+     1
+    ]
+   ]
+  },
+  "temp_spike": {
+   "n": 996,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 0.999,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 0.999,
+   "top_disagreements": [
+    [
+     "plant_stress mild→none",
+     1
+    ]
+   ]
+  }
+ },
+ "lux_errors": {
+  "lux_one_error_real": {
+   "n": 2,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  }
+ },
+ "lux_errors_light_decrease": 0,
+ "fault_1203": {
+  "08": {
+   "n": 30,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "09": {
+   "n": 60,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  },
+  "10": {
+   "n": 30,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  }
+ },
+ "fault_1203_all": {
+  "12-03 08:30~11:00": {
+   "n": 120,
+   "agreement": {
+    "fan_action": 1.0,
+    "light_action": 1.0,
+    "irrigate_now": 1.0,
+    "plant_stress": 1.0,
+    "data_suspect": 1.0,
+    "heater_action": 1.0,
+    "humidifier_action": 1.0
+   },
+   "min": 1.0,
+   "top_disagreements": []
+  }
+ },
+ "outcome": {
+  "window": {
+   "fan_h": 30,
+   "light_h": 10,
+   "soil_h": 60,
+   "persist": 0.8,
+   "coverage": 0.8,
+   "act_lag": 2,
+   "end_min": 3,
+   "temp_gain": 0.3,
+   "hum_gain": 2.0,
+   "lux_gain": 100.0,
+   "led_step": 5
+  },
+  "cases_total": {
+   "fan_action/event_bad": 24,
+   "fan_action/event_ok": 7,
+   "fan_action/event_other": 24,
+   "fan_action/need": 859,
+   "fan_action/no_need": 1863,
+   "fan_action/self_recover": 232,
+   "irrigate_now/event_other": 4,
+   "irrigate_now/need": 754,
+   "irrigate_now/no_need": 10448,
+   "light_action/event_bad": 3,
+   "light_action/event_ok": 65,
+   "light_action/event_other": 59,
+   "light_action/need": 2677,
+   "light_action/no_need": 8418,
+   "light_action/self_recover": 12
+  },
+  "cases_scored": 4030,
+  "effect": {
+   "fan down·stay in range": {
+    "n": 5,
+    "effective": 3
+   },
+   "fan off·back in range": {
+    "n": 25,
+    "effective": 3
+   },
+   "fan up·humidity": {
+    "n": 1,
+    "effective": 1
+   },
+   "light decrease": {
+    "n": 6,
+    "effective": 6
+   },
+   "light increase": {
+    "n": 62,
+    "effective": 59
+   }
+  },
+  "teacher": {
+   "fan_action": {
+    "event_bad": {
+     "n": 24,
+     "ok": 24,
+     "rate": 1.0,
+     "answers": {
+      "off": 22,
+      "down": 2
+     }
+    },
+    "event_ok": {
+     "n": 7,
+     "ok": 6,
+     "rate": 0.8571,
+     "answers": {
+      "off": 3,
+      "up": 1,
+      "down": 2,
+      "hold": 1
+     }
+    },
+    "event_other": {
+     "n": 24,
+     "ok": 0,
+     "rate": 0.0,
+     "answers": {
+      "hold": 24
+     }
+    },
+    "need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "off": 544,
+      "up": 56
+     }
+    },
+    "no_need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "hold": 600
+     }
+    },
+    "self_recover": {
+     "n": 232,
+     "ok": 225,
+     "rate": 0.9698,
+     "answers": {
+      "hold": 225,
+      "up": 7
+     }
+    }
+   },
+   "irrigate_now": {
+    "event_other": {
+     "n": 4,
+     "ok": 0,
+     "rate": 0.0,
+     "answers": {
+      "false": 4
+     }
+    },
+    "need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "true": 600
+     }
+    },
+    "no_need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "false": 600
+     }
+    }
+   },
+   "light_action": {
+    "event_bad": {
+     "n": 3,
+     "ok": 3,
+     "rate": 1.0,
+     "answers": {
+      "increase": 3
+     }
+    },
+    "event_ok": {
+     "n": 65,
+     "ok": 65,
+     "rate": 1.0,
+     "answers": {
+      "increase": 59,
+      "decrease": 6
+     }
+    },
+    "event_other": {
+     "n": 59,
+     "ok": 0,
+     "rate": 0.0,
+     "answers": {
+      "hold": 54,
+      "increase": 2,
+      "decrease": 3
+     }
+    },
+    "need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "increase": 600
+     }
+    },
+    "no_need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "hold": 600
+     }
+    },
+    "self_recover": {
+     "n": 12,
+     "ok": 12,
+     "rate": 1.0,
+     "answers": {
+      "hold": 12
+     }
+    }
+   }
+  },
+  "model": {
+   "fan_action": {
+    "event_bad": {
+     "n": 24,
+     "ok": 24,
+     "rate": 1.0,
+     "answers": {
+      "off": 22,
+      "down": 2
+     }
+    },
+    "event_ok": {
+     "n": 7,
+     "ok": 6,
+     "rate": 0.8571,
+     "answers": {
+      "off": 3,
+      "up": 1,
+      "down": 2,
+      "hold": 1
+     }
+    },
+    "event_other": {
+     "n": 24,
+     "ok": 0,
+     "rate": 0.0,
+     "answers": {
+      "hold": 24
+     }
+    },
+    "need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "off": 544,
+      "up": 56
+     }
+    },
+    "no_need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "hold": 600
+     }
+    },
+    "self_recover": {
+     "n": 232,
+     "ok": 221,
+     "rate": 0.9526,
+     "answers": {
+      "hold": 221,
+      "up": 11
+     }
+    }
+   },
+   "irrigate_now": {
+    "event_other": {
+     "n": 4,
+     "ok": 0,
+     "rate": 0.0,
+     "answers": {
+      "false": 4
+     }
+    },
+    "need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "true": 600
+     }
+    },
+    "no_need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "false": 600
+     }
+    }
+   },
+   "light_action": {
+    "event_bad": {
+     "n": 3,
+     "ok": 3,
+     "rate": 1.0,
+     "answers": {
+      "increase": 3
+     }
+    },
+    "event_ok": {
+     "n": 65,
+     "ok": 65,
+     "rate": 1.0,
+     "answers": {
+      "increase": 59,
+      "decrease": 6
+     }
+    },
+    "event_other": {
+     "n": 59,
+     "ok": 0,
+     "rate": 0.0,
+     "answers": {
+      "hold": 54,
+      "increase": 2,
+      "decrease": 3
+     }
+    },
+    "need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "increase": 600
+     }
+    },
+    "no_need": {
+     "n": 600,
+     "ok": 600,
+     "rate": 1.0,
+     "answers": {
+      "hold": 600
+     }
+    },
+    "self_recover": {
+     "n": 12,
+     "ok": 12,
+     "rate": 1.0,
+     "answers": {
+      "hold": 12
+     }
+    }
+   }
+  },
+  "gate": {
+   "pass": true,
+   "min_n": 20,
+   "tol": 0.01,
+   "checks": [
+    {
+     "q": "fan_action",
+     "kind": "need",
+     "n": 600,
+     "model": 1.0,
+     "teacher": 1.0,
+     "judged": true,
+     "pass": true
+    },
+    {
+     "q": "fan_action",
+     "kind": "no_need",
+     "n": 600,
+     "model": 1.0,
+     "teacher": 1.0,
+     "judged": true,
+     "pass": true
+    },
+    {
+     "q": "fan_action",
+     "kind": "event_ok",
+     "n": 7,
+     "model": 0.8571,
+     "teacher": 0.8571,
+     "judged": false,
+     "pass": true
+    },
+    {
+     "q": "light_action",
+     "kind": "need",
+     "n": 600,
+     "model": 1.0,
+     "teacher": 1.0,
+     "judged": true,
+     "pass": true
+    },
+    {
+     "q": "light_action",
+     "kind": "no_need",
+     "n": 600,
+     "model": 1.0,
+     "teacher": 1.0,
+     "judged": true,
+     "pass": true
+    },
+    {
+     "q": "light_action",
+     "kind": "event_ok",
+     "n": 65,
+     "model": 1.0,
+     "teacher": 1.0,
+     "judged": true,
+     "pass": true
+    },
+    {
+     "q": "irrigate_now",
+     "kind": "need",
+     "n": 600,
+     "model": 1.0,
+     "teacher": 1.0,
+     "judged": true,
+     "pass": true
+    },
+    {
+     "q": "irrigate_now",
+     "kind": "no_need",
+     "n": 600,
+     "model": 1.0,
+     "teacher": 1.0,
+     "judged": true,
+     "pass": true
+    }
+   ]
+  }
+ }
+}

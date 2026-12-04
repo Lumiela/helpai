@@ -1,0 +1,131 @@
+{
+  "feature_version": 6,
+  "questions_sha256": "d470d78ce296a5d0a013e689d892402d704b8d447c7b763ace26a4df1f1b1ffa",
+  "stats": {
+    "rows_synth": 38500,
+    "replay_excluded": 1508,
+    "replay_soil_stuck": 2478,
+    "replay_soil_low": 16,
+    "rows_replay": 3834,
+    "replay_counterfactual": 1839,
+    "split_train": 34101,
+    "split_val": 4066,
+    "split_test": 4167
+  },
+  "label_balance": {
+    "test": {
+      "fan_action": {
+        "up": 855,
+        "hold": 1732,
+        "off": 967,
+        "down": 613
+      },
+      "light_action": {
+        "off": 781,
+        "hold": 1659,
+        "increase": 1466,
+        "decrease": 261
+      },
+      "irrigate_now": {
+        "false": 3189,
+        "true": 978
+      },
+      "plant_stress": {
+        "severe": 833,
+        "moderate": 1172,
+        "mild": 1090,
+        "none": 1072
+      },
+      "data_suspect": {
+        "false": 3041,
+        "true": 1126
+      },
+      "heater_action": {
+        "hold": 3887,
+        "off": 194,
+        "on": 86
+      },
+      "humidifier_action": {
+        "hold": 3851,
+        "off": 215,
+        "on": 101
+      }
+    },
+    "train": {
+      "fan_action": {
+        "up": 6539,
+        "down": 4799,
+        "hold": 15069,
+        "off": 7694
+      },
+      "light_action": {
+        "off": 6301,
+        "decrease": 2152,
+        "increase": 11612,
+        "hold": 14036
+      },
+      "irrigate_now": {
+        "false": 27004,
+        "true": 7097
+      },
+      "plant_stress": {
+        "mild": 9866,
+        "moderate": 10142,
+        "severe": 6804,
+        "none": 7289
+      },
+      "data_suspect": {
+        "false": 24831,
+        "true": 9270
+      },
+      "heater_action": {
+        "hold": 31768,
+        "off": 1639,
+        "on": 694
+      },
+      "humidifier_action": {
+        "hold": 31684,
+        "on": 769,
+        "off": 1648
+      }
+    },
+    "val": {
+      "fan_action": {
+        "off": 918,
+        "up": 806,
+        "hold": 1705,
+        "down": 637
+      },
+      "light_action": {
+        "off": 812,
+        "increase": 1329,
+        "hold": 1649,
+        "decrease": 276
+      },
+      "irrigate_now": {
+        "false": 3241,
+        "true": 825
+      },
+      "plant_stress": {
+        "moderate": 1150,
+        "mild": 1108,
+        "none": 930,
+        "severe": 878
+      },
+      "data_suspect": {
+        "true": 1142,
+        "false": 2924
+      },
+      "heater_action": {
+        "hold": 3766,
+        "off": 216,
+        "on": 84
+      },
+      "humidifier_action": {
+        "hold": 3763,
+        "off": 206,
+        "on": 97
+      }
+    }
+  }
+}

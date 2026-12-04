@@ -1,0 +1,134 @@
+{
+  "eval_source": "data\\dataset_r5\\val.jsonl",
+  "eval_mode": "held_out",
+  "is_held_out": true,
+  "eval_items": 28462,
+  "note": "Metrics reflect independent held-out evaluation.",
+  "before": {
+    "items": 28462,
+    "loss": 1.0321,
+    "accuracy": 0.5108,
+    "mean_confidence": 0.4128,
+    "ece": 0.1097,
+    "brier": 0.5736,
+    "brier_top1": 0.2353,
+    "by_type": {
+      "choice": {
+        "items": 20330,
+        "loss": 1.1806,
+        "accuracy": 0.4488,
+        "mean_confidence": 0.3643,
+        "ece": 0.101,
+        "brier": 0.6203,
+        "brier_top1": 0.2358
+      },
+      "noul": {
+        "items": 8132,
+        "loss": 0.661,
+        "accuracy": 0.6656,
+        "mean_confidence": 0.5342,
+        "ece": 0.1315,
+        "brier": 0.4569,
+        "brier_top1": 0.234
+      }
+    }
+  },
+  "after": {
+    "items": 28462,
+    "loss": 0.0758,
+    "accuracy": 0.9994,
+    "mean_confidence": 0.9649,
+    "ece": 0.0345,
+    "brier": 0.0069,
+    "brier_top1": 0.013,
+    "by_type": {
+      "choice": {
+        "items": 20330,
+        "loss": 0.0946,
+        "accuracy": 0.9997,
+        "mean_confidence": 0.958,
+        "ece": 0.0417,
+        "brier": 0.0082,
+        "brier_top1": 0.0155
+      },
+      "noul": {
+        "items": 8132,
+        "loss": 0.0288,
+        "accuracy": 0.9986,
+        "mean_confidence": 0.9821,
+        "ece": 0.0166,
+        "brier": 0.0039,
+        "brier_top1": 0.0067
+      }
+    }
+  },
+  "comparison": {
+    "delta_accuracy": 0.4886,
+    "delta_loss": -0.9563,
+    "delta_ece": -0.0752,
+    "delta_brier": -0.5667,
+    "delta_brier_top1": -0.2223,
+    "delta_mean_confidence": 0.5521
+  },
+  "calibration": {
+    "choice": {
+      "items": 277,
+      "temperature": 3.613582134246826,
+      "issues": [],
+      "accuracy": 1.0,
+      "mean_confidence": 0.9632815026613184
+    },
+    "score": {
+      "items": 0,
+      "temperature": 1.0,
+      "issues": []
+    },
+    "noul": {
+      "items": 123,
+      "temperature": 4.021246433258057,
+      "issues": [],
+      "accuracy": 0.991869918699187,
+      "mean_confidence": 0.9830172561055123
+    }
+  },
+  "abstention_thresholds": {
+    "choice:3-5": 0.5489,
+    "noul:2": 0.5506
+  },
+  "training": {
+    "epochs": 4,
+    "micro_batch": 8,
+    "grad_accum": 8,
+    "encoder_lr": 2.5e-05,
+    "head_lr": 0.0001,
+    "min_lr": 1e-06,
+    "weight_decay": 0.01,
+    "grad_clip": 1.0,
+    "loss": "rlcd",
+    "rl_samples": 4,
+    "sigma_start": 0.4,
+    "sigma_end": 0.1,
+    "w_sph": 0.75,
+    "w_rps": 1.0,
+    "shuffle_options": [],
+    "option_layout": null,
+    "freeze_encoder": false,
+    "calib_max": 400,
+    "calib_frac": 0.1,
+    "calib_seed": 20260922,
+    "seed": 0,
+    "max_len": null,
+    "head_max_len": null,
+    "amp": null,
+    "gradient_checkpointing": false,
+    "log_every": 100,
+    "label_smoothing": 0.0,
+    "text_column": "text",
+    "label_column": "label",
+    "question_id": "label",
+    "instructions": null,
+    "eval_data": "data\\dataset_r5\\val.jsonl",
+    "target_error": 0.1,
+    "min_abstain_n": 10
+  }
+}

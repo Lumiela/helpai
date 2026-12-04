@@ -1,0 +1,12 @@
+version: 1
+method: power_temperature
+note: p_T(i) = p(i)^(1/T) / sum_j p(j)^(1/T) — helpai_decide.calibration.apply_temperature
+fitted_on: F:\helpai-train\helpai-decision\runs\2026-12-04_r5\pred_val_fp16.jsonl
+temperatures:
+  data_suspect: 0.8126
+  fan_action: 1.0843
+  heater_action: 0.9168
+  humidifier_action: 0.851
+  irrigate_now: 0.25
+  light_action: 0.9454
+  plant_stress: 0.6829
