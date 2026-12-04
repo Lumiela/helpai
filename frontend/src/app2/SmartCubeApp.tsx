@@ -48,6 +48,7 @@ export interface SmartCubeAppProps {
   onSetCrop: (sn: string, cropId: string | null) => void;
   onEmergencyStop: () => void;
   routeSn?: string | null; // 주소의 큐브 번호(/i/<iid>/cubes/<sn>). 있으면 그 큐브 화면부터 연다(2026-12-04)
+  onAlertsSeen?: () => void; // 알림 탭이 보이는 동안 부른다 — 확인 안 한 서버 알림을 확인 처리(2026-12-04)
 }
 
 export type Tab = 'status' | 'control' | 'records' | 'alerts';
@@ -77,6 +78,7 @@ export const SmartCubeApp: React.FC<SmartCubeAppProps> = (p) => {
   const [demo] = useState(isDemoUrl);
   const [local, setLocal] = useState<Record<string, ActuatorState>>({});
   if (!demo) return <SmartCubeAppInner {...p} />;
+  // 체험 모드는 서버에 아무것도 쓰지 않으므로 알림 확인 처리도 하지 않는다
   const base = (sn: string) => local[sn] ?? p.reported[sn] ?? DEFAULT_ACTUATOR;
   const later = (sn: string, updates: Partial<ActuatorState>, ms = DEMO_REPLY_MS) => {
     window.setTimeout(() => setLocal((prev) => ({ ...prev, [sn]: { ...(prev[sn] ?? p.reported[sn] ?? DEFAULT_ACTUATOR), ...updates } })), ms);
@@ -86,6 +88,7 @@ export const SmartCubeApp: React.FC<SmartCubeAppProps> = (p) => {
   return (
     <SmartCubeAppInner
       {...p}
+      onAlertsSeen={undefined}
       demo
       zones={p.zones.map((z) => ({ ...z, live: true }))}
       reported={reported}
@@ -110,6 +113,11 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
     setOpen(p.routeSn);
     setTab('status');
   }, [p.routeSn]);
+  // 알림 탭이 보이는 동안 확인 안 한 서버 알림을 확인 처리(새 알림이 들어와도). 2026-12-04 사용자 "알림 페이지를 본 것을 기준으로"
+  const { onAlertsSeen } = p;
+  useEffect(() => {
+    if (open && tab === 'alerts') onAlertsSeen?.();
+  }, [open, tab, onAlertsSeen]);
   const [menu, setMenu] = useState(false);
   const [settings, setSettings] = useState(false);
   const [waterAsk, setWaterAsk] = useState(false);
@@ -162,9 +170,11 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
     apply: (updates) => p.onUpdate(zone.id, updates),
     pend: (k) => { const x = pending[k]; if (!x) return null; return Date.now() - x.at < RESPONSE_TIMEOUT_MS ? 'waiting' : 'late'; },
   };
+  // 2026-12-04 사용자 "웹처럼 고치되 …": 알림 숫자 = 웹과 같이 확인 안 한 서버 알림(주의·위험)만.
+  //   전에는 지금 범위를 벗어난 측정값 수(큐브 연결 끊김이면 1)를 더해서 웹과 숫자가 달랐다.
   const unhandled = p.logs.filter((l) => l.handled === false && (l.severity === 'danger' || l.severity === 'warning')).length;
-  const alertCount = activeAlertCount(zone, m) + unhandled;
-  const listAlertCount = p.zones.reduce((n, z) => n + activeAlertCount(z, metricsOf(z)), 0) + unhandled;
+  const alertCount = unhandled;
+  const listAlertCount = unhandled;
   const pumpMax = zone.device?.pumpMaxMs ? Math.round(zone.device.pumpMaxMs / 1000) : null;
   const back = () => { if (window.history.state?.a2 === 'cube') window.history.back(); else setOpen(null); };
 
@@ -207,11 +217,6 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
     </div>
   );
 };
-
-export function activeAlertCount(zone: ZoneConfig, m: Record<MetricKey, Metric>): number {
-  if (!zone.live) return 1;
-  return Object.values(m).filter(isOff).length;
-}
 
 // ---------- ① 첫 화면: 내 큐브(2026-12-03 '내 화분' → 웹과 같은 '내 큐브') ----------
 const CATS: Array<{ key: Category | 'all'; label: string }> = [
