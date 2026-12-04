@@ -33,7 +33,7 @@ IMAGES = {                           # 그림 이름 → (out/<시각>/ 아래 �
     "growth_CL": "growth/*/vis_CL.jpg", "growth_CR": "growth/*/vis_CR.jpg",
     "disease_CL": "disease/CL_vis.jpg", "disease_CR": "disease/CR_vis.jpg",
 }
-STATUS_WORD = {"empty": "빈 칸", "normal": "정상", "warning": "주의", "critical": "위험"}
+STATUS_WORD = {"empty": "빈 칸", "ok": "정상", "warning": "주의", "critical": "위험"}   # crop_monitor nodes/report.py STATUS_LABEL 과 같게
 stats = {"runs": 0, "last_error": None}
 
 

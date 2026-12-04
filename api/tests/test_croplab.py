@@ -86,7 +86,8 @@ class Base(unittest.TestCase):
                 f.write(b"\xff\xd8")
         cells = [{"cell": "R1C1", "present": False, "status": "empty"},
                  {"cell": "R1C2", "present": True, "status": "warning", "growth_stage_label": "3단계 (반쯤 핌)",
-                  "leaves": {"counts": {"FRESH": 10, "ANOMALY": 1, "UNKNOWN": 2}}, "height": None}]
+                  "leaves": {"counts": {"FRESH": 10, "ANOMALY": 1, "UNKNOWN": 2}}, "height": None},
+                 {"cell": "R1C3", "present": True, "status": "ok", "growth_stage_label": "1단계 (닫힌 봉오리)"}]
         with open(os.path.join(rd, "crop_data.json"), "w", encoding="utf-8") as f:
             json.dump({"status": "warning", "elapsed_s": 120.5, "modules": {"growth": True, "disease": True, "height": False},
                        "cells": cells, "warnings": ["[높이] 꺼짐"]}, f, ensure_ascii=False)
@@ -159,6 +160,7 @@ class StatusTests(Base):
                                          "stage": "3단계 (반쯤 핌)", "leaves": {"FRESH": 10, "ANOMALY": 1, "UNKNOWN": 2},
                                          "height_cm": None})
         self.assertEqual(r["cells"][0]["status_label"], "빈 칸")
+        self.assertEqual(r["cells"][2]["status_label"], "정상")                   # 파이프라인의 정상 = "ok"
         self.assertTrue(croplab.image_file("jetson-01", "CUBE001", job, "growth_CR").endswith("vis_CR.jpg"))
         for name in ("disease_CR", "report", "../status.json"):
             with self.subTest(name=name):
