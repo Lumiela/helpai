@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { ZoneConfig, ActuatorState } from '../types/smartfarm';
 import { EdgeNotice, AG, AGIcon, formatKoreanTime } from '../lib/agToolkit';
 import { PresetActions } from './PresetActions';
-import { DamperControl } from './DamperControl';
 import { DEFAULT_ACTUATOR } from '../lib/deviceMap';
 import { presetUpdates, readPresets } from '../lib/presets';
 
@@ -241,21 +240,40 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
 
         <section className="panel p-5 space-y-3" aria-labelledby="misc-title">
           <h3 id="misc-title" className="text-base font-semibold text-ink-strong">
-            댐퍼, CO₂, 급수
+            가습, 온열, 급수
           </h3>
-          <DamperControl actuator={a} onUpdate={(updates) => onUpdateActuator(selectedZoneId, updates)} />
-          <Row title="CO₂ 공급" desc="주간 광합성 촉진, 800~1000 ppm">
+          {/* 2026-12-04 사용자 요청: 큐브에 없는 냉각·가온 댐퍼, CO₂ 공급을 빼고 가습 모듈 · 온열기로 바꿈 */}
+          <button type="button" className="btn btn-secondary btn-sm" aria-pressed={a.autoMode}
+            onClick={() => onUpdateActuator(selectedZoneId, { autoMode: !a.autoMode })}>
+            큐브 자동 제어 {a.autoMode ? '켜짐' : '꺼짐'}
+          </button>
+          <p className="text-xs text-ink-muted">자동 제어를 켜면 서버가 큐브에 정한 작물의 범위로 배기팬·LED·온열기를 조절합니다. 작물은 큐브 상세에서 고릅니다. 직접 조작하면 자동 제어가 꺼집니다.</p>
+          <Row title="가습 모듈" desc="큐브 안이 건조할 때 습도를 올려요">
             <button
               type="button"
-              aria-pressed={a.co2Generator}
+              aria-pressed={!!a.humidifier}
               className="btn btn-secondary btn-sm"
               onClick={() => {
-                const next = !a.co2Generator;
-                onUpdateActuator(selectedZoneId, { co2Generator: next });
-                EdgeNotice.toast(next ? `${activeZone.code} CO₂ 공급을 시작했습니다.` : `${activeZone.code} CO₂ 공급을 정지했습니다.`);
+                const next = !a.humidifier;
+                onUpdateActuator(selectedZoneId, { humidifier: next });
+                EdgeNotice.toast(next ? `${activeZone.code} 가습을 시작했습니다.` : `${activeZone.code} 가습을 정지했습니다.`);
               }}
             >
-              {a.co2Generator ? '공급 중' : '정지'}
+              {a.humidifier ? '가습 중' : '정지'}
+            </button>
+          </Row>
+          <Row title="온열기" desc="큐브 안이 추울 때 온도를 올려요">
+            <button
+              type="button"
+              aria-pressed={a.heatingDamper}
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                const next = !a.heatingDamper;
+                onUpdateActuator(selectedZoneId, { heatingDamper: next, coolingDamper: false });
+                EdgeNotice.toast(next ? `${activeZone.code} 온열기를 켰습니다.` : `${activeZone.code} 온열기를 껐습니다.`);
+              }}
+            >
+              {a.heatingDamper ? '켜짐' : '정지'}
             </button>
           </Row>
           <Row title="관수 펌프" desc="양액 급수">

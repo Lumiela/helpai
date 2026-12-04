@@ -102,6 +102,7 @@ export const DEFAULT_ACTUATOR: ActuatorState = {
   ledGrowLight: false,
   ledIntensity: 0,
   co2Generator: false,
+  humidifier: false,
   autoMode: false,
 };
 

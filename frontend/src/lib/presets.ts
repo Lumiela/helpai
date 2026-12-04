@@ -5,7 +5,7 @@ const SETTING_KEYS = [
   'outerFan', 'outerFanSpeed', 'innerFan', 'innerFanSpeed', 'ledMode',
   'ledGrowLight', 'ledIntensity', 'co2Generator', 'irrigationPump', 'nutrientValve',
 ] as const;
-const DAMPER_KEYS = ['coolingDamper', 'heatingDamper', 'autoMode'] as const;
+const DAMPER_KEYS = ['coolingDamper', 'heatingDamper', 'autoMode', 'humidifier'] as const;
 type Settings = Pick<ActuatorState, (typeof SETTING_KEYS)[number]> & Partial<Pick<ActuatorState, (typeof DAMPER_KEYS)[number] | 'lastLedIntensity'>>;
 export interface SavedPreset {
   id: string;

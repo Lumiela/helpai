@@ -84,12 +84,13 @@ export interface ActuatorState {
   innerFanSpeed: number; // 1-3단
   ledMode: 'day' | 'night'; // 광 주기
   coolingDamper: boolean; // 냉각 댐퍼 (자동)
-  heatingDamper: boolean; // 가온 댐퍼 (자동)
+  heatingDamper: boolean; // 온열기 (2026-12-04: 가온 댐퍼 → 온열기. 자동 제어 중엔 온도가 낮으면 켜짐)
   irrigationPump: boolean;
   nutrientValve: boolean;
   ledGrowLight: boolean;
   ledIntensity: number; // 0-100%
-  co2Generator: boolean;
+  co2Generator: boolean; // 2026-12-04 화면에서 뺌 (큐브에 CO₂ 공급 장치 없음)
+  humidifier?: boolean; // 가습 모듈 (2026-12-04 추가)
   autoMode: boolean;
   activePresetName?: string | null;
   activePresetId?: string | null;

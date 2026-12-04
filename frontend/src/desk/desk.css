@@ -1059,3 +1059,5 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 }
 .lg-brand .dk-logo svg { width: 18px; height: 18px; }
 .dk-root .lg-google, .dk-root .lg-google:hover { color: #fff; font-size: 16px; font-weight: 600; }
+/* 2026-12-04 켜진 토글 버튼(가습 중 등) 글자가 초록 바탕에서 안 보이던 것 */
+:is(.dk-page, .inst-card) .btn[aria-pressed="true"] { background: var(--dk-interior-green); color: #fff; box-shadow: none; }
