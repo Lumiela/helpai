@@ -83,7 +83,7 @@ crops:
       module: rose_disease
       models_dir: ../models/disease
       config: config/rose/disease.json    # 잎 탐지·분류 설정 (원본 package/config.json)
-      cls_weights: leaf_cls_yolov8m_du.pt    # leaf_cls_yolov8m.pt | leaf_cls_yolov8m_du.pt | leaf_cls_yolo26m_du.pt
+      cls_weights: leaf_cls_yolov8m.pt    # leaf_cls_yolov8m.pt | leaf_cls_yolo26m_du.pt (2026-12-04 깃허브 models/disease 기준: 11-27 _du 모델을 leaf_cls_yolov8m.pt 로 이름 바꿈)
       cameras: [CL, CR]                   # 잎 상태를 판단할 카메라
       # VLM 재확인 (원본 노트북 6번). 요청 수만큼 요금 발생 (지금 켜 둠, 판정 반영은 rules 의 alerts.vlm_apply)
       vlm:
