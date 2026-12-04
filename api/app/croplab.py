@@ -10,8 +10,18 @@
   실행      실행 서비스 POST {LAB_URL}/lab/run (X-Lab-Key = LAB_DIR/.key, 실행 서비스가 처음 켤 때 만듦)
   상태·결과 LAB_DIR/<iid>/<큐브>/<작업 번호>/status.json · out/<시각>/crop_data.json · 그림 (실행 서비스가 씀, 읽기만)
 
+매일 자동 실행 · 리포트 (2026-12-04, 사용자 "리포트에도 이미지 처리 결과가 반영되도록" → 넣을 결과 = 작물 분석 파이프라인 결과,
+  실행 시점 = 하루 한 번 21시 정기 촬영, Gemini = 켜기):
+  매일 CROPLAB_DAILY(21:10)에 그날 CROPLAB_DAILY_PHOTO(21:00) 동시 촬영 쌍(0.9.21 부터 정기 촬영이 동시 촬영)으로
+  실행 서비스에 맡긴다(auto=true).
+  실행 서비스가 바쁘거나 꺼져 있으면 1분마다 다시 해 보고, CROPLAB_DAILY_UNTIL(23:30)이 지나면 그날은 넘긴다.
+  리포트 재료는 그 기간 안의 자동 실행 결과(done)만 [작물 분석] 으로 넣는다(report_runs). 사람이 돌린 결과는 넣지 않는다.
+
 환경변수: CROPLAB_URL(기본 http://172.18.0.1:9011) · CROPLAB_DIR(기본 /data/leafdx/_lab)
+          CROPLAB_DAILY(기본 21:10, 비우면 자동 실행 끔) · CROPLAB_DAILY_PHOTO(21:00) · CROPLAB_DAILY_UNTIL(23:30)
+          CROPLAB_DAILY_GEMINI(기본 1)
 """
+import asyncio
 import glob
 import json
 import os
@@ -19,7 +29,7 @@ import re
 import secrets
 import time
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from . import autoctl, camera
 
@@ -33,8 +43,20 @@ IMAGES = {                           # 그림 이름 → (out/<시각>/ 아래 �
     "growth_CL": "growth/*/vis_CL.jpg", "growth_CR": "growth/*/vis_CR.jpg",
     "disease_CL": "disease/CL_vis.jpg", "disease_CR": "disease/CR_vis.jpg",
 }
+HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+PHOTO_WINDOW_S = 300                 # 매일 분석할 쌍: CROPLAB_DAILY_PHOTO 시각에서 이만큼 안의 동시 촬영 쌍(가장 가까운 것)
+DAILY_AT = os.environ.get("CROPLAB_DAILY", "21:10").strip()
+DAILY_PHOTO = os.environ.get("CROPLAB_DAILY_PHOTO", "21:00").strip()
+DAILY_UNTIL = os.environ.get("CROPLAB_DAILY_UNTIL", "23:30").strip()
+DAILY_GEMINI = os.environ.get("CROPLAB_DAILY_GEMINI", "1").strip() != "0"
 STATUS_WORD = {"empty": "빈 칸", "ok": "정상", "warning": "주의", "critical": "위험"}   # crop_monitor nodes/report.py STATUS_LABEL 과 같게
-stats = {"runs": 0, "last_error": None}
+stats = {"runs": 0, "last_error": None, "daily": {}}
+_log: Callable = print
+
+
+def set_logger(fn):
+    global _log
+    _log = fn
 
 
 class LabError(Exception):
@@ -108,21 +130,35 @@ def _key() -> str:
         raise LabError(503, "이미지 처리 실행 서비스가 아직 설치되지 않음(키 없음)")
 
 
-def start(iid: str, cube: str, date: str, pair_id: str, gemini: bool, post=None) -> dict:
+def start(iid: str, cube: str, date: str, pair_id: str, gemini: bool, post=None, auto: bool = False) -> dict:
     """쌍이 있는지 본 뒤 실행 서비스에 맡긴다. post(url, body, headers) -> (code, dict) 는 시험용."""
     if not camera.DATE_RE.match(date or "") or not PAIR_RE.match(pair_id or ""):
         raise LabError(400, "날짜 · 쌍 번호 형식이 맞지 않음")
     if find_pair(iid, cube, date, pair_id) is None:
         raise LabError(404, "그 동시 촬영 쌍이 없음")
     job = new_job()
-    body = {"job": job, "iid": iid, "cube": cube, "date": date, "pair_id": pair_id, "gemini": bool(gemini)}
+    body = {"job": job, "iid": iid, "cube": cube, "date": date, "pair_id": pair_id, "gemini": bool(gemini), "auto": bool(auto)}
     code, resp = (post or _post)(LAB_URL + "/lab/run", body, {"X-Lab-Key": _key()})
     if code == 202:
         stats["runs"] += 1
         return {"job": job, "state": "running"}
     msg = (resp or {}).get("error") or "실행 서비스 응답 %s" % code
     stats["last_error"] = msg[:200]
-    raise LabError(409 if code == 409 else 502, msg)
+    raise LabError(409 if code == 409 else (400 if code == 400 else 502), msg)
+
+
+def daily_pair(iid: str, cube: str, date: str, hhmm: str) -> Optional[dict]:
+    """그날 hhmm 에 가장 가까운 동시 촬영 쌍(PHOTO_WINDOW_S 안, 사진 시각 = 두 장 중 이른 촬영 시각)."""
+    target = int(hhmm[:2]) * 3600 + int(hhmm[3:5]) * 60
+    best = None
+    for p in list_pairs(iid, cube, limit=1000, date=date):
+        m = re.search(r"T(\d{2}):(\d{2}):(\d{2})", p.get("taken_at") or "")
+        if not m:
+            continue
+        d = abs(int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) - target)
+        if d <= PHOTO_WINDOW_S and (best is None or d < best[0]):
+            best = (d, p)
+    return best[1] if best else None
 
 
 def _post(url: str, body: dict, headers: dict):
@@ -180,7 +216,8 @@ def status(iid: str, cube: str, job: str) -> dict:
             st = json.load(f)
     except (OSError, ValueError):
         st = {"state": "running"}
-    out = {"job": job, "state": st.get("state"), "pair": st.get("pair"), "gemini": st.get("gemini"),
+    out = {"job": job, "state": st.get("state"), "pair": st.get("pair"), "auto": bool(st.get("auto")),
+           "gemini": st.get("gemini"),
            "started": st.get("started"), "finished": st.get("finished"), "serials": st.get("serials") or {},
            "error": st.get("error"), "log_tail": st.get("log_tail") if st.get("state") == "error" else None}
     rd = _result_dir(d, st) if st.get("state") == "done" else None
@@ -221,3 +258,116 @@ def image_file(iid: str, cube: str, job: str, name: str) -> str:
     if not p:
         raise LabError(404, "없는 그림")
     return p
+
+
+# ──────────────────────────────────────────────── 매일 자동 실행 (21:10, 21시 동시 촬영 쌍)
+
+def _jobs(iid: str, cube: str):
+    """(작업 폴더, status) — 작업 번호 순."""
+    base = os.path.join(LAB_DIR, iid, cube)
+    if not os.path.isdir(base):
+        return
+    for job in sorted(os.listdir(base)):
+        if not JOB_RE.match(job):
+            continue
+        d = os.path.join(base, job)
+        try:
+            with open(os.path.join(d, "status.json"), encoding="utf-8") as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            continue
+        yield d, st
+
+
+def daily_done(iid: str, cube: str, date: str) -> bool:
+    """그날 자동 실행을 이미 맡겼는가(작업 폴더로 확인 — api 를 다시 켜도 두 번 맡기지 않게)."""
+    return any(st.get("auto") and str(st.get("pair") or "").startswith(date + "/") for _d, st in _jobs(iid, cube))
+
+
+def daily_due(now: datetime, last: Optional[str]) -> Optional[str]:
+    """지금 맡길 날짜(YYYY-MM-DD) 또는 None. DAILY_AT ~ DAILY_UNTIL 사이이고 그날 아직 끝내지 않았으면."""
+    if not HHMM_RE.match(DAILY_AT) or not HHMM_RE.match(DAILY_UNTIL):
+        return None
+    hm = now.strftime("%H:%M")
+    day = now.strftime("%Y-%m-%d")
+    if DAILY_AT <= hm < DAILY_UNTIL and last != day:
+        return day
+    return None
+
+
+def daily_tick(cubes: List[tuple], now: Optional[datetime] = None, post=None) -> None:
+    """한 번 살핀다. 맡겼거나 더 할 것이 없으면 그날을 끝낸 것으로 적는다."""
+    now = now or datetime.now(autoctl.KST)
+    for iid, cube in cubes:
+        key = "%s/%s" % (iid, cube)
+        day = daily_due(now, stats["daily"].get(key, {}).get("day"))
+        if not day:
+            continue
+        if daily_done(iid, cube, day):
+            stats["daily"][key] = {"day": day, "result": "이미 맡김"}
+            continue
+        p = daily_pair(iid, cube, day, DAILY_PHOTO)
+        if p is None:
+            continue                                   # 쌍이 아직 없거나 한쪽뿐 — DAILY_UNTIL 까지 다시 봄
+        try:
+            r = start(iid, cube, day, p["pair_id"], DAILY_GEMINI, post=post, auto=True)
+        except LabError as e:
+            if e.code in (409, 502, 503):              # 바쁨 · 실행 서비스 문제 — 다음 분에 다시
+                stats["daily"][key] = {"day": None, "last_error": str(e)[:200]}
+                continue
+            stats["daily"][key] = {"day": day, "result": "맡기지 못함: %s" % str(e)[:160]}
+            _log("[croplab] %s 매일 이미지 처리를 맡기지 못함(%s): %s" % (key, day, str(e)[:160]))
+            continue
+        stats["daily"][key] = {"day": day, "result": r["job"]}
+        _log("[croplab] %s 매일 이미지 처리 맡김 %s (%s %s 동시 촬영 %s, Gemini %s)" % (
+            key, r["job"], day, DAILY_PHOTO, p["pair_id"], "켬" if DAILY_GEMINI else "끔"))
+
+
+async def run_daily(cubes_fn: Callable[[], List[tuple]], every_s: float = 60.0):
+    if not HHMM_RE.match(DAILY_AT):
+        _log("[croplab] 매일 이미지 처리 끔(CROPLAB_DAILY=%r)" % DAILY_AT)
+        return
+    _log("[croplab] 매일 이미지 처리: %s 부터 %s 동시 촬영 쌍, Gemini %s, %s 까지 다시 시도" % (
+        DAILY_AT, DAILY_PHOTO, "켬" if DAILY_GEMINI else "끔", DAILY_UNTIL))
+    try:
+        while True:
+            try:
+                await asyncio.to_thread(daily_tick, cubes_fn())
+            except Exception as e:   # noqa: BLE001 — 한 번 실패로 멈추지 않는다
+                _log("[croplab] 매일 이미지 처리 살피기 오류: %s" % str(e)[:160])
+            await asyncio.sleep(every_s)
+    except asyncio.CancelledError:
+        return
+
+
+# ──────────────────────────────────────────────── 리포트 재료
+
+def report_runs(iid: str, cube: str, start_ts: float, end_ts: float) -> List[dict]:
+    """리포트 기간 [start, end) 안에 찍은 사진으로 끝난 자동 실행 결과. [{"at", "status", "cells"}] 시각순.
+    사진 시각 = 그 쌍의 촬영 시각(사진 폴더의 사이드카)."""
+    out = []
+    for d, st in _jobs(iid, cube):
+        if not st.get("auto") or st.get("state") != "done" or "/" not in str(st.get("pair") or ""):
+            continue
+        day, pid = str(st["pair"]).split("/", 1)
+        p = find_pair(iid, cube, day, pid)
+        try:
+            at = datetime.fromisoformat(p["taken_at"]) if p and p.get("taken_at") else None
+        except ValueError:
+            at = None
+        if at is None:
+            continue
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=autoctl.KST)
+        if not (start_ts <= at.timestamp() < end_ts):
+            continue
+        rd = _result_dir(d, st)
+        if not rd:
+            continue
+        try:
+            with open(os.path.join(rd, "crop_data.json"), encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        out.append({"at": at, "status": data.get("status"), "cells": _cells(data)})
+    return sorted(out, key=lambda r: r["at"])

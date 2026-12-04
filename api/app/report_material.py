@@ -239,10 +239,41 @@ def images_csv(images: List[dict]) -> str:
     return _rows(out)
 
 
+# ──────────────────────────────────────────────── 작물 분석 파이프라인 결과 (2026-12-04)
+# 사용자 "리포트에도 이미지 처리 결과가 반영되도록" → 작물 분석 파이프라인 결과(매일 21시 정기 촬영, croplab.report_runs).
+# 칸(트레이 구멍)마다 한 줄. 빈 칸은 뺀다. 잎 수는 두 카메라에서 칸 안에 든 잎을 합친 것.
+
+CROP_DESC = "\n".join([
+    "time: 분석한 사진 시각(정기 촬영)",
+    "overall: 그 회차 종합 판정(정상 · 주의 · 위험)",
+    "cell: 트레이 칸(R행C열)",
+    "stage: 생장 단계(봉오리 없음 · 1단계 닫힌 봉오리 ~ 4단계 만개)",
+    "fresh / anomaly / unknown: 그 칸의 정상 잎 · 병해 · 이상 의심 잎 · 판단 보류 잎 수",
+    "status: 그 칸 판정(정상 · 주의 · 위험)",
+])
+
+
+def crop_runs_csv(runs: List[dict]) -> str:
+    out = [["time", "overall", "cell", "stage", "fresh", "anomaly", "unknown", "status"]]
+    word = {"ok": "정상", "warning": "주의", "critical": "위험"}
+    for r in runs:
+        overall = word.get(r.get("status"), r.get("status") or EMPTY)
+        for c in r.get("cells") or []:
+            if not c.get("present"):
+                continue
+            lv = c.get("leaves") or {}
+            out.append([tlabel(r["at"]), overall, str(c.get("cell") or EMPTY), str(c.get("stage") or EMPTY),
+                        str(lv.get("FRESH", 0)), str(lv.get("ANOMALY", 0)), str(lv.get("UNKNOWN", 0)),
+                        str(c.get("status_label") or c.get("status") or EMPTY)])
+    return _rows(out)
+
+
 def build(*, period_start: float, period_end: float, every: str, fields: List[str], series: Dict[str, list],
-          crop, records: Optional[list], records_error: Optional[str], images: Optional[list] = None) -> dict:
-    """재료 텍스트와 크기 정보. {"text", "rows", "records", "images", "bytes"}
-    images(load_images 결과)가 있으면 끝에 [이미지 판정] 을 붙인다. 없으면 이전과 같은 재료."""
+          crop, records: Optional[list], records_error: Optional[str], images: Optional[list] = None,
+          crop_runs: Optional[list] = None) -> dict:
+    """재료 텍스트와 크기 정보. {"text", "rows", "records", "images", "crop_runs", "bytes"}
+    images(load_images 결과)가 있으면 끝에 [이미지 판정] 을, crop_runs(croplab.report_runs 결과)가 있으면 [작물 분석] 을
+    붙인다. 없으면 이전과 같은 재료."""
     head = "기간 %s ~ %s (KST), %s 평균, 시각 = 집계 창 끝" % (
         datetime.fromtimestamp(period_start, KST).strftime("%Y-%m-%d %H:%M"),
         datetime.fromtimestamp(period_end, KST).strftime("%Y-%m-%d %H:%M"), every)
@@ -256,6 +287,8 @@ def build(*, period_start: float, period_end: float, every: str, fields: List[st
     parts = [head, desc, "[센서]\n" + table, "[작물]\n" + crop_text, "[자동 제어 기록]\n" + rec_text]
     if images:
         parts.append("[이미지 판정]\n" + IMAGE_DESC + "\n" + images_csv(images))
+    if crop_runs:
+        parts.append("[작물 분석]\n" + CROP_DESC + "\n" + crop_runs_csv(crop_runs))
     text = "\n\n".join(parts)
     return {"text": text, "rows": nrows, "records": len(records or []), "images": len(images or []),
-            "bytes": len(text.encode("utf-8"))}
+            "crop_runs": len(crop_runs or []), "bytes": len(text.encode("utf-8"))}

@@ -29,7 +29,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import jwt  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import camera, croplab, main, registry  # noqa: E402
+from datetime import datetime  # noqa: E402
+
+from app import autoctl, camera, croplab, main, registry  # noqa: E402
+from app import report_material as rm  # noqa: E402
 
 SECRET = os.environ["SUPABASE_JWT_SECRET"]
 ISS = os.environ["SUPABASE_ISSUER"]
@@ -181,6 +184,93 @@ class StatusTests(Base):
                 with self.assertRaises(croplab.LabError) as c:
                     croplab.status("jetson-01", "CUBE001", job)
                 self.assertEqual(c.exception.code, code)
+
+
+class DailyTests(Base):
+    """0.9.21 — 정기 촬영은 동시 촬영(카메라 두 대 큐브), 매일 21:10 에 21시 쌍으로 자동 실행, 리포트에는 그 결과만 [작물 분석]."""
+
+    def setUp(self):
+        super().setUp()
+        put_snap(self.snap, "CUBE001-C1", "2026-12-04", "210003", "p21aaaa")      # 21시 정기(동시) 촬영 쌍
+        put_snap(self.snap, "CUBE001-C2", "2026-12-04", "210004", "p21aaab")
+        for attr, val in (("DAILY_AT", "21:10"), ("DAILY_PHOTO", "21:00"), ("DAILY_UNTIL", "23:30"), ("DAILY_GEMINI", True)):
+            old = getattr(croplab, attr)
+            setattr(croplab, attr, val)
+            self.addCleanup(setattr, croplab, attr, old)
+        old = dict(croplab.stats["daily"])
+        croplab.stats["daily"].clear()
+        self.addCleanup(lambda: (croplab.stats["daily"].clear(), croplab.stats["daily"].update(old)))
+        self.sent = []
+
+    def post(self, code=202):
+        def f(url, body, headers):
+            self.sent.append(body)
+            return code, ({"ok": True} if code == 202 else {"ok": False, "error": "다른 이미지 처리가 진행 중"})
+        return f
+
+    def at(self, hm, day="2026-12-04"):
+        return datetime.strptime("%s %s" % (day, hm), "%Y-%m-%d %H:%M").replace(tzinfo=autoctl.KST)
+
+    def test_periodic_groups(self):
+        pairs, singles = camera.periodic_groups(["CUBE001-C2", "CUBE002-C1", "CUBE001-C1", "CUBE003-C1", "CUBE003-C2",
+                                                 "CUBE003-C3"])
+        self.assertEqual(pairs, [("CUBE001-C1", "CUBE001-C2")])
+        self.assertEqual(singles, ["CUBE002-C1", "CUBE003-C1", "CUBE003-C2", "CUBE003-C3"])
+
+    def test_daily_pair_closest(self):
+        self.assertEqual(croplab.daily_pair("jetson-01", "CUBE001", "2026-12-04", "21:00")["pair_id"], "p21aaa")
+        self.assertIsNone(croplab.daily_pair("jetson-01", "CUBE001", "2026-12-04", "18:00"))
+
+    def test_daily_tick_once_a_day(self):
+        self.key()
+        cubes = [("jetson-01", "CUBE001")]
+        croplab.daily_tick(cubes, now=self.at("21:05"), post=self.post())
+        self.assertEqual(self.sent, [])                                            # 21:10 전
+        croplab.daily_tick(cubes, now=self.at("21:11"), post=self.post(409))       # 바쁨 → 다음에 다시
+        self.assertEqual(len(self.sent), 1)
+        croplab.daily_tick(cubes, now=self.at("21:12"), post=self.post())
+        self.assertEqual(len(self.sent), 2)
+        self.assertEqual({k: self.sent[1][k] for k in ("date", "pair_id", "gemini", "auto")},
+                         {"date": "2026-12-04", "pair_id": "p21aaa", "gemini": True, "auto": True})
+        croplab.daily_tick(cubes, now=self.at("21:13"), post=self.post())
+        self.assertEqual(len(self.sent), 2)                                        # 그날은 끝
+        croplab.daily_tick(cubes, now=self.at("23:40"), post=self.post())
+        self.assertEqual(len(self.sent), 2)
+
+    def test_daily_skips_when_job_exists(self):
+        self.key()
+        d = os.path.join(self.lab, "jetson-01", "CUBE001", "lab-20261204-211000-aaaaaa")
+        os.makedirs(d)
+        with open(os.path.join(d, "status.json"), "w", encoding="utf-8") as f:
+            json.dump({"state": "running", "auto": True, "pair": "2026-12-04/p21aaa"}, f)
+        croplab.daily_tick([("jetson-01", "CUBE001")], now=self.at("21:20"), post=self.post())
+        self.assertEqual(self.sent, [])                                            # api 를 다시 켜도 두 번 맡기지 않음
+
+    def test_report_runs_only_auto_in_period(self):
+        manual = self.done_job("lab-20261204-141500-abcdef")                       # 사람이 돌린 것(auto 없음)
+        auto = self.done_job("lab-20261204-211000-bbbbbb")
+        sp = os.path.join(self.lab, "jetson-01", "CUBE001", auto, "status.json")
+        with open(sp, encoding="utf-8") as f:
+            st = json.load(f)
+        st.update(auto=True, pair="2026-12-04/p21aaa")
+        with open(sp, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+        start, end = self.at("02:00").timestamp(), self.at("02:00", "2026-12-05").timestamp()
+        runs = croplab.report_runs("jetson-01", "CUBE001", start, end)
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["at"].strftime("%H:%M:%S"), "21:00:03")                # 그 쌍의 촬영 시각
+        self.assertEqual(runs[0]["status"], "warning")
+        self.assertEqual(croplab.report_runs("jetson-01", "CUBE001", end, end + 86400), [])
+        self.assertTrue(manual)
+        mat = rm.build(period_start=start, period_end=end, every="10m", fields=[], series={}, crop=None, records=[],
+                       records_error=None, crop_runs=runs)
+        self.assertIn("[작물 분석]", mat["text"])
+        self.assertEqual(mat["crop_runs"], 1)
+        rows = [l for l in mat["text"].splitlines() if "R1C" in l and "," in l]
+        self.assertEqual(len(rows), 2)                                             # 빈 칸(R1C1)은 뺌
+        self.assertIn("주의", rows[0])
+        self.assertNotIn("[작물 분석]", rm.build(period_start=start, period_end=end, every="10m", fields=[], series={},
+                                                 crop=None, records=[], records_error=None)["text"])
 
 
 class RouteTests(Base):

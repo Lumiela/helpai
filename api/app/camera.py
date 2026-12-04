@@ -376,6 +376,25 @@ def parse_pair_cams(raw: str):
 
 
 PAIR_CAM_A, PAIR_CAM_B, PAIR_CAMS_ERROR = parse_pair_cams(PAIR_SNAPSHOT_CAMS_RAW)
+
+
+def periodic_groups(cams: List[str]):
+    """정기 촬영(SNAPSHOT_TIMES) 대상 → (동시 촬영할 쌍 [(a, b)], 따로 찍을 카메라 [..]).
+    2026-12-04 사용자 "정기 촬영을 동시 촬영으로 변경" · "동시 촬영으로 저장": 카메라가 딱 두 대인 큐브는 쌍 번호를 붙여
+    동시 촬영(파일 _pair)으로, 한 대뿐이거나 세 대 이상인 큐브는 지금처럼 각자 정기 촬영(_periodic)."""
+    by_cube: Dict[str, List[str]] = {}
+    for c in cams:
+        by_cube.setdefault(cube_of(c) or "", []).append(c)
+    pairs, singles = [], []
+    for cube in sorted(by_cube):
+        cs = sorted(by_cube[cube], key=lambda c: (cam_number(c) or 0, c))
+        if cube and len(cs) == 2:
+            pairs.append((cs[0], cs[1]))
+        else:
+            singles.extend(cs)
+    return pairs, singles
+
+
 stats.update(pair_scheduled=0, pair_ok=0, pair_fail=0, pair_last=None)
 
 
