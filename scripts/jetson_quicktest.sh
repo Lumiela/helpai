@@ -17,6 +17,11 @@ REV="${REV:-2026-11-30_r3-op17}"
 case "$REV" in
   2026-11-30_r3-op17) BUNDLE_SHA="e6048ef063aff34f26b4cc53c0e4e7c1c9e54d68f6265decf276c1ad2cef7bc0"
                       KIT_SHA="2d19d1e1dd2e1d7a7141b4fd3b0afb69d012ac40008654e84095ea523d74dfc2" ;;
+  # 2026-12-05: r5 = 히터 · 가습 질문 추가(질문 7 개, FEATURE_VERSION 6). 재려면 REV=2026-12-04_r5 — 수집기 판 6 이미지 전에는 운영에 걸지 않는다
+  2026-12-04_r5)      BUNDLE_SHA="424936f7d2d5add5259ae312f06d35d7103e6750a4d7a7698aebc2ca4e130574"
+                      KIT_SHA="dc67c5df0c62ea3376ab46ece62330e9fa628685efe6c4f51ca3b63e23f5ee95" ;;
+  2026-12-03_r4b)     BUNDLE_SHA="fe8d1b90d50c66526aa04b4ccfeb763aeffd2b12e9e209830e54fbf4755fafe3"
+                      KIT_SHA="39a09cac9989dac4533a705be66f3c25de23beeead97db96323b563be3925284" ;;
   2026-11-30_r3)      BUNDLE_SHA="97ea80b62b52b15c5cf3dfb07619d2803d1f35124e1b5b29bd110e6dda6436fd"
                       KIT_SHA="b5494a50368eb4f8b0eb2f6f6efc53c503929bdf76c1e597430f58ad70f8290e" ;;
   *) BUNDLE_SHA="${BUNDLE_SHA:?REV=$REV 의 BUNDLE_SHA 를 주어야 한다}"; KIT_SHA="${KIT_SHA:?KIT_SHA 도}" ;;
