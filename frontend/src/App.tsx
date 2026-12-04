@@ -734,6 +734,7 @@ export default function App() {
         onStartIrrigation={(sn) => handleStartIrrigation(sn, false)}
         onSetCrop={(sn, cropId) => void handleSetCrop(sn, cropId)}
         onEmergencyStop={handleEmergencyStop}
+        routeSn={route.sn}
       />
     );
   }
