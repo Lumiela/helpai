@@ -6,6 +6,8 @@
 export interface NarrativeWatch {
   text: string;
   evidence: string;
+  // 2026-12-04 표 칸 안 줄바꿈(<br>) 뒤 설명 줄 — '항목: 상태' 아래에 한 줄씩(사용자 "줄을 나눠 보이기")
+  lines?: string[];
 }
 
 export interface Narrative {
@@ -98,7 +100,13 @@ export function ruleNarrative(result: unknown): Narrative | null {
 // 제목 · 표 · 목록 모양이 회차마다 조금씩 다르므로 느슨하게 읽는다.
 //   요약: '요약'이 들어간 절의 첫 문단(없으면 처음 나오는 문단) · 살펴볼 점/잘된 점: 표 각 줄의 마지막 칸(상태)
 //   할 일: '권고 · 권장 · 조치'가 들어간 절의 번호 · 글머리 항목
-const stripInline = (s: string): string => s.replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+// 2026-12-04 LLM 이 표 칸 안 줄바꿈에 <br> 을 쓰는 회차가 있다 → 태그는 글자로 보이지 않게 지운다(<br> 은 빈칸)
+const BR = /<br\s*\/?>/gi;
+const stripTags = (s: string): string => s.replace(BR, ' ').replace(/<\/?[a-z][^>]*>/gi, '');
+const stripInline = (s: string): string => stripTags(s).replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+// 표 칸 하나를 <br> 로 나눈 조각들(빈 조각 버림). 설명 줄은 앞의 목록 표시 '- ' 도 뗀다
+const brParts = (s: string): string[] => s.split(BR).map(stripInline).filter(Boolean);
+const noBullet = (s: string): string => s.replace(/^(?:[-*•]|\d+[.)])\s+/, '');
 // 목록 표시(-, *, 1., ①)는 뒤에 빈칸이 있을 때만 뗀다("18.80" 같은 숫자는 그대로)
 const stripMd = (s: string): string => stripInline(s.replace(/^\s*(?:[-*•]|\d+[.)]|[①-⑳])\s+/, ''));
 const GOOD_STATUS = /정상|적정|양호|안정|문제\s*없/;
@@ -156,14 +164,21 @@ export function draftNarrative(result: unknown): Narrative | null {
   for (const l of lines) {
     const t = l.trim();
     if (!t.startsWith('|') || /^\|\s*:?-{2,}/.test(t)) continue;
-    const cells = t.split('|').slice(1, -1).map((c) => stripInline(c));
+    const raw = t.split('|').slice(1, -1);
+    const cells = raw.map((c) => stripInline(c));
     if (cells.length < 3 || /항목|지표|구분/.test(cells[0])) continue;
     const item = cells[0].replace(/\s*\(.*?\)\s*/g, '').trim();
     const status = cells[cells.length - 1];
     if (!item || !status) continue;
     tableRows += 1;
     if (GOOD_STATUS.test(status) && !/낮|높|부족|과|주의|미달|초과/.test(status)) good.push(`${eunNeun(item)} 알맞았어요`);
-    else watch.push({ text: `${item}: ${status.replace(/\s*\(.*?\)\s*/g, ' ').trim()}`, evidence: cells.slice(1, -1).filter(Boolean).join(' · ') });
+    else {
+      // 상태 칸: <br> 앞 = 상태 낱말(괄호는 뗌), 뒤 = 설명 줄(괄호 그대로). 근거 칸들의 <br> 은 ' · ' 로 잇는다
+      const [head = status, ...rest] = brParts(raw[raw.length - 1]);
+      const more = rest.map(noBullet).filter(Boolean);
+      const evidence = raw.slice(1, -1).flatMap(brParts).join(' · ');
+      watch.push({ text: `${item}: ${head.replace(/\s*\(.*?\)\s*/g, ' ').trim()}`, evidence, ...(more.length ? { lines: more } : {}) });
+    }
   }
 
   const todo: string[] = [];

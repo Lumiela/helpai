@@ -281,7 +281,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
               {n.todo.length > 0 ? <ol>{n.todo.map((t) => <li key={t}>{t}</li>)}</ol> : <p className="gr-empty">오늘은 따로 할 일이 없어요.</p>}
             </section>
             <section className="dk-rd-sec"><h3>살펴볼 점</h3>
-              {n.watch.length > 0 ? <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul> : <p className="gr-empty">걱정할 점이 없어요.</p>}
+              {n.watch.length > 0 ? <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.lines?.map((l) => <span key={l} className="block">{l}</span>)}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul> : <p className="gr-empty">걱정할 점이 없어요.</p>}
             </section>
             <section className="dk-rd-sec"><h3>잘된 점</h3>
               {n.good.length > 0 ? <ul>{n.good.map((g) => <li key={g} className="is-good"><Sprout aria-hidden="true" />{g}</li>)}</ul> : <p className="gr-empty">—</p>}
