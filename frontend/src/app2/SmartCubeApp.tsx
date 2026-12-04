@@ -47,6 +47,7 @@ export interface SmartCubeAppProps {
   onStartIrrigation: (sn: string) => void;
   onSetCrop: (sn: string, cropId: string | null) => void;
   onEmergencyStop: () => void;
+  routeSn?: string | null; // 주소의 큐브 번호(/i/<iid>/cubes/<sn>). 있으면 그 큐브 화면부터 연다(2026-12-04)
 }
 
 export type Tab = 'status' | 'control' | 'records' | 'alerts';
@@ -99,8 +100,16 @@ export const SmartCubeApp: React.FC<SmartCubeAppProps> = (p) => {
 };
 
 const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) => {
-  const [open, setOpen] = useState<string | null>(null); // 연 화분(없으면 목록)
+  // 2026-12-04 사용자 "모바일에서 큐브 주소에 있는데 큐브를 선택하는 화면이 나와" → "고쳐줘":
+  //   주소에 큐브 번호가 있으면 목록 대신 그 큐브 화면부터(뒤로 가기는 지금처럼 목록)
+  const [open, setOpen] = useState<string | null>(p.routeSn ?? null); // 연 화분(없으면 목록)
   const [tab, setTab] = useState<Tab>('status');
+  // 다른 큐브 주소로 옮겨 오면 그 큐브를 연다
+  useEffect(() => {
+    if (!p.routeSn) return;
+    setOpen(p.routeSn);
+    setTab('status');
+  }, [p.routeSn]);
   const [menu, setMenu] = useState(false);
   const [settings, setSettings] = useState(false);
   const [waterAsk, setWaterAsk] = useState(false);
