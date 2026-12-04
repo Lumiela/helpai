@@ -17,6 +17,8 @@
 //              MOCK_SESSION_MAX(300) MOCK_SESSION_IDLE_S(7200)  cookie 일 때 묶음 수 상한·안 쓰면 지우는 시간
 //              MOCK_ALERT_RANGE_S(600)  범위 이탈 알림까지 시간(실제 api ALERT_RANGE_SECONDS 와 같은 기본값)
 //              MOCK_STREAM_FPS(4)       카메라 보기 초당 장 수
+//              MOCK_LAYA_URL            있으면 진짜 Laya(AWS 중계 laya_bridge.py → 젯슨 laya-edge)에 큐브마다 1분에 한 번 묻는다.
+//                                       없으면 값으로 만든 흉내 답(로컬 개발용). 2026-12-04 사용자 "laya가 aws의 자동 제어도 담당하게 해줘"
 //
 // 2026-12-04 (AWS 시뮬레이션 운영, 사용자 "aws 서버에 가짜 api 연동해서 다른 사람들이 들어와서 시뮬레이션 해보는 방식으로" ·
 //   "가짜 api는 … 지금 네이버 클라우드의 시스템에 맞춰서 수정") — 네이버 api 0.9.19 응답과 비교해 고친 것:
@@ -61,6 +63,11 @@ const PUMP_MAX_MS = 30_000;                 // 사람 급수: 펌웨어 pump_max
 const STREAM_MAX_S = 300;
 const STREAM_FPS = Math.min(10, Math.max(1, Number(process.env.MOCK_STREAM_FPS ?? 4) || 4));
 const MODES = ['ok', 'warn', 'critical', 'offline'];
+const LAYA_URL = (process.env.MOCK_LAYA_URL ?? '').trim().replace(/\/+$/, '');
+const LAYA_ASK_MS = 60e3;          // 큐브마다 1분에 한 번(네이버 수집기와 같음)
+const LAYA_MAX_AGE_S = 90;         // 이보다 오래된 답은 쓰지 않음(실제 api app/laya.py LAYA_MAX_AGE_SECONDS)
+const LAYA_HISTORY_MIN = 125;      // 수집기 history_window_min
+const LAYA_HISTORY_FIELDS = ['temperature', 'humidity', 'moisture_pct', 'pump', 'led1', 'fan1'];   // 수집기 HISTORY_FIELDS
 const BOOT = Date.now();
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 카메라 그림: camera-mock.jpg = 스트림 프레임(펌웨어 cam-api STREAM_FRAME_SIZE = HD 1280×720),
@@ -224,6 +231,8 @@ function makeCube(w, sn, index) {
     pending: false, // 등록 코드만 발급되고 장치가 아직 붙지 않은 큐브(설정 보드 장치 등록)
     cells: null, cellsHistory: [], calib: null, jobs: new Map(), uploads: new Map(),
     manual: { temperature: [], humidity: [], moisture_pct: [], lux: [] }, // 센서 값 직접 바꾸기: [{at, offset|null}]
+    recent: [],               // 실제로 보낸 값(20초마다, 130분) — 진짜 Laya 에 넘기는 이력
+    layaReal: null, layaWhy: null, layaPending: false, layaAskedAt: 0,   // 진짜 Laya 답(MOCK_LAYA_URL)
   };
 }
 
@@ -489,6 +498,7 @@ function stressReasons(v, crop, day) {
 function layaAnswer(c, nowMs) {
   const w = c.w;
   if (w.mode === 'offline' || c.pending) return { ans: null, why: '수집기 기록이 90초 넘게 없음(큐브 값 없음)' };
+  if (LAYA_URL) return realLayaAnswer(c, nowMs);
   const minuteKey = Math.floor(nowMs / 60e3);
   if (c.laya && c.laya.key === minuteKey) {
     return { ans: { ...c.laya.ans, age: round(nowMs / 1000 - c.laya.ans.t, 1) }, why: null };
@@ -520,6 +530,91 @@ function layaAnswer(c, nowMs) {
   };
   c.laya = { key: minuteKey, ans };
   return { ans, why: null };
+}
+
+// ── 진짜 Laya (MOCK_LAYA_URL = AWS 중계) ──
+// 중계가 네이버 수집기와 같은 코드로 상태 문장을 만들어 젯슨 Laya 에 묻고 답(확신 보정 포함)·기준 판단의 이유를 돌려준다.
+// 답이 없으면(중계 상한·젯슨 끊김·오류) 실제 api 처럼 Laya 연결 끊김 → 자동 제어는 규칙(사용자 "규칙으로").
+function realLayaAnswer(c, nowMs) {
+  if (!c.layaPending && nowMs - c.layaAskedAt >= LAYA_ASK_MS) void askLaya(c);
+  const r = c.layaReal;
+  if (r && nowMs / 1000 - r.t <= LAYA_MAX_AGE_S) return { ans: { ...r, age: round(nowMs / 1000 - r.t, 1) }, why: null };
+  return { ans: null, why: c.layaWhy ?? 'Laya 답을 기다리는 중' };
+}
+
+function recordRecent(c, nowMs) {
+  const last = c.recent[c.recent.length - 1];
+  if (last && nowMs - last.t < 20e3) return;
+  const v = telemetry(c);
+  c.recent.push({ t: nowMs, temperature: v.temperature, humidity: v.humidity, moisture_pct: v.moisture_pct, pump: v.pump ? 1 : 0, led1: v.led1, fan1: v.fan1 });
+  while (c.recent.length && nowMs - c.recent[0].t > 130 * 60e3) c.recent.shift();
+}
+
+const isoUtc = (ms) => new Date(ms).toISOString().replace('Z', '+00:00');
+
+// 1분 평균 이력(서버 api history?every=1m 과 같은 줄 모양). 실제로 보낸 값이 있으면 그것, 없으면 모형 값
+function layaHistoryRows(c, nowMs, minutes, fields) {
+  const rows = [];
+  const start = Math.floor((nowMs - minutes * 60e3) / 60e3) * 60e3;
+  for (let t = start; t <= nowMs; t += 60e3) {
+    const got = c.recent.filter((x) => x.t >= t && x.t < t + 60e3);
+    let v;
+    if (got.length) {
+      v = {};
+      for (const f of fields) v[f] = f === 'pump' ? Math.max(...got.map((x) => x[f])) : got.reduce((a, x) => a + x[f], 0) / got.length;
+    } else {
+      const sm = sample(c, t, t >= c.w.created);
+      v = Object.fromEntries(fields.map((f) => [f, f === 'pump' ? (sm.pump ? 1 : 0) : sm[f]]));
+    }
+    for (const f of fields) if (typeof v[f] === 'number') rows.push({ time: isoUtc(t + 60e3), field: f, value: round(v[f], 2) });
+  }
+  return rows;
+}
+
+async function askLaya(c) {
+  const w = c.w;
+  const nowMs = Date.now();
+  c.layaPending = true;
+  c.layaAskedAt = nowMs;
+  try {
+    const st = c.auto.enabled ? c.auto.st : null;
+    const payload = {
+      sn: c.sn,
+      values: { sn: c.sn, seen: seenOf(c), session: c.session, values: telemetry(c) },
+      status: { sn: c.sn, status: statusFrame(c) },
+      auto: {
+        sn: c.sn, crop_id: c.crop_id, crop: cropOf(c.crop_id), crop_invalid: null, enabled: c.auto.enabled,
+        state: st ? { phase: st.phase, rules: st.rules, alerts: st.alerts, paused: st.paused, last_eval: st.last_eval, last_action: st.last_action, pump_count: st.pump_count, pump_last_at: st.pump_last_at || null } : null,
+      },
+      history_rows: layaHistoryRows(c, nowMs, LAYA_HISTORY_MIN, LAYA_HISTORY_FIELDS),
+    };
+    if (!st?.pump_last_at) {
+      const midnight = Date.parse(`${kstDate(nowMs)}T00:00:00+09:00`);
+      payload.pump_rows = layaHistoryRows(c, nowMs, Math.max(61, Math.ceil((nowMs - midnight) / 60e3) + 1), ['pump']);
+    }
+    const r = await fetch(`${LAYA_URL}/ask`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(20e3),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (w.dead) return;
+    const m = body.model ?? {};
+    if (r.status === 429) c.layaWhy = `AWS Laya 중계 상한으로 이번 판단은 규칙 (${body.error ?? 'HTTP 429'})`;
+    else if (!r.ok) c.layaWhy = `Laya 중계 오류 HTTP ${r.status}${body.error ? `: ${body.error}` : ''}`;
+    else if (m.error || m.skipped || !m.top) c.layaWhy = `Laya 답 없음: ${m.error ?? m.skipped ?? body.skipped ?? '빈 답'}`;
+    else if (Array.isArray(m.mismatch) && m.mismatch.length) c.layaWhy = `Laya 묶음 불일치: ${m.mismatch.join(', ')}`;
+    else {
+      c.layaReal = {
+        t: Date.parse(body.t) / 1000 || nowMs / 1000, revision: m.revision, top: m.top, confidence: m.confidence,
+        reasons: body.baseline_reasons?.plant_stress ?? [], suspectReasons: body.baseline_reasons?.data_suspect ?? [],
+        latencyMs: m.latency_ms, real: true,
+      };
+      c.layaWhy = null;
+    }
+  } catch (e) {
+    c.layaWhy = `Laya 중계에 닿지 않음: ${e?.name === 'TimeoutError' ? '시간 초과' : e?.message ?? e}`;
+  } finally {
+    c.layaPending = false;
+  }
 }
 
 const layaSummary = (ans, why, suspect) => (ans === null
@@ -721,6 +816,14 @@ const ALERT_CHECK_S = 30, ALERT_OFFLINE_S = 60, ALERT_REPEAT_S = 1800;
 const ALERT_RANGE_S = Math.max(10, Number(process.env.MOCK_ALERT_RANGE_S ?? 600) || 600);
 const RANGE_ITEMS = [['temp', 'temperature', '온도가', '°C'], ['humidity', 'humidity', '습도가', '%'], ['soil_moisture', 'moisture_pct', '토양 수분이', '%'], ['lux', 'lux', '조도가', ' lux']];
 const SENDER_KIND = { offline: '서버 api · 통신 감시', out_of_range: '서버 api · 범위 감시', sensor_check: '서버 api · 자동 제어 규칙', auto_control: '서버 api · 자동 제어 규칙' };
+// 실제 api app/alerts.py REASON_WORDS (수집기 baseline_reasons.data_suspect 코드 → 본문 문구)
+const REASON_WORDS = {
+  stale: '센서 값이 30초 넘게 안 들어옴', missing_temp_humidity: '온습도 값 없음', missing_lux: '조도 값 없음', soil_sensor: '토양수분센서 값 없음',
+  stuck_temperature: '온도·습도가 30분째 그대로', no_rise_after_watering: '급수 뒤 토양 수분이 오르지 않음', led_high_lux_low: 'LED가 켜져 있는데 조도가 낮음',
+  temp_spike: '온도가 갑자기 튐', temp_humidity_mismatch: '온도가 크게 변했는데 습도가 반응하지 않음', temp_no_response: 'LED·팬을 바꿨는데 온도가 반응하지 않음',
+};
+const reasonText = (codes) => { const ws = (codes ?? []).map((r) => REASON_WORDS[r]).filter(Boolean); return ws.length ? ` — ${ws.join(', ')}` : ''; };
+
 const STRESS_WORDS = {
   temp_low: ['온도', '°C', '최저', true, '낮음', true, ''], temp_high: ['온도', '°C', '최고', true, '높음', true, ''],
   humidity_low: ['습도', '%', '최저', true, '낮음', true, ''], humidity_high: ['습도', '%', '최고', true, '높음', true, ''],
@@ -828,6 +931,16 @@ function checkAlerts(w, nowMs) {
         alertCreate(w, c.sn, 'plant_state', 'stress', 'warning', `${c.sn} 식물 상태 점검 필요`,
           `식물이 스트레스를 받는 것 같습니다${stressText(ans.reasons)}. 큐브 안을 확인해 주세요.`,
           { source: 'plug-agent', reason: 'plant_stress_severe', confidence: confOf(ans, 'plant_stress'), revision: ans.revision, no_end: true }, now, false);
+      }
+    }
+    // 플러그 에이전트(Laya) 데이터 이상 경보 — 'true' 이고 확신 0.8 이상(진짜 Laya 일 때만 나옴). 실제는 큐브 전원을 끄지만 여기서는 알림만
+    if (ans && ans.top.data_suspect === 'true' && confOf(ans, 'data_suspect') >= 0.8 && !w.alerts.plugSeen.has(`${c.sn}|ds|${ans.t}`)) {
+      w.alerts.plugSeen.add(`${c.sn}|ds|${ans.t}`);
+      const k = `${c.sn}|sensor_check|wiring`;
+      if (now - (w.alerts.last.get(k) ?? -Infinity) >= ALERT_REPEAT_S) {
+        alertCreate(w, c.sn, 'sensor_check', 'wiring', 'danger', `${c.sn} 센서·배선 점검 필요`,
+          `센서 값이 이상합니다${reasonText(ans.suspectReasons)}. 센서와 배선을 확인해 주세요.`,
+          { source: 'plug-agent', reason: 'data_suspect', confidence: confOf(ans, 'data_suspect'), revision: ans.revision, no_end: true }, now, false);
       }
     }
   }
@@ -1417,6 +1530,7 @@ function serveMjpeg(req, res, cam) {
 
 function tickWorld(w) {
   const t = Date.now();
+  if (LAYA_URL && w.mode !== 'offline') for (const c of Object.values(w.cubes)) if (!c.pending) recordRecent(c, t);
   for (const c of Object.values(w.cubes)) tickAuto(c, t);
   checkAlerts(w, t);
 }
@@ -1844,6 +1958,6 @@ createServer(async (req, res) => {
     send(res, { detail: '가짜 api 내부 오류' }, 500);
   }
 }).listen(PORT, HOST, () => {
-  log(`가짜 api 실행 중 → http://${HOST}:${PORT}  (인스턴스 ${IID}, 큐브 ${CUBE_SNS.join(', ')}, 방문자 ${SESSIONS === 'cookie' ? `따로(상한 ${SESSION_MAX}, ${SESSION_IDLE_S}초 안 쓰면 지움)` : '모두 하나'}, 장치 명령 발행 ${MOSQ_PUB ? '켬' : '끔'})`);
+  log(`가짜 api 실행 중 → http://${HOST}:${PORT}  (인스턴스 ${IID}, 큐브 ${CUBE_SNS.join(', ')}, 방문자 ${SESSIONS === 'cookie' ? `따로(상한 ${SESSION_MAX}, ${SESSION_IDLE_S}초 안 쓰면 지움)` : '모두 하나'}, 장치 명령 발행 ${MOSQ_PUB ? '켬' : '끔'}, Laya ${LAYA_URL ? `진짜(${LAYA_URL})` : '흉내'})`);
   if (!JPEG) log('camera-mock.jpg 가 없어 카메라 스트림·사진은 503/404 로 응답한다');
 });
