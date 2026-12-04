@@ -476,6 +476,181 @@ export function postSnapshotPair(cube: string, camA: string, camB: string, zoom?
   });
 }
 
+// ── 칸 · 높이 설정 (2026-12-03, api 0.9.17 app/cellcalib.py — 설명은 api/cells-api.md) ──
+// 개발자 메뉴 "칸 · 높이 설정" 페이지. 값은 api 가 Supabase 에 큐브별로 저장한다. 오래 걸리는 계산은 작업(job)으로.
+
+export type CellCam = 'CL' | 'CR';
+export type HolePt = [number, number]; // 사진 크기 대비 정규화 좌표 [x, y]
+export type CellHoles = Record<string, HolePt>; // { R1C1: [x, y], … }
+
+export interface CellSettings {
+  sn: string;
+  rows: number;
+  cols: number;
+  cells: string[];
+  cameras: Record<CellCam, string>;
+  holes: Record<CellCam, CellHoles>;
+  plants: string[][]; // [["X","O",…], …]
+  height_enabled: boolean;
+  calib_id: string | null;
+  version: number;
+  updated_at: number | null;
+  updated_by: string | null;
+}
+
+export interface CellSaveBody {
+  version: number;
+  holes?: Partial<Record<CellCam, CellHoles>>;
+  plants?: string[][];
+  height_enabled?: boolean;
+  note?: string;
+}
+
+export interface CellJob<R> {
+  id: string;
+  kind: string;
+  status: 'running' | 'done' | 'error';
+  message: string;
+  result: R | null;
+  error: string | null;
+  elapsed: number;
+}
+
+export interface PhotoRef {
+  date: string;
+  file: string;
+}
+
+export interface CellFitResult {
+  cam: CellCam;
+  holes: CellHoles | null;
+  ok?: boolean; // 밝기로 찾기
+  score?: number;
+  reason?: string;
+  hints?: (string | null)[]; // AI 다듬기
+  photo: { camera: string; date: string; file: string };
+}
+
+export interface CalibHistoryRow {
+  id: string;
+  source: string | null;
+  baseline_mm: number | null;
+  rect_dy_median_px: number | null;
+  note: string | null;
+  created: string | null;
+  pairs_used: number | null;
+  method: string | null;
+  current: boolean;
+  created_by: string | null;
+}
+
+export interface CalibView {
+  current: string | null;
+  version: number | null;
+  history: CalibHistoryRow[];
+  changed?: string[];
+}
+
+export interface CalibRunBody {
+  source: 'camera' | 'zip';
+  since?: string; // 한국 시간 YYYY-MM-DDTHH:MM
+  upload?: string;
+  square_mm: number;
+  board: string; // 9x6
+  keep_intrinsics: boolean;
+  fit: 'tape' | 'base' | 'photo';
+  tape_cm?: number;
+  base_mm?: number;
+}
+
+export interface CalibRunResult {
+  ok: boolean;
+  reason: string;
+  id: string | null;
+  saved?: string[];
+  pairing?: string;
+  log?: string;
+  info?: { baseline_photo_mm?: number; floor_cm_photo?: number; baseline_mm?: number };
+  dist?: [string, number][];
+  floor_cm?: number | null;
+  summary?: { rect_dy_median_px?: number | null; baseline_mm?: number | null; pairs_used?: number; fx_left?: number | null };
+  rectified?: boolean;
+  seconds?: number;
+}
+
+const cellsPath = (cube: string) => `/cubes/${encodeURIComponent(cube)}/cells`;
+const jsonInit = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export function getCells(cube: string) {
+  return request<CellSettings>(cellsPath(cube));
+}
+
+export function putCells(cube: string, body: CellSaveBody) {
+  return request<{ settings: CellSettings; changed: string[] }>(cellsPath(cube), jsonInit('PUT', body));
+}
+
+// 밝기로 구멍 찾기(요금 없음). 저장하지 않는다 — 결과 holes 를 화면에 보여 주고 저장은 putCells.
+export function postCellsAutofit(cube: string, body: { cam: CellCam; photo?: PhotoRef; holes?: CellHoles }) {
+  return request<CellJob<CellFitResult>>(`${cellsPath(cube)}/autofit`, jsonInit('POST', body));
+}
+
+// AI 로 다듬기(요금, 카메라마다 요청 3번). confirm_cost 가 없으면 api 가 거절한다.
+export function postCellsRefine(cube: string, body: { cam: CellCam; photo?: PhotoRef; holes?: CellHoles }) {
+  return request<CellJob<CellFitResult>>(`${cellsPath(cube)}/refine`, jsonInit('POST', { ...body, confirm_cost: true }));
+}
+
+export function getCellsJob<R>(cube: string, id: string) {
+  return request<CellJob<R>>(`${cellsPath(cube)}/jobs/${encodeURIComponent(id)}`);
+}
+
+// 작업이 끝날 때까지 everyMs 마다 확인. onTick 으로 진행 문구를 화면에.
+export async function waitCellsJob<R>(cube: string, id: string, onTick?: (job: CellJob<R>) => void,
+  everyMs = 1500, timeoutMs = 20 * 60 * 1000): Promise<CellJob<R>> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const job = await getCellsJob<R>(cube, id);
+    onTick?.(job);
+    if (job.status !== 'running') return job;
+    if (Date.now() > end) throw new BackendError(0, '작업이 너무 오래 걸려 기다리기를 멈췄습니다');
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}
+
+export function getCalib(cube: string) {
+  return request<CalibView>(`${cellsPath(cube)}/calib`);
+}
+
+// 체커보드 사진 ZIP 을 본문 그대로 올린다 → upload id (1시간 안에 postCalibJob 에)
+export function postCalibUpload(cube: string, file: Blob) {
+  return request<{ upload: string; bytes: number }>(`${cellsPath(cube)}/calib/uploads`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/zip' },
+    body: file,
+  });
+}
+
+// 보정 계산(적용하지 않음) — 결과는 이력에 저장되고, 적용은 postCalibApply
+export function postCalibJob(cube: string, body: CalibRunBody) {
+  return request<CellJob<CalibRunResult>>(`${cellsPath(cube)}/calib/jobs`, jsonInit('POST', body));
+}
+
+export async function getCalibRectifiedBlob(cube: string, id: string): Promise<Blob> {
+  const token = await getAccessToken();
+  const r = await fetch(`${API_BASE}${cellsPath(cube)}/calib/${encodeURIComponent(id)}/rectified.jpg`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!r.ok) throw new BackendError(r.status, `확인 그림을 받지 못함 (HTTP ${r.status})`);
+  return r.blob();
+}
+
+// 지금 보정으로 적용(되돌리기도 같은 경로에 이력의 이전 id)
+export function postCalibApply(cube: string, id: string) {
+  return request<CalibView>(`${cellsPath(cube)}/calib/apply`, jsonInit('POST', { id }));
+}
+
 export function postStreamStart(cam: string) {
   return request<CameraInfo>(`/cameras/${encodeURIComponent(cam)}/stream/start`, { method: 'POST' });
 }
@@ -674,6 +849,7 @@ export interface ServerAlert {
   ack_at: number | null;
   ack_by: string | null;
   has_end: boolean;
+  sender?: string; // 2026-12-04 api 0.9.19: ?sender=1 로 부를 때만 — 만든 곳 + 모델 판·확신(개발자 모드 화면용)
 }
 
 export interface AlertListing {
@@ -683,8 +859,9 @@ export interface AlertListing {
   stored: boolean | null;
 }
 
-export function getAlerts(limit = 200) {
-  return request<AlertListing>(`/alerts?limit=${limit}`);
+// sender=true 면 항목마다 발신자도 받는다(api 0.9.19, 개발자 모드일 때만 부른다).
+export function getAlerts(limit = 200, sender = false) {
+  return request<AlertListing>(`/alerts?limit=${limit}${sender ? '&sender=1' : ''}`);
 }
 
 export function postAlertAck(id: string) {

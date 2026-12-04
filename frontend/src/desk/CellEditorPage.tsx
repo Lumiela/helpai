@@ -1,60 +1,155 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Ruler, Save, Sparkles, Wand2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, RefreshCw, Ruler, Save, Sparkles, Wand2 } from 'lucide-react';
 import type { ZoneConfig } from '../types/smartfarm';
-import { getCameras, getSnapshotBlob, getSnapshots } from '../lib/backend';
-import { HeightCalibPanel, type CalibSample } from './HeightCalibPanel';
+import {
+  BackendError, getCameras, getCells, getSnapshotBlob, getSnapshots, postCellsAutofit, postCellsRefine, putCells, waitCellsJob,
+  type CellCam, type CellFitResult, type CellHoles, type CellSettings, type HolePt, type PhotoRef,
+} from '../lib/backend';
+import { CAMS, changedCams, movedCount, plantsChanged } from '../lib/cells';
+import { HeightCalibPanel } from './HeightCalibPanel';
 
 // 2026-12-02 미리보기: '칸 판별기 및 높이 모듈 설정'(팀 시안 cell_editor_theme_candidates_v2 의 A 포레스트 라이트)을
-// 대시보드 개발자 메뉴 페이지로. 지금은 화면만(구멍 · 식물 표는 crop_monitor/config 사본). 저장 · 자동 찾기는 서버 API 가 생기면 연결.
+// 대시보드 개발자 메뉴 페이지로.
+// 2026-12-03 서버 연결(api 0.9.17 /cubes/<큐브>/cells, 설명은 api/cells-api.md): 값은 api 가 Supabase 에 큐브별로 저장한다.
+//   자동 찾기 · AI 다듬기는 화면의 구멍만 바꾸고(저장 안 함), 저장 버튼으로 저장한다. 높이 스위치는 누르면 바로 저장.
+//   다른 곳에서 먼저 저장했으면(409) '다시 읽기' 로 서버 값을 다시 받는다.
 
-type Cam = 'CL' | 'CR';
-type Pt = [number, number];
-// crop_monitor/config/rose/holes.yaml 사본(정규화 좌표 [x, y])
-const HOLES: Record<Cam, Record<string, Pt>> = {
-  CL: { R1C1: [0.1375, 0.2617], R1C2: [0.3552, 0.2561], R1C3: [0.5479, 0.2422], R1C4: [0.7271, 0.2353], R2C1: [0.1552, 0.5117], R2C2: [0.35, 0.4978], R2C3: [0.5437, 0.4853], R2C4: [0.7542, 0.4978], R3C1: [0.1521, 0.7783], R3C2: [0.3615, 0.7589], R3C3: [0.5437, 0.7603], R3C4: [0.7344, 0.7381] },
-  CR: { R1C1: [0.2104, 0.1728], R1C2: [0.3896, 0.1978], R1C3: [0.5813, 0.1867], R1C4: [0.7667, 0.1881], R2C1: [0.2, 0.4492], R2C2: [0.4052, 0.4478], R2C3: [0.5854, 0.4478], R2C4: [0.7854, 0.4422], R3C1: [0.1833, 0.727], R3C2: [0.3958, 0.6978], R3C3: [0.601, 0.7131], R3C4: [0.7604, 0.6825] },
-};
-// crop_monitor/config/rose/growth.yaml layout.plants 사본(O = 식물)
-const PLANTS = [['X', 'O', 'X', 'O'], ['O', 'X', 'O', 'X'], ['X', 'O', 'X', 'O']];
-const CELLS = PLANTS.flatMap((row, r) => row.map((_, c) => `R${r + 1}C${c + 1}`));
+type Cam = CellCam;
+type Pt = HolePt;
+type Photo = { url: string; ref: PhotoRef };
+type Msg = { kind: 'ok' | 'err' | 'info'; text: string } | null;
 
-async function camPhoto(sn: string, cam: Cam): Promise<string | null> {
+async function camPhoto(sn: string, cam: Cam): Promise<Photo | null> {
   try {
     const cams = (await getCameras()).filter((c) => c.cube === sn);
     const pick = cams.find((c) => c.sn.toUpperCase().endsWith(cam === 'CL' ? '-C1' : '-C2')) ?? (cam === 'CL' ? cams[0] : cams[1]);
     if (!pick) return null;
     const row = (await getSnapshots(sn, { cam: pick.sn, limit: 1 })).rows[0];
     if (!row) return null;
-    return URL.createObjectURL(await getSnapshotBlob(sn, row.camera, row.date, row.file));
+    return { url: URL.createObjectURL(await getSnapshotBlob(sn, row.camera, row.date, row.file)), ref: { date: row.date, file: row.file } };
   } catch {
     return null;
   }
 }
 
-export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Partial<Record<Cam, string>>; calibSample?: CalibSample }> = ({ zones, photoOverride, calibSample }) => {
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Partial<Record<Cam, string>> }> = ({ zones, photoOverride }) => {
   const [tab, setTab] = useState<'cells' | 'height'>('cells');
   const zone = zones[0] ?? null;
+  const sn = zone?.id ?? '';
   const [cam, setCam] = useState<Cam>('CL');
-  const [holes, setHoles] = useState<Record<Cam, Record<string, Pt>>>(HOLES);
-  const [plants, setPlants] = useState<string[][]>(PLANTS);
-  const [photos, setPhotos] = useState<Partial<Record<Cam, string | null>>>({});
-  const [height, setHeight] = useState(false); // crops.yaml height.enabled 사본(지금 false)
+  const [saved, setSaved] = useState<CellSettings | null>(null); // 서버에 저장된 값
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [holes, setHoles] = useState<Record<Cam, CellHoles>>({ CL: {}, CR: {} });
+  const [plants, setPlants] = useState<string[][]>([]);
+  const [photos, setPhotos] = useState<Partial<Record<Cam, Photo | null>>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [conflict, setConflict] = useState(false);
   const drag = useRef<{ id: string; box: DOMRect } | null>(null);
   const other: Cam = cam === 'CL' ? 'CR' : 'CL';
+
+  const load = useCallback(async () => {
+    if (!sn) return;
+    setLoadErr(null);
+    try {
+      const s = await getCells(sn);
+      setSaved(s);
+      setHoles(s.holes);
+      setPlants(s.plants);
+      setConflict(false);
+    } catch (e) {
+      setSaved(null);
+      setLoadErr(e instanceof BackendError && e.status === 404
+        ? '이 큐브의 칸 설정이 아직 서버에 없어요. 서버 담당자에게 처음 값을 넣어 달라고 하세요.'
+        : `칸 설정을 불러오지 못했어요: ${why(e)}`);
+    }
+  }, [sn]);
+
+  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
     if (!zone) return;
     let alive = true;
-    for (const c of ['CL', 'CR'] as Cam[]) {
-      if (photoOverride?.[c]) { setPhotos((p) => ({ ...p, [c]: photoOverride[c] })); continue; }
+    for (const c of CAMS) {
+      if (photoOverride?.[c]) { setPhotos((p) => ({ ...p, [c]: { url: photoOverride[c]!, ref: { date: '', file: '' } } })); continue; }
       void camPhoto(zone.id, c).then((u) => { if (alive) setPhotos((p) => ({ ...p, [c]: u })); });
     }
     return () => { alive = false; };
   }, [zone?.id, photoOverride]);
 
-  const changed = useMemo(() => plants.flat().filter((v, i) => v !== PLANTS.flat()[i]).length, [plants]);
+  const cells = saved?.cells ?? [];
+  const changed = useMemo(() => (saved ? plantsChanged(saved.plants, plants) : 0), [saved, plants]);
   const plantCount = plants.flat().filter((v) => v === 'O').length;
-  const moved = useMemo(() => Object.keys(HOLES.CL).filter((k) => (['CL', 'CR'] as Cam[]).some((c) => holes[c][k][0] !== HOLES[c][k][0] || holes[c][k][1] !== HOLES[c][k][1])).length, [holes]);
+  const moved = useMemo(() => (saved ? movedCount(saved.holes, holes) : 0), [saved, holes]);
+
+  // 서버 오류 → 안내. 409 는 '다시 읽기' 버튼을 함께 보여 준다.
+  const fail = (e: unknown) => {
+    if (e instanceof BackendError && e.status === 409) setConflict(true);
+    setMsg({ kind: 'err', text: why(e) });
+  };
+
+  const save = async (what: 'holes' | 'plants') => {
+    if (!saved) return;
+    setBusy(what);
+    setMsg(null);
+    try {
+      const cams = changedCams(saved.holes, holes);
+      const body = what === 'holes'
+        ? { version: saved.version, holes: Object.fromEntries(cams.map((c) => [c, holes[c]])), note: '칸 · 높이 설정 화면' }
+        : { version: saved.version, plants, note: '칸 · 높이 설정 화면' };
+      const r = await putCells(sn, body);
+      setSaved(r.settings);
+      if (what === 'holes') setHoles(r.settings.holes);
+      else setPlants(r.settings.plants);
+      setMsg({ kind: 'ok', text: r.changed.length ? `저장했어요 (버전 ${r.settings.version})` : '바뀐 것이 없어 저장하지 않았어요' });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleHeight = async () => {
+    if (!saved) return;
+    setBusy('height');
+    setMsg(null);
+    try {
+      const r = await putCells(sn, { version: saved.version, height_enabled: !saved.height_enabled, note: '칸 · 높이 설정 화면' });
+      setSaved(r.settings);
+      setMsg({ kind: 'ok', text: `높이 계산을 ${r.settings.height_enabled ? '켰어요' : '껐어요'} (버전 ${r.settings.version})` });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // 자동 찾기 · AI 다듬기: 화면에 보이는 사진으로 계산 → 지금 카메라의 구멍만 바꿈(저장 안 함)
+  const fit = async (kind: 'autofit' | 'refine') => {
+    if (!saved) return;
+    const c = cam;
+    setBusy(kind);
+    setMsg({ kind: 'info', text: kind === 'autofit' ? `${c} 밝기로 찾는 중…` : `${c} AI가 후보를 고르는 중… (1~2분)` });
+    try {
+      const ref = photos[c]?.ref;
+      const body = { cam: c, holes: holes[c], ...(ref && ref.file ? { photo: ref } : {}) };
+      const job = await (kind === 'autofit' ? postCellsAutofit(sn, body) : postCellsRefine(sn, body));
+      const done = await waitCellsJob<CellFitResult>(sn, job.id, (j) => setMsg({ kind: 'info', text: `${j.message} · ${j.elapsed}초` }));
+      if (done.status === 'error' || !done.result) throw new Error(done.error ?? '계산 실패');
+      const r = done.result;
+      if (!r.holes) throw new Error(r.reason || '구멍을 찾지 못했어요');
+      setHoles((h) => ({ ...h, [c]: r.holes! }));
+      setMsg(kind === 'autofit'
+        ? { kind: r.ok ? 'ok' : 'info', text: r.ok ? `${c} 구멍을 찾았어요(점수 ${r.score}). 확인한 뒤 저장하세요` : `${c} 결과가 확실하지 않아요(${r.reason}). 원을 확인하고 고친 뒤 저장하세요` }
+        : { kind: 'ok', text: `${c} AI가 다듬었어요${(r.hints ?? []).filter((x) => x && x !== 'none').length ? ` · ${(r.hints ?? []).filter((x) => x && x !== 'none').join(' / ')}` : ''}. 확인한 뒤 저장하세요` });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const onDown = (id: string) => (e: React.PointerEvent) => {
     const box = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
@@ -84,15 +179,18 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
   };
 
   if (!zone) return <p className="panel p-6 text-sm text-ink-muted">연결된 큐브가 없어요.</p>;
+  const rowsCols = saved ? `트레이 ${saved.rows}행 × ${saved.cols}열` : '트레이';
 
   return (
     <section className="ce" aria-labelledby="ce-title">
       <div className="ce-head">
         <div>
           <h2 id="ce-title">칸 · 높이 설정</h2>
-          <small>{zone.code} · {tab === 'cells' ? '트레이 3행 × 4열 · 사진 위 원을 끌어 구멍 위치를 맞추고, 칸을 눌러 식물 있음/없음을 바꿔요' : '체커보드 사진으로 두 카메라의 높이 계산을 다시 맞춰요'}</small>
+          <small>{zone.code} · {tab === 'cells' ? `${rowsCols} · 사진 위 원을 끌어 구멍 위치를 맞추고, 칸을 눌러 식물 있음/없음을 바꿔요` : '체커보드 사진으로 두 카메라의 높이 계산을 다시 맞춰요'}</small>
         </div>
-        <span className="ce-tag">미리보기 · 저장은 서버 연결 뒤</span>
+        <span className="ce-tag" title={saved?.updated_at ? `마지막 저장 ${new Date(saved.updated_at * 1000).toLocaleString('ko-KR')}${saved.updated_by ? ` · ${saved.updated_by}` : ''}` : undefined}>
+          {saved ? `서버 저장 · 버전 ${saved.version}` : loadErr ? '서버 값 없음' : '불러오는 중'}
+        </span>
       </div>
 
       <div className="ce-seg ce-tabs" role="tablist" aria-label="설정 종류">
@@ -100,13 +198,24 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
         <button type="button" role="tab" aria-selected={tab === 'height'} className={tab === 'height' ? 'is-on' : ''} onClick={() => setTab('height')}>높이 보정</button>
       </div>
 
-      {tab === 'height' && <HeightCalibPanel sample={calibSample} />}
-      <div className="ce-body" hidden={tab !== 'cells'}>
+      {(loadErr || msg) && (
+        <p className={loadErr || msg?.kind === 'err' ? 'hc-warn ce-msg' : 'ce-note ce-msg'} role="status">
+          {loadErr ?? msg?.text}
+          {(conflict || loadErr) && (
+            <button type="button" className="ce-btn ce-reload" onClick={() => { setMsg(null); void load(); }}>
+              <RefreshCw aria-hidden="true" />다시 읽기
+            </button>
+          )}
+        </p>
+      )}
+
+      {tab === 'height' && <HeightCalibPanel sn={sn} heightEnabled={Boolean(saved?.height_enabled)} />}
+      <div className="ce-body" hidden={tab !== 'cells' || !saved}>
         {/* 왼쪽: 사진 · 카메라 · 자동 맞추기 */}
         <aside className="ce-side">
           <h4>편집할 카메라</h4>
           <div className="ce-seg" role="radiogroup" aria-label="편집할 카메라">
-            {(['CL', 'CR'] as Cam[]).map((c) => (
+            {CAMS.map((c) => (
               <button key={c} type="button" role="radio" aria-checked={cam === c} className={cam === c ? 'is-on' : ''} onClick={() => setCam(c)}>
                 <Camera aria-hidden="true" />{c === 'CL' ? '왼쪽 CL' : '오른쪽 CR'}
               </button>
@@ -115,20 +224,24 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
           <h4>구멍 위치</h4>
           <p className="ce-note">원 하나를 끌면 그 구멍만, <b>Shift</b> 를 누른 채 끌면 격자 전체가 움직여요.</p>
           <p className="ce-note">옮긴 구멍 <b>{moved}</b>개</p>
-          <button type="button" className="ce-btn" onClick={() => setHoles(HOLES)} disabled={moved === 0}>처음 위치로</button>
+          <button type="button" className="ce-btn" onClick={() => saved && setHoles(saved.holes)} disabled={moved === 0 || !!busy}>처음 위치로</button>
           <h4>자동으로 맞추기</h4>
-          <button type="button" className="ce-btn is-main" disabled title="서버(crop_monitor hole_finder) 연결 뒤 사용"><Wand2 aria-hidden="true" />밝기로 자동 찾기</button>
-          <button type="button" className="ce-btn" disabled title="서버 연결 뒤 사용"><Sparkles aria-hidden="true" />AI로 다듬기</button>
+          <button type="button" className="ce-btn is-main" disabled={!!busy || !saved} onClick={() => void fit('autofit')}
+            title="지금 사진의 밝기로 트레이 격자를 찾아요(요금 없음, 저장 안 함)"><Wand2 aria-hidden="true" />밝기로 자동 찾기</button>
+          <button type="button" className="ce-btn" disabled={!!busy || !saved} onClick={() => void fit('refine')}
+            title="AI가 격자 후보를 골라 다듬어요(요금, 저장 안 함)"><Sparkles aria-hidden="true" />AI로 다듬기</button>
         </aside>
 
         {/* 가운데: 사진 + 구멍 원 */}
         <div className="ce-main">
           <div className="ce-photo" onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}>
-            {photos[cam] ? <img src={photos[cam]!} alt={`${cam} 카메라 사진`} draggable={false} /> : <div className="ce-nophoto">{photos[cam] === null ? `${cam} 사진 없음` : '사진을 불러오는 중…'}</div>}
-            {CELLS.map((id) => {
-              const [x, y] = holes[cam][id];
+            {photos[cam] ? <img src={photos[cam]!.url} alt={`${cam} 카메라 사진`} draggable={false} /> : <div className="ce-nophoto">{photos[cam] === null ? `${cam} 사진 없음` : '사진을 불러오는 중…'}</div>}
+            {cells.map((id) => {
+              const p = holes[cam]?.[id];
+              if (!p) return null;
+              const [x, y] = p;
               const { r, c } = cellOf(id);
-              const on = plants[r][c] === 'O';
+              const on = plants[r]?.[c] === 'O';
               return (
                 <button key={id} type="button" className={`ce-ring ${on ? 'is-plant' : ''}`} style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
                   onPointerDown={onDown(id)} aria-label={`${id} 구멍 위치(끌어서 옮기기)`}>
@@ -138,7 +251,7 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
             })}
           </div>
           <div className="ce-other">
-            {photos[other] ? <img src={photos[other]!} alt={`${other} 카메라 사진`} /> : <span>{other} 사진</span>}
+            {photos[other] ? <img src={photos[other]!.url} alt={`${other} 카메라 사진`} /> : <span>{other} 사진</span>}
             <small>{other} 사진 (보기만) · 위에서 카메라를 바꾸면 편집</small>
           </div>
         </div>
@@ -147,11 +260,11 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
         <aside className="ce-right">
           <section className="ce-card">
             <h4>트레이 칸 <small>누르면 식물 있음/없음</small></h4>
-            <div className="ce-tiles">
-              {CELLS.map((id) => {
+            <div className="ce-tiles" style={saved ? { gridTemplateColumns: `repeat(${saved.cols}, 1fr)` } : undefined}>
+              {cells.map((id) => {
                 const { r, c } = cellOf(id);
-                const on = plants[r][c] === 'O';
-                const diff = plants[r][c] !== PLANTS[r][c];
+                const on = plants[r]?.[c] === 'O';
+                const diff = saved ? plants[r]?.[c] !== saved.plants[r]?.[c] : false;
                 return (
                   <button key={id} type="button" className={`ce-tile ${on ? 'is-plant' : ''} ${diff ? 'is-diff' : ''}`} onClick={() => toggle(id)} aria-pressed={on}>
                     <b>{id}</b><small>{on ? '식물' : '빈 칸'}</small>
@@ -167,16 +280,21 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
           </section>
           <section className="ce-card">
             <h4>저장</h4>
-            <button type="button" className="ce-btn is-main" disabled title="서버 연결 뒤 사용"><Save aria-hidden="true" />구멍 위치 저장</button>
-            <button type="button" className="ce-btn" disabled title="서버 연결 뒤 사용">식물 위치 표 저장</button>
+            <button type="button" className="ce-btn is-main" disabled={!saved || moved === 0 || !!busy} onClick={() => void save('holes')}>
+              <Save aria-hidden="true" />{busy === 'holes' ? '저장하는 중…' : '구멍 위치 저장'}
+            </button>
+            <button type="button" className="ce-btn" disabled={!saved || changed === 0 || !!busy} onClick={() => void save('plants')}>
+              {busy === 'plants' ? '저장하는 중…' : '식물 위치 표 저장'}
+            </button>
           </section>
           <section className="ce-card">
             <h4><Ruler aria-hidden="true" />높이 모듈</h4>
             <label className="ce-switch">
-              <button type="button" role="switch" aria-checked={height} className={`dk-switch ${height ? 'is-on' : ''}`} onClick={() => setHeight((v) => !v)}><span aria-hidden="true" /></button>
-              높이 계산 {height ? '켜짐' : '꺼짐'}
+              <button type="button" role="switch" aria-checked={Boolean(saved?.height_enabled)} disabled={!saved || !!busy}
+                className={`dk-switch ${saved?.height_enabled ? 'is-on' : ''}`} onClick={() => void toggleHeight()}><span aria-hidden="true" /></button>
+              높이 계산 {saved?.height_enabled ? '켜짐' : '꺼짐'}
             </label>
-            <p className="ce-note">끄면 보고서에 '높이 끔'으로 나와요(지금 서버 설정: 꺼짐).</p>
+            <p className="ce-note">누르면 바로 저장돼요. 끄면 보고서에 '높이 끔'으로 나와요.</p>
           </section>
         </aside>
       </div>

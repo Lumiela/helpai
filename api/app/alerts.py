@@ -12,6 +12,8 @@
       auto_control  자동 제어 — 일시 정지(연속 실패)
   · 화면에는 규칙인지 모델인지 보이지 않는다("룰베이스인지 모델인지 사용자가 알 필요는 없어").
     판단 근거(확신 등)는 detail 칸에만 두고 목록 응답에서는 뺀다.
+    예외(2026-12-04, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"): 목록에 sender=1 이면 발신자(만든 곳 +
+    모델 판·확신)를 준다 — 화면은 개발자 모드일 때만 붙여 부른다.
   · 같은 큐브의 같은 알림(종류·구분)은 30분 안에 다시 만들지 않는다. 이상이 풀리면 그 알림에 해소 시각을 적는다.
     30분 안에 다시 생긴 이상은 30분이 지난 뒤에도 이어지고 있으면 그때 새로 만든다.
   · 비우기 = 그 인스턴스의 알림을 서버에서 지운다. 아직 이어지는 이상은 풀렸다가 다시 생길 때 새로 기록된다.
@@ -22,12 +24,23 @@
   · 플러그 에이전트 경보는 GET {PLUG_AGENT_URL}/alerts(X-Agent-Key) 를 읽어 새 것만 가져온다(플러그 에이전트는 고치지 않음).
     api 를 다시 켠 직후에는 10분 안에 난 경보만 가져온다(지운 경보가 되살아나지 않게).
   · Supabase 가 없으면(시험·개발) 메모리에만 둔다. 표가 없으면(SQL v10 전) 로그를 남기고 메모리에만 둔다.
+  · 센서·배선 점검(플러그 에이전트 data_suspect) 근거 (2026-12-03, api 0.9.18, 사용자 "알림으로 띄울 때 근거를 같이
+    올리게" · 근거 출처 = 수집기가 이유 기록 · 문구 = 본문 첫 줄에 덧붙임): 경보의 record_t 로 수집기 기록
+    (LAYA_LOG_DIR 의 shadow-YYYY-MM-DD.jsonl) 한 줄을 찾아 baseline_reasons.data_suspect(같은 입력에 대한 기준
+    판단의 이유)를 본문 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙인다. 이유 코드·Laya 입력 문장은 detail.basis 에만.
+    기록을 못 찾거나 이유가 없으면 예전 문구 그대로.
+  · 식물 상태(플러그 에이전트 plant_stress_severe) 근거 (2026-12-04, api 0.9.19, 사용자 "근거 붙여줘" · 근거 출처 =
+    수집기가 이유 기록 · 넣을 이유 = 스트레스 이유 전부 · 문구 = 값까지): 같은 방법으로 baseline_reasons.plant_stress
+    (수집기 labeler.stress_reasons — 이유마다 값·경계)를 본문 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C,
+    낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙인다. 원자료는 detail.basis 에만.
+    기록을 못 찾거나 이유가 없으면 예전 문구 그대로.
 
 환경변수
   ALERT_CHECK_SECONDS 30 · ALERT_OFFLINE_SECONDS 60 · ALERT_RANGE_SECONDS 600 · ALERT_REPEAT_SECONDS 1800
   PLUG_AGENT_URL (예: http://plug-agent:8090, 비우면 끔) · PLUG_AGENT_KEY (플러그 에이전트 AGENT_UI_KEY 와 같은 값)
 """
 import asyncio
+import json
 import os
 import secrets
 import threading
@@ -35,7 +48,7 @@ import time
 from datetime import datetime
 from typing import Callable, Dict, List, Optional
 
-from . import autoctl, crops, registry, supa
+from . import autoctl, crops, laya, registry, supa
 
 KST = autoctl.KST
 TABLE = "alerts"
@@ -366,10 +379,98 @@ def check(now: Optional[float] = None):
 PLUG_KIND = {"data_suspect": ("sensor_check", "wiring", "danger"),
              "plant_stress_severe": ("plant_state", "stress", "warning")}
 
+# 수집기 baseline_reasons.data_suspect 코드 → 알림 본문 문구 (팀 helpai_decide/labeler.py suspect_reasons 의 코드).
+# 여기 없는 코드는 본문에 넣지 않고 detail.basis 에만 남는다.
+REASON_WORDS = {
+    "stale": "센서 값이 30초 넘게 안 들어옴",
+    "missing_temp_humidity": "온습도 값 없음",
+    "missing_lux": "조도 값 없음",
+    "soil_sensor": "토양수분센서 값 없음",
+    "stuck_temperature": "온도·습도가 30분째 그대로",
+    "no_rise_after_watering": "급수 뒤 토양 수분이 오르지 않음",
+    "led_high_lux_low": "LED가 켜져 있는데 조도가 낮음",
+    "temp_spike": "온도가 갑자기 튐",
+    "temp_humidity_mismatch": "온도가 크게 변했는데 습도가 반응하지 않음",
+    "temp_no_response": "LED·팬을 바꿨는데 온도가 반응하지 않음",
+}
+BASIS_DIR = laya.LOG_DIR          # 수집기 기록 폴더(api 는 읽기 전용으로 붙임)
 
-def _plug_text(sn: str, reason: str, action: Optional[dict], auto_on: bool) -> tuple:
+
+def _suspect_basis(sn: str, record_t, key: str = "data_suspect") -> Optional[dict]:
+    """플러그 에이전트 경보의 record_t 로 수집기 기록 한 줄을 찾아 기준 판단의 이유(baseline_reasons[key] —
+    data_suspect 는 코드 목록, plant_stress 는 값이 든 항목 목록)와 Laya 입력 문장을 돌려준다.
+    기록을 못 찾거나 이유 칸이 없는 판(수집기 수정 전)이면 None."""
+    if not BASIS_DIR or not isinstance(record_t, str) or not record_t:
+        return None
+    try:
+        day = datetime.fromtimestamp(datetime.fromisoformat(record_t).timestamp(), KST).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+    try:
+        with open(os.path.join(BASIS_DIR, "shadow-%s.jsonl" % day), "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    needle = record_t.encode()
+    for line in reversed(data.splitlines()):
+        if needle not in line:
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get("sn") != sn or rec.get("t") != record_t:
+            continue
+        reasons = (rec.get("baseline_reasons") or {}).get(key)
+        if not isinstance(reasons, list):
+            return None
+        if key == "data_suspect":
+            reasons = [str(r) for r in reasons]
+        else:
+            reasons = [r for r in reasons if isinstance(r, dict)]
+        return {"record_t": record_t, "reasons": reasons, "state": rec.get("state")}
+    return None
+
+
+def _reason_text(reasons: Optional[List[str]]) -> str:
+    words = [REASON_WORDS[r] for r in (reasons or []) if r in REASON_WORDS]
+    return (" — " + ", ".join(words)) if words else ""
+
+
+# 수집기 baseline_reasons.plant_stress 코드 → 알림 본문 문구 (팀 helpai_decide/labeler.py stress_reasons 의 코드).
+# (값 이름, 단위, 경계 이름, 낮/밤 붙임, 높음/낮음, 차이 붙임, 덧붙임). 여기 없는 코드는 detail.basis 에만 남는다.
+STRESS_WORDS = {
+    "temp_low": ("온도", "°C", "최저", True, "낮음", True, ""),
+    "temp_high": ("온도", "°C", "최고", True, "높음", True, ""),
+    "humidity_low": ("습도", "%", "최저", True, "낮음", True, ""),
+    "humidity_high": ("습도", "%", "최고", True, "높음", True, ""),
+    "soil_wet": ("토양 수분", "%", "최대", False, "높음", False, ""),
+    "dry_no_water_left": ("토양 수분", "%", "최저", False, "낮은데 오늘 급수 횟수를 다 씀", False, ""),
+    "lux_low_led_max": ("조도", " lux", "최저", False, "낮음", False, "LED 최대인데 "),
+    "lux_high_led_off": ("조도", " lux", "최고", False, "높음", False, "LED가 꺼져 있는데 "),
+}
+PHASE_WORDS = {"day": "낮 ", "night": "밤 "}
+
+
+def _stress_text(reasons: Optional[List[dict]]) -> str:
+    """예: " — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음"."""
+    parts = []
+    for r in reasons or []:
+        w = STRESS_WORDS.get(r.get("code")) if isinstance(r, dict) else None
+        v, lim = (r or {}).get("value"), (r or {}).get("limit")
+        if not w or not isinstance(v, (int, float)) or not isinstance(lim, (int, float)):
+            continue
+        name, unit, edge, phased, side, diff, pre = w
+        phase = PHASE_WORDS.get(r.get("phase"), "") if phased else ""
+        by = (" %s%s" % (_fmt(abs(v - lim)), unit)) if diff else ""
+        parts.append("%s %s%s, %s%s%s %s%s보다%s %s" % (name, _fmt(v), unit, pre, phase, edge, _fmt(lim), unit, by, side))
+    return (" — " + ", ".join(parts)) if parts else ""
+
+
+def _plug_text(sn: str, reason: str, action: Optional[dict], auto_on: bool,
+               reasons: Optional[list] = None) -> tuple:
     if reason == "data_suspect":
-        msg = "센서 값이 이상합니다. 센서와 배선을 확인해 주세요."
+        msg = "센서 값이 이상합니다%s. 센서와 배선을 확인해 주세요." % _reason_text(reasons)
         done = (action or {}).get("auto_off")
         if done == "ok":
             msg += (" 자동 제어가 큐브 전원을 껐습니다." if auto_on else " 이상이 있어 큐브 전원을 자동으로 껐습니다.")
@@ -377,7 +478,7 @@ def _plug_text(sn: str, reason: str, action: Optional[dict], auto_on: bool) -> t
         elif done == "fail":
             msg += " 큐브 전원을 자동으로 끄지 못했습니다."
         return "%s 센서·배선 점검 필요" % sn, msg
-    return "%s 식물 상태 점검 필요" % sn, "식물이 스트레스를 받는 것 같습니다. 큐브 안을 확인해 주세요."
+    return "%s 식물 상태 점검 필요" % sn, "식물이 스트레스를 받는 것 같습니다%s. 큐브 안을 확인해 주세요." % _stress_text(reasons)
 
 
 def feed_plug(items: List[dict], now: Optional[float] = None):
@@ -398,7 +499,8 @@ def feed_plug(items: List[dict], now: Optional[float] = None):
             row = _items.get(aid) if aid else None
             if row is not None and action and (row.get("detail") or {}).get("action") != action:
                 auto_on = (row.get("detail") or {}).get("auto_mode", False)
-                _title, msg = _plug_text(sn, reason, action, auto_on)
+                basis = (row.get("detail") or {}).get("basis") or {}
+                _title, msg = _plug_text(sn, reason, action, auto_on, basis.get("reasons"))
                 with _lock:
                     row["message"] = msg
                     row["detail"] = dict(row.get("detail") or {}, action=action)
@@ -414,9 +516,11 @@ def feed_plug(items: List[dict], now: Optional[float] = None):
         if now - _last.get(k, float("-inf")) < REPEAT_S:
             continue
         auto_on = bool(_deps["auto_mode"](sn)) if "auto_mode" in _deps else False
-        title, msg = _plug_text(sn, reason, action, auto_on)
+        basis = _suspect_basis(sn, a.get("record_t"), "data_suspect" if reason == "data_suspect" else "plant_stress")
+        title, msg = _plug_text(sn, reason, action, auto_on, (basis or {}).get("reasons"))
         detail = {"source": "plug-agent", "reason": reason, "plug_t": t, "confidence": a.get("confidence"),
-                  "revision": a.get("revision"), "action": action, "auto_mode": auto_on, "no_end": True}
+                  "revision": a.get("revision"), "action": action, "auto_mode": auto_on, "no_end": True,
+                  "record_t": a.get("record_t"), "basis": basis}
         row = _create(iid, sn, kind, key, severity, title, msg, detail, now, opens=False)
         _plug_rows[pk] = row["id"]
 
@@ -456,19 +560,38 @@ async def run():
 
 # ──────────────────────────────────────────────── 화면 창구
 
-def _public(row: dict) -> dict:
+# 발신자(2026-12-04, api 0.9.19, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시" · 만든 곳 + 모델 판·확신):
+# 목록에 sender=1 을 붙여 부를 때만 준다(화면은 개발자 모드일 때만 부른다). 예전 알림도 종류·detail 로 알 수 있다.
+SENDER_KIND = {"offline": "서버 api · 통신 감시", "out_of_range": "서버 api · 범위 감시",
+               "sensor_check": "서버 api · 자동 제어 규칙", "auto_control": "서버 api · 자동 제어 규칙"}
+
+
+def _sender(row: dict) -> str:
+    det = row.get("detail") or {}
+    if det.get("source") == "plug-agent":
+        parts = ["플러그 에이전트", ("Laya %s" % det["revision"]) if det.get("revision") else "Laya"]
+        c = det.get("confidence")
+        if isinstance(c, (int, float)) and not isinstance(c, bool):
+            parts.append("확신 %.2f" % c)
+        return " · ".join(parts)
+    return SENDER_KIND.get(row.get("kind"), "서버 api")
+
+
+def _public(row: dict, sender: bool = False) -> dict:
     out = {k: row.get(k) for k in PUBLIC}
     out["has_end"] = not (row.get("detail") or {}).get("no_end")   # False = 끝난 시각을 알 수 없는 알림(화면 "—")
+    if sender:
+        out["sender"] = _sender(row)
     return out
 
 
-def listing(iid: str, limit: int = 200) -> dict:
+def listing(iid: str, limit: int = 200, sender: bool = False) -> dict:
     limit = max(1, min(int(limit), LIST_MAX))
     with _lock:
         rows = sorted((r for r in _items.values() if r["instance_id"] == iid),
                       key=lambda r: (r["started_at"], r["id"]), reverse=True)
         unacked = sum(1 for r in rows if r["ack_at"] is None)
-    return {"items": [_public(r) for r in rows[:limit]], "total": len(rows), "unacked": unacked,
+    return {"items": [_public(r, sender) for r in rows[:limit]], "total": len(rows), "unacked": unacked,
             "stored": _use_table()}
 
 

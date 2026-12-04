@@ -76,7 +76,7 @@ from fastapi.responses import FileResponse
 
 from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, crops, edge, leafdx, provision, registry, report, supa, writer
 
-VERSION = "0.9.17"  # 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
+VERSION = "0.9.19"  # 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
 # 0.9.14 = 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
 # 0.9.13 = 2026-12-01: Laya 제어 — 자동 제어가 켜진 큐브에서 쓸 수 있는 Laya 답(수집기 기록, 90초 안)이 있으면 배기팬·LED·급수를 Laya 가 판단(확신 낮은 항목은 규칙, 데이터 이상이면 출력 유지, 안전 한도는 코드), 답이 없으면 규칙(app/laya.py·autoctl.py). 0.9.12 2026-11-30: 플러그 값을 kind=data · 필드 plug_<이름> 으로(그라파나 '자동 추가 필드' 행에 저절로). 0.9.11 2026-11-30: 큐브 전원 플러그 값(전력·전압·전류·켜짐·누적 전력량·온도·긴급 정지·버튼 이벤트·접속)을 InfluxDB 에(kind=plug). 0.9.10 2026-11-30: 플러그 첫 설정 — 설정 보드에 notify/plug_setup 보내기(대시보드 '플러그 추가'), 설정 보드 결과(<큐브>-AP/plug_setup) 보관·조회
 # 0.9.9 = 2026-11-28: 다른 값에서 나오는 칸 빼기(SQL v9 — 리포트 회차 날짜·간격·시작 시각·진행 단계·재료 크기·덮어쓴 횟수, 재료 크기, 잎 판정 촬영 계기·원본, 높이 꼭대기·중앙, 큐브 자동 관수, InfluxDB topic·host 태그)
@@ -1247,9 +1247,11 @@ alerts.bind(snapshot=_auto_snapshot, seen=_seen_of)
 # ── 알림 이력 (2026-12-01, app/alerts.py) ──
 
 @app.get("/i/{iid}/alerts")
-def alerts_list(iid: str, limit: int = Query(200, ge=1, le=500), user: auth.User = Depends(auth.reader)):
-    """서버가 만든 알림(최신 먼저). 판단 근거(detail)는 돌려주지 않는다."""
-    return alerts.listing(iid, limit)
+def alerts_list(iid: str, limit: int = Query(200, ge=1, le=500), sender: bool = Query(False),
+                user: auth.User = Depends(auth.reader)):
+    """서버가 만든 알림(최신 먼저). 판단 근거(detail)는 돌려주지 않는다.
+    sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신) — 화면 개발자 모드용(0.9.19)."""
+    return alerts.listing(iid, limit, sender)
 
 
 @app.post("/i/{iid}/alerts/{aid}/ack")

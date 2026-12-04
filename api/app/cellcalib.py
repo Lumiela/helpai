@@ -59,6 +59,9 @@ SN_RE = re.compile(r"^CUBE[0-9]{3}$")
 CALIB_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}_[A-Za-z0-9_-]{1,20}$")
 HOLE_MIN, HOLE_MAX = -0.5, 1.5                    # 사진 가장자리 밖 구멍은 0~1 을 벗어나도 됨(팀원 holes 파일 설명)
 GEMINI_MODEL = os.environ.get("CELLCALIB_GEMINI_MODEL", "gemini-4-hydrogen")   # crop_monitor 의 Gemini 대역과 같은 모델
+# AI 다듬기 생각 정도. growth.yaml holes_vlm.effort(medium)는 생각에 응답 한도(1500)를 다 써서 답이 비는 일이 있어
+# (2026-12-03 실패: 길이 한도 → 본문 없음 → StopIteration) 사용자 판정 "추론을 낮춰" → low (Gemini 대역의 가장 낮은 단계)
+GEMINI_EFFORT = "low"
 ZIP_MAX_BYTES = int(os.environ.get("CELLCALIB_ZIP_MAX_BYTES", str(300 * 1024 * 1024)))
 UPLOAD_KEEP_S = 3600
 JOB_KEEP = 50
@@ -331,7 +334,7 @@ def gemini_ask():
     from crop_monitor.modules.rose_growth.rose_pipeline.hole_vlm import client_ask
     vc = dict(params().get("holes_vlm") or {})
     client = anthropic_gemini.Anthropic(api_key=os.environ.get("GEMINI_API_KEY", "").strip())
-    return client_ask(client, model=GEMINI_MODEL, effort=vc.get("effort", "medium"), max_tokens=vc.get("max_tokens", 1500))
+    return client_ask(client, model=GEMINI_MODEL, effort=GEMINI_EFFORT, max_tokens=vc.get("max_tokens", 1500))
 
 
 def refine(img, prior: dict, rows: int, cols: int, ask=None, job: Optional[dict] = None) -> dict:

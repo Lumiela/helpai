@@ -5,6 +5,7 @@ import { EdgeNotice } from '../lib/agToolkit';
 
 // 2026-12-01 알림 이력 = 서버가 만든 알림(api 0.9.14). 확인·비우기는 서버에 남는다(사용자 결정).
 //   화면에는 규칙인지 모델인지 보이지 않는다(사용자: "룰베이스인지 모델인지 사용자가 알 필요는 없어").
+//   예외 2026-12-04: 개발자 모드면 '발신자' 칸(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시").
 
 interface AlarmRulesAndLogsProps {
   logs: NotificationLogItem[];
@@ -271,6 +272,7 @@ export const AlarmRulesAndLogs: React.FC<AlarmRulesAndLogsProps> = ({ logs, onCl
                       </div>
                     )}
                     <div className="text-sm text-ink">{item.content}</div>
+                    {devMode && item.sender && <div className="text-xs text-ink-muted">발신자: {item.sender}</div>}
                     <div className="pt-1 text-xs">
                       <AckCell item={item} onAck={onAck} canControl={canControl} />
                     </div>
@@ -287,6 +289,7 @@ export const AlarmRulesAndLogs: React.FC<AlarmRulesAndLogsProps> = ({ logs, onCl
                     <th scope="col">종류</th>
                     <th scope="col">심각도</th>
                     <th scope="col">내용</th>
+                    {devMode && <th scope="col">발신자</th>}
                     <th scope="col">해소</th>
                     <th scope="col">확인</th>
                   </tr>
@@ -310,6 +313,7 @@ export const AlarmRulesAndLogs: React.FC<AlarmRulesAndLogsProps> = ({ logs, onCl
                           )}
                           <div className="text-ink">{item.content}</div>
                         </td>
+                        {devMode && <td className="text-sm text-ink-muted">{item.sender ?? ''}</td>}
                         <td className="whitespace-nowrap">
                           <ResolvedCell item={item} />
                         </td>

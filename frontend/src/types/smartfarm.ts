@@ -113,6 +113,7 @@ export interface NotificationLogItem {
   hasEnd?: boolean; // false = 끝난 시각을 알 수 없는 알림(해소 칸 '—')
   ackAt?: number | null; // 확인 시각 epoch ms
   isNew?: boolean; // 화면을 연 뒤 새로 들어왔고 아직 확인하지 않음
+  sender?: string; // 2026-12-04 발신자(만든 곳 + 모델 판·확신) — 개발자 모드일 때만 서버가 채워 준다
 }
 
 export type AlertKind = 'offline' | 'sensor_check' | 'out_of_range' | 'plant_state' | 'auto_control';
