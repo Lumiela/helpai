@@ -5,8 +5,13 @@
 //          node 개발용도구/개발서버실행.mjs      api + vite 개발 서버(3000) 한 번에
 //   vite 개발 서버는 SMARTCUBE_API=http://127.0.0.1:8001 로 /api, /i/<iid>/api 를 여기로 넘긴다(vite.config.ts 의 proxy).
 //
-//   시연 상황  /mock/mode/<ok|warn|critical|offline>   (화면의 '시뮬레이션 상황' 단추도 이 경로를 부른다)
+//   시연 상황  /mock/mode/<ok|warn|critical|offline>   (화면의 '시뮬레이션' 단추도 이 경로를 부른다)
 //              ok=전부 범위 안 · warn=조도만 부족 · critical=온도·습도·조도·수분 동시 이탈 · offline=큐브 통신 끊김
+//              상황을 고르면 아래 '센서 값 직접 바꾸기'는 풀린다
+//   센서 값    GET /mock/sensors · POST /mock/sensors/<큐브> {"temperature":35,"humidity":null,…}
+//              (온도·습도·토양 수분·조도를 그 값으로 맞춘다. null 이면 원래대로. 2026-12-04 사용자 "시뮬레이션 기능은 큐브의
+//              센서값을 직접 조작해서 자동 제어가 작동하는지, 맞는 알림이 오는지도 확인되도록") — 맞춘 뒤에도 배기팬·LED·급수의
+//              효과는 그대로 더해지므로 자동 제어가 값을 되돌리는 모습이 보인다
 //   환경변수   MOCK_PORT(8001) MOCK_HOST(127.0.0.1) MOCK_IID(jetson-01) MOCK_CUBES(CUBE001[,CUBE002…]) MOCK_FW(펌웨어 표시)
 //              MOCK_SESSIONS  shared(기본, 모두 한 큐브) | cookie(브라우저마다 따로 — 쿠키 mock_sid 로 가른 가상 큐브 묶음)
 //              MOCK_SESSION_MAX(300) MOCK_SESSION_IDLE_S(7200)  cookie 일 때 묶음 수 상한·안 쓰면 지우는 시간
@@ -218,6 +223,7 @@ function makeCube(w, sn, index) {
     reports: [],
     pending: false, // 등록 코드만 발급되고 장치가 아직 붙지 않은 큐브(설정 보드 장치 등록)
     cells: null, cellsHistory: [], calib: null, jobs: new Map(), uploads: new Map(),
+    manual: { temperature: [], humidity: [], moisture_pct: [], lux: [] }, // 센서 값 직접 바꾸기: [{at, offset|null}]
   };
 }
 
@@ -310,6 +316,7 @@ function shiftAt(w, tMs) {
 }
 function setMode(w, mode) {
   const t = Date.now();
+  for (const c of Object.values(w.cubes)) for (const k of SENSOR_KEYS) setManual(c, k, null);
   w.modeLog.push({ at: t, mode, from: shiftAt(w, t) });
   if (w.modeLog.length > 60) w.modeLog.splice(1, 1);
   if (mode === 'offline' && w.mode !== 'offline') w.offlineSince = t / 1000;
@@ -318,7 +325,28 @@ function setMode(w, mode) {
 }
 
 // live=false 는 이력용: 광주기대로 LED 70 %, 배기팬 꺼짐이었다고 본다
-function sample(c, tMs, live = false) {
+// 센서 값 직접 바꾸기: 그 시각에 걸려 있던 더할 값(없으면 0). 이력도 바꾼 시각 이후만 달라진다
+const SENSOR_KEYS = ['temperature', 'humidity', 'moisture_pct', 'lux'];
+function manualAt(c, key, tMs) {
+  const log = c.manual?.[key];
+  if (!log?.length) return 0;
+  for (let i = log.length - 1; i >= 0; i--) if (log[i].at <= tMs) return log[i].offset ?? 0;
+  return 0;
+}
+function manualSet(c, key) {
+  const log = c.manual[key];
+  return log.length && log[log.length - 1].offset !== null ? log[log.length - 1] : null;
+}
+function setManual(c, key, value) {
+  const t = Date.now();
+  const log = c.manual[key];
+  if (value === null) { if (manualSet(c, key)) log.push({ at: t, offset: null, value: null }); }
+  else log.push({ at: t, offset: value - sample(c, t, true, key)[key], value });
+  if (log.length > 40) log.splice(0, log.length - 40);
+}
+
+function sample(c, tMs, live = false, skipManual = null) {
+  const man = (key) => (key === skipManual ? 0 : manualAt(c, key, tMs));
   const w = c.w;
   const crop = cropOf(c.crop_id) ?? CROPS[0];
   const minute = kstMinute(tMs);
@@ -328,18 +356,18 @@ function sample(c, tMs, live = false) {
   const w1 = Math.sin(tMs / 1.7e6), w2 = Math.sin(tMs / 4.1e5 + 1), w3 = Math.sin(tMs / 6.6e5 + 2);
   const ledHeat = live ? eff(c, 'led1', tMs) : 70 * th;
   const fan = live ? eff(c, 'fan1', tMs) : 0;
-  const temperature = 21.2 + 0.05 * ledHeat - 0.022 * fan + 0.35 * w1 + 0.2 * w2 + s.temperature;
-  const humidity = clamp(66 - 0.05 * ledHeat - 0.07 * fan - 1.5 * w1 + 0.6 * w3 + s.humidity, 20, 97);
+  const temperature = 21.2 + 0.05 * ledHeat - 0.022 * fan + 0.35 * w1 + 0.2 * w2 + s.temperature + man('temperature');
+  const humidity = clamp(66 - 0.05 * ledHeat - 0.07 * fan - 1.5 * w1 + 0.6 * w3 + s.humidity + man('humidity'), 0, 100);
   const ledNow = live ? c.outputs.led1 : day ? 70 : 0;
-  const lux = ledNow > 0 ? clamp((8000 + 300 * w3) * (ledNow / 70) + s.lux, 0, 60000) : 0;
+  const lux = clamp((ledNow > 0 ? (8000 + 300 * w3) * (ledNow / 70) + s.lux : 0) + man('lux'), 0, 100000);
   // 00:15·06:15·12:15·18:15 급수 뒤 서서히 마르는 톱니
   const age = (((minute - 15) % 360) + 360) % 360;
-  let moisture = 71 + 8 * Math.exp(-age / 200) + 0.4 * w2 + s.moisture_pct;
+  let moisture = 71 + 8 * Math.exp(-age / 200) + 0.4 * w2 + s.moisture_pct + man('moisture_pct');
   if (live && c.pumpBoost > 0) {
     const dt = tMs - c.pumpBoostAt;
     moisture += c.pumpBoost * (1 - Math.exp(-dt / 60e3)) * Math.exp(-dt / 1.44e7);
   }
-  moisture = clamp(moisture, 3, 98);
+  moisture = clamp(moisture, 0, 100);
   const co2 = 430 + 560 * (1 - fan / 100) * (1 - 0.35 * th) + 25 * w2;
   const o = live ? c.outputs : { fan1: 0, fan2: 100, led1: day ? 70 : 0, led2: 0, pump: false };
   const amps = 0.42 + 2.9 * (o.led1 + o.led2) / 100 + 0.35 * (o.fan1 + o.fan2) / 100 + (o.pump ? 0.9 : 0) + 0.03 * w3;
@@ -1453,6 +1481,24 @@ const GLOBAL = [
     for (const c of Object.values(w.cubes)) c.laya = null; // 다음 판정부터 새 값으로 Laya 답
     return { ok: true, mode: m };
   }],
+  // 센서 값 직접 바꾸기(시뮬레이션): 지금 값과 직접 맞춘 값
+  ['GET', /^\/mock\/sensors$/, (ctx) => ({ cubes: Object.values(ctx.w.cubes).filter((c) => !c.pending).map(sensorView) })],
+  ['POST', /^\/mock\/sensors\/([^/]+)$/, (ctx) => {
+    const c = ctx.w.cubes[sn(ctx).toUpperCase()];
+    if (!c || c.pending) return notFound('이 인스턴스에 등록되지 않은 큐브');
+    const bad = [];
+    for (const k of SENSOR_KEYS) {
+      if (!(k in ctx.body)) continue;
+      const v = ctx.body[k];
+      const [lo, hi] = SENSOR_LIMITS[k];
+      if (v !== null && !(typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi)) bad.push(`${SENSOR_LABEL[k]} ${lo}~${hi}`);
+    }
+    if (bad.length) return status({ detail: `값 범위 밖: ${bad.join(', ')}` }, 422);
+    if (ctx.w.mode === 'offline') return status({ detail: '통신 끊김 상황에서는 센서 값을 바꿀 수 없습니다. 상황을 먼저 바꾸세요' }, 409);
+    for (const k of SENSOR_KEYS) if (k in ctx.body) setManual(c, k, ctx.body[k]);
+    c.laya = null; // 다음 판정부터 새 값으로 Laya 답
+    return sensorView(c);
+  }],
   // 설정 보드 장치 등록 — 장치 쪽(설정 보드가 부름). 실제 api 는 /dev/… 장치 라우트에 둔다.
   ['POST', /^\/dev\/provision\/register$/, (ctx) => registerSetupBoard(ctx.w, ctx.body)],
   [/GET|POST/, /^\/mock\/provision\/sim\/([a-z]+)$/, (ctx) => {
@@ -1731,6 +1777,17 @@ const INSTANCE = [
   ['POST', /^\/operator\/access$/, (ctx) => ({ ...meInstance(ctx.w), is_owner: false, access: 'operator', grant: { until: Math.floor(nowS()) + 3600, issued_at: Math.floor(nowS()), reason: '점검' } })],
   ['DELETE', /^\/operator\/access$/, (ctx) => ({ ...meInstance(ctx.w), is_owner: false, access: 'none' })],
 ];
+
+const SENSOR_LIMITS = { temperature: [-20, 60], humidity: [0, 100], moisture_pct: [0, 100], lux: [0, 100000] };
+const SENSOR_LABEL = { temperature: '온도', humidity: '습도', moisture_pct: '토양 수분', lux: '조도' };
+function sensorView(c) {
+  const v = sample(c, Date.now(), true);
+  return {
+    sn: c.sn,
+    values: Object.fromEntries(SENSOR_KEYS.map((k) => [k, v[k]])),
+    set: Object.fromEntries(SENSOR_KEYS.map((k) => [k, manualSet(c, k)?.value ?? null])),
+  };
+}
 
 function edgeView(w) {
   const e = w.edge;

@@ -373,6 +373,22 @@ export function postMockMode(mode: MockMode) {
   return request<{ ok: boolean; mode: MockMode }>(`/mock/mode/${mode}`, { method: 'POST' }, API_ROOT);
 }
 
+// 센서 값 직접 바꾸기(가짜 api): 온도·습도·토양 수분·조도를 그 값으로 맞춘다. null 이면 원래대로.
+export type MockSensorKey = 'temperature' | 'humidity' | 'moisture_pct' | 'lux';
+export interface MockSensorCube { sn: string; values: Record<MockSensorKey, number>; set: Record<MockSensorKey, number | null> }
+
+export function getMockSensors() {
+  return request<{ cubes: MockSensorCube[] }>('/mock/sensors', undefined, API_ROOT);
+}
+
+export function postMockSensors(sn: string, body: Partial<Record<MockSensorKey, number | null>>) {
+  return request<MockSensorCube>(`/mock/sensors/${encodeURIComponent(sn)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }, API_ROOT);
+}
+
 export function getMeGlobal() {
   return request<MeGlobal>('/me', undefined, API_ROOT);
 }
