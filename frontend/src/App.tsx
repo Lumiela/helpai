@@ -562,6 +562,24 @@ export default function App() {
     }
   };
 
+  // 2026-12-04 사용자 "웹처럼 고치되 확인 기준을 알림 페이지를 본 것을 기준으로 해. 굳이 확인 버튼을 누를 필요가 없게"
+  //   → 판정: 서버에 확인 처리 · 웹 알림 이력 페이지도. 알림 페이지(웹 알림 이력 /logs, 모바일 알림 탭)가 보이는 동안
+  //   확인 안 한 서버 알림을 서버에 확인 처리한다(확인 버튼과 같은 POST …/ack). 조작 권한이 있을 때만.
+  const acking = useRef<Set<string>>(new Set());
+  const ackSeenAlerts = useCallback(() => {
+    for (const a of serverAlerts) {
+      if (a.ack_at !== null || acking.current.has(a.id)) continue;
+      acking.current.add(a.id);
+      postAlertAck(a.id)
+        .then((row) => setServerAlerts((prev) => prev.map((x) => (x.id === row.id ? row : x))))
+        .catch(() => { /* 다음에 알림을 다시 불러올 때 다시 시도 */ })
+        .finally(() => acking.current.delete(a.id));
+    }
+  }, [serverAlerts]);
+  useEffect(() => {
+    if (activeTab === 'logs' && auth.canControl) ackSeenAlerts();
+  }, [activeTab, auth.canControl, ackSeenAlerts]);
+
   const handleAckAlert = async (id: string) => {
     try {
       const row = await postAlertAck(id);
@@ -735,6 +753,7 @@ export default function App() {
         onSetCrop={(sn, cropId) => void handleSetCrop(sn, cropId)}
         onEmergencyStop={handleEmergencyStop}
         routeSn={route.sn}
+        onAlertsSeen={auth.canControl ? ackSeenAlerts : undefined}
       />
     );
   }
