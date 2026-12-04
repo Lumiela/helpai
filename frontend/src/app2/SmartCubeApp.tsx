@@ -174,7 +174,7 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
               {tab === 'control' && <ControlScreen ctx={ctx} cropAssigned={Boolean(zone.cropId)} onSettings={() => setSettings(true)} presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null}
                 onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })} onStop={() => setStopAsk(true)} />}
               {tab === 'records' && <RecordsScreen ctx={ctx} />}
-              {tab === 'alerts' && <AlertsScreen ctx={ctx} logs={p.logs} />}
+              {tab === 'alerts' && <AlertsScreen ctx={ctx} logs={p.logs} devMode={p.devMode} />}
             </>
           )}
       </div>

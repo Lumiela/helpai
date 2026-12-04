@@ -92,6 +92,7 @@ function alertToLog(a: ServerAlert, fresh: boolean): NotificationLogItem {
     hasEnd: a.has_end,
     ackAt: a.ack_at === null ? null : a.ack_at * 1000,
     isNew: fresh && a.ack_at === null,
+    sender: a.sender,
   };
 }
 
@@ -299,9 +300,10 @@ export default function App() {
   }, [refreshCubes, authed]);
 
   // 2026-12-01 서버 알림: 큐브 목록과 같은 주기로 가져온다. 처음 불러온 뒤 새로 생긴 알림은 화면에 띄운다.
+  // 2026-12-04 개발자 모드면 발신자도 받는다(사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시").
   const loadAlerts = useCallback(async () => {
     try {
-      const { items } = await getAlerts();
+      const { items } = await getAlerts(200, devMode);
       const known = alertsKnown.current;
       if (known) {
         for (const a of [...items].reverse()) {
@@ -315,7 +317,7 @@ export default function App() {
     } catch {
       // 예전 api(0.9.13 이하)에는 알림 라우트가 없다(404). 다음 주기에 다시 시도한다.
     }
-  }, []);
+  }, [devMode]);
 
   useEffect(() => {
     if (!authed) return;

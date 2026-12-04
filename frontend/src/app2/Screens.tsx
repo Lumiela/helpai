@@ -196,7 +196,8 @@ const Photos: React.FC<{ sn: string }> = ({ sn }) => {
 
 // ---------- 화면 5: 알림 ----------
 // 지금 상태에서 나온 알림(식물이 말하는 말투 + 바로 실행) + 서버·화면이 남긴 알림 이력
-export const AlertsScreen: React.FC<{ ctx: Ctx; logs: NotificationLogItem[] }> = ({ ctx, logs }) => {
+// 2026-12-04 개발자 모드면 지난 알림에 발신자(만든 곳 + 모델 판·확신)를 작은 글씨로(사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시").
+export const AlertsScreen: React.FC<{ ctx: Ctx; logs: NotificationLogItem[]; devMode?: boolean }> = ({ ctx, logs, devMode = false }) => {
   const { zone, m, a } = ctx;
   const now: Array<{ key: string; icon: React.ElementType; say: string; check: string; todo: string; action?: { label: string; run: () => void } }> = [];
   if (!zone.live) now.push({ key: 'off', icon: WifiOff, say: '큐브와 연락이 안 돼요 📡', check: '큐브 전원이 켜져 있는지, 와이파이가 연결됐는지 확인해 주세요.', todo: '다시 연결되면 자동으로 알림이 사라져요.' });
@@ -229,6 +230,7 @@ export const AlertsScreen: React.FC<{ ctx: Ctx; logs: NotificationLogItem[] }> =
               <div className="min-w-0">
                 <p><b>{l.title ?? '알림'}</b> <time>{l.timestamp}</time></p>
                 <small className="a2-label">{l.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)}</small>
+                {devMode && l.sender && <small className="a2-label block">발신자: {l.sender}</small>}
               </div>
             </li>
           ))}

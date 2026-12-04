@@ -849,6 +849,7 @@ export interface ServerAlert {
   ack_at: number | null;
   ack_by: string | null;
   has_end: boolean;
+  sender?: string; // 2026-12-04 api 0.9.19: ?sender=1 로 부를 때만 — 만든 곳 + 모델 판·확신(개발자 모드 화면용)
 }
 
 export interface AlertListing {
@@ -858,8 +859,9 @@ export interface AlertListing {
   stored: boolean | null;
 }
 
-export function getAlerts(limit = 200) {
-  return request<AlertListing>(`/alerts?limit=${limit}`);
+// sender=true 면 항목마다 발신자도 받는다(api 0.9.19, 개발자 모드일 때만 부른다).
+export function getAlerts(limit = 200, sender = false) {
+  return request<AlertListing>(`/alerts?limit=${limit}${sender ? '&sender=1' : ''}`);
 }
 
 export function postAlertAck(id: string) {
