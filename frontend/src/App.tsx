@@ -459,15 +459,6 @@ export default function App() {
   const handleSelectZone = (zoneId: string) => {
     setSelectedZoneId(zoneId);
   };
-  // 2026-12-02: 웹은 로그인 뒤 처음 한 번 그림 카드로 큐브를 고른다(이 탭을 닫기 전까지 기억)
-  const [cubePicked, setCubePicked] = useState<boolean>(() => {
-    try { return sessionStorage.getItem('smartcube-cube-picked') === '1'; } catch { return false; }
-  });
-  const pickCube = (zoneId: string) => {
-    try { sessionStorage.setItem('smartcube-cube-picked', '1'); } catch { /* 기억 못 해도 고른 큐브는 연다 */ }
-    setCubePicked(true);
-    handleSelectZone(zoneId);
-  };
 
   // full: 긴급 정지. 모으지 않고 모든 출력(fan1·fan2·led1·pump)을 바로 보낸다.
   // note: 장치가 받아들였을 때 알림 끝에 붙일 안내
@@ -693,9 +684,10 @@ export default function App() {
     const menu = appMenu(route.iid, devMode);
     const devicesHref = route.iid ? pathForTab(route.iid, 'devices') : null;
     const empty: EmptyState = backend.state === 'ok' ? 'none' : backend.state === 'error' ? 'error' : 'loading';
-    // 2026-12-03 사용자 "큐브가 1개라도 무조건 큐브 선택 페이지가 나오게": 한 대여도 처음엔 그림 카드에서 고른다(전에는 두 대 이상일 때만)
-    if (wide && zones.length > 0 && !cubePicked && !route.sn) {
-      return <CubeSelectScreen zones={zones} userEmail={auth.claims?.email ?? null} canSignOut={auth.enabled} onSignOut={() => void auth.signOut()} onPick={pickCube} />;
+    // 2026-12-03 사용자 "큐브가 1개라도 무조건 큐브 선택 페이지가 나오게": 한 대여도 그림 카드에서 고른다(전에는 두 대 이상일 때만)
+    // 2026-12-04 사용자 "매번 선택 화면": 고른 것을 탭에 기억하지 않는다. 큐브 주소(/cubes/<sn>)가 아니면 언제나 선택 화면.
+    if (wide && zones.length > 0 && !route.sn) {
+      return <CubeSelectScreen zones={zones} userEmail={auth.claims?.email ?? null} canSignOut={auth.enabled} onSignOut={() => void auth.signOut()} onPick={handleSelectZone} />;
     }
     return wide ? (
       <>
