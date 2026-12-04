@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Image as ImageIcon, RefreshCw } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
+import { CropLabPanel } from './CropLabPanel';
 import {
   BackendError, getCameras, getSnapshotBlob, getSnapshots, postSnapshotPair, postSnapshotRequest,
   type CameraInfo, type SnapshotPairResult, type SnapshotRow,
@@ -46,6 +47,7 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes, admin = true }) => 
   const [rows, setRows] = useState<SnapshotRow[]>([]);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<'snap' | 'pair' | 'list' | null>(null);
+  const [labKey, setLabKey] = useState(0); // 동시 촬영 뒤 '이미지 처리'의 쌍 목록을 다시 불러오게
   const [log, setLog] = useState<string>('');
   const thumbsRef = useRef(thumbs);
   thumbsRef.current = thumbs;
@@ -145,6 +147,7 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes, admin = true }) => 
       for (const u of pairUrlsRef.current) URL.revokeObjectURL(u);
       pairUrlsRef.current = urls;
       setPair({ result: r, urls });
+      setLabKey((k) => k + 1);
       await list();
     } catch (e) {
       setLog(e instanceof BackendError ? `실패 (HTTP ${e.status}): ${e.message}` : e instanceof Error ? e.message : String(e));
@@ -320,6 +323,8 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes, admin = true }) => 
           {camA === camB && <span className="text-xs text-ink-muted">서로 다른 카메라를 고르세요</span>}
         </div>
       )}
+      {/* 2026-12-04 사용자 요청: 동시 촬영 쌍을 골라 이미지 처리를 돌리고 결과 그림을 돌려준다 */}
+      {cams.length >= 2 && cube && <CropLabPanel cube={cube} canControl={auth.canControl} reloadKey={labKey} />}
       {!auth.canControl && <p className="text-xs text-ink-muted">즉시 촬영은 소유자만 할 수 있습니다.</p>}
       <p className="text-xs text-ink-muted">
         배율은 펌웨어 cube-cam-0.6-zoom 카메라에서만, 이 촬영 한 번에만 적용됩니다. 센서 가운데를 잘라 원본 화소 그대로 보내므로 늘려서 흐려지지는 않고 화소 수만 줄어듭니다.

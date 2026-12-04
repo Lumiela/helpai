@@ -476,6 +476,71 @@ export function postSnapshotPair(cube: string, camA: string, camB: string, zoom?
   });
 }
 
+// ── 카메라 점검 '이미지 처리' (2026-12-04, api 0.9.20 app/croplab.py) ──
+// 동시 촬영 쌍을 골라 작물 분석 파이프라인을 돌린다(네이버 호스트 실행 서비스). 끝날 때까지 2~3분이라 작업(job)으로.
+
+export interface SnapshotPair {
+  pair_id: string;
+  date: string; // YYYY-MM-DD
+  taken_at: string | null;
+  cameras: Record<string, { file: string; taken_at: string | null }>; // 카메라 SN → 사진
+}
+
+export function getSnapshotPairs(cube: string, limit = 20) {
+  return request<{ cube: string; count: number; pairs: SnapshotPair[] }>(`/cubes/${encodeURIComponent(cube)}/snapshot-pairs?limit=${limit}`);
+}
+
+export interface LabCell {
+  cell: string; // R1C1 …
+  present: boolean;
+  status: string | null; // empty · normal · warning · critical
+  status_label: string | null;
+  stage: string | null; // 생장 단계 이름
+  leaves: Record<string, number>; // FRESH · ANOMALY · UNKNOWN …
+  height_cm: number | null;
+}
+
+export interface LabRun {
+  job: string;
+  state: 'running' | 'done' | 'error' | null;
+  pair: string | null; // 날짜/쌍 번호
+  gemini: boolean | null;
+  started: number | null; // epoch 초
+  finished: number | null;
+  serials: Record<string, string>; // CL · CR → 카메라 SN
+  error: string | null;
+  log_tail: string | null;
+  result?: {
+    status: string | null;
+    status_label: string | null;
+    elapsed_s: number | null;
+    modules: Record<string, boolean> | null;
+    cells: LabCell[];
+    warnings: string[];
+    images: string[]; // growth_CL · growth_CR · disease_CL · disease_CR 중 있는 것
+  };
+}
+
+export function postLabRun(cube: string, date: string, pairId: string, gemini: boolean) {
+  return request<{ job: string; state: string }>(`/cubes/${encodeURIComponent(cube)}/lab/runs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date, pair_id: pairId, gemini }),
+  });
+}
+
+export function getLabRun(cube: string, job: string) {
+  return request<LabRun>(`/cubes/${encodeURIComponent(cube)}/lab/runs/${encodeURIComponent(job)}`);
+}
+
+export async function getLabImageBlob(cube: string, job: string, name: string): Promise<Blob> {
+  const token = await getAccessToken();
+  const url = `${API_BASE}/cubes/${encodeURIComponent(cube)}/lab/runs/${encodeURIComponent(job)}/images/${encodeURIComponent(name)}`;
+  const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!r.ok) throw new BackendError(r.status, `결과 그림을 받지 못함 (HTTP ${r.status})`);
+  return r.blob();
+}
+
 // ── 칸 · 높이 설정 (2026-12-03, api 0.9.17 app/cellcalib.py — 설명은 api/cells-api.md) ──
 // 개발자 메뉴 "칸 · 높이 설정" 페이지. 값은 api 가 Supabase 에 큐브별로 저장한다. 오래 걸리는 계산은 작업(job)으로.
 
