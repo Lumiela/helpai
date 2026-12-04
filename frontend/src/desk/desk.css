@@ -1019,3 +1019,38 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .hc-back svg { width: 13px; height: 13px; }
 .hc-back:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 1023px) { .hc-body { grid-template-columns: 1fr; } .hc-met { grid-template-columns: 1fr 1fr; } }
+
+/* 2026-12-04 로그인 화면 (B안: 가운데 카드 · 분홍 원 위 큐브) */
+.lg-panel { position: relative; align-items: center; justify-content: center; padding: 24px; overflow: auto;
+  background: radial-gradient(60% 55% at 50% 40%, rgba(246, 201, 227, .55), transparent 70%), radial-gradient(80% 70% at 50% 110%, rgba(54, 84, 61, .22), transparent 70%), #eef0ef; }
+.lg-card { width: 420px; max-width: 100%; margin: auto; padding: 30px 36px 32px; text-align: center; border-radius: 30px;
+  background: rgba(255, 255, 255, .84); border: 1px solid #fff; box-shadow: 0 40px 80px -40px rgba(27, 42, 32, .45); }
+.lg-orb { width: 200px; height: 200px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 45%, #fbe0ee, #f3f4f3 70%); }
+.lg-orb img { width: 146px; height: auto; mix-blend-mode: multiply; }
+.lg-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--dk-ink); }
+.lg-brand .dk-logo { width: 34px; height: 34px; }
+.lg-card h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.03em; color: var(--dk-ink); }
+.lg-sub { margin: 8px 0 0; font-size: 15px; line-height: 1.6; color: var(--dk-muted); word-break: keep-all; }
+.lg-error { margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--dk-warn-bg); color: var(--dk-warn); font-size: 13.5px; text-align: left; }
+.lg-label { display: block; margin-top: 24px; margin-bottom: 6px; text-align: left; font-size: 13px; color: var(--dk-muted); }
+.lg-label span { opacity: .75; }
+.lg-input { display: block; width: 100%; height: 52px; padding: 0 16px; border-radius: 16px; border: 1px solid #d8ddda; background: #fff; color: var(--dk-ink); font: inherit; font-size: 15px; }
+.lg-input::placeholder { color: #a3aba6; }
+.lg-input:focus-visible { outline: 2px solid var(--dk-interior-green); outline-offset: 1px; }
+.lg-hint { margin: 6px 0 0; text-align: left; font-size: 12.5px; line-height: 1.5; color: var(--dk-muted); word-break: keep-all; }
+.lg-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 54px; margin-top: 18px; border: 0; border-radius: 999px;
+  background: var(--dk-interior-green); color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 24px -12px rgba(27, 42, 32, .6); }
+.lg-google:hover { background: var(--smartcube-green); }
+.lg-google:disabled { opacity: .6; cursor: wait; }
+.lg-g { width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.lg-g svg { width: 16px; height: 16px; }
+.lg-foot { margin: 16px 0 0; font-size: 12px; color: var(--dk-muted); }
+@media (max-width: 640px) {
+  .lg-panel { padding: 16px 12px; }
+  .lg-card { padding: 26px 22px; }
+  .lg-orb { width: 170px; height: 170px; }
+  .lg-orb img { width: 124px; }
+}
+.lg-brand .dk-logo svg { width: 18px; height: 18px; }
+.dk-root .lg-google, .dk-root .lg-google:hover { color: #fff; font-size: 16px; font-weight: 600; }
