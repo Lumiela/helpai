@@ -347,9 +347,97 @@ class PlugBasisTests(Base):
         self.assertIsNone(alerts._items[items()[0]["id"]]["detail"]["basis"])
 
     def test_plant_stress_unchanged(self):
+        """수집기 수정 전 기록(plant_stress 이유 칸 없음)이면 예전 문구."""
         self.write(self.rec(self.RT, ["missing_lux"]))
         alerts.feed_plug([self.with_rt(self.alert(NOON, reason="plant_stress_severe"))], NOON + 1)
         self.assertEqual(items()[0]["message"], "식물이 스트레스를 받는 것 같습니다. 큐브 안을 확인해 주세요.")
+
+
+class PlantBasisTests(Base):
+    """0.9.19 — 수집기 기록의 식물 스트레스 이유(값 포함)를 식물 상태 알림 본문에 (사용자 "근거 붙여줘")."""
+    RT = PlugBasisTests.RT
+    alert = PlugTests.alert
+    write = PlugBasisTests.write
+    rec = PlugBasisTests.rec
+    with_rt = PlugBasisTests.with_rt
+    TEMP_LOW = {"code": "temp_low", "level": "severe", "value": 18.6, "limit": 22.0, "phase": "day"}
+    SOIL_WET = {"code": "soil_wet", "level": "mild", "value": 86.0, "limit": 60.0}
+
+    def setUp(self):
+        super().setUp()
+        import tempfile
+        self.dir = tempfile.mkdtemp(prefix="smartcube-collector-")
+        old = alerts.BASIS_DIR
+        alerts.BASIS_DIR = self.dir
+        self.addCleanup(setattr, alerts, "BASIS_DIR", old)
+
+    def prec(self, t, stress, sn="CUBE001"):
+        r = self.rec(t, [], sn=sn)
+        if stress is not None:
+            r["baseline_reasons"]["plant_stress"] = stress
+        return r
+
+    def plant(self, at, rt=None):
+        return self.with_rt(self.alert(at, reason="plant_stress_severe"), rt)
+
+    def test_reasons_in_message_and_detail(self):
+        self.write(self.prec(self.RT, [self.TEMP_LOW], sn="CUBE002"), self.prec(self.RT, [self.TEMP_LOW, self.SOIL_WET]))
+        alerts.feed_plug([self.plant(NOON)], NOON + 5)
+        r = items()[0]
+        self.assertEqual(r["title"], "CUBE001 식물 상태 점검 필요")
+        self.assertEqual(r["message"], "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, "
+                                       "토양 수분 86%, 최대 60%보다 높음. 큐브 안을 확인해 주세요.")
+        self.assertNotIn("detail", r)
+        basis = alerts._items[r["id"]]["detail"]["basis"]
+        self.assertEqual(basis["reasons"], [self.TEMP_LOW, self.SOIL_WET])
+        self.assertEqual(basis["record_t"], self.RT)
+
+    def test_every_reason_wording(self):
+        R = [{"code": "temp_high", "value": 33.5, "limit": 30, "phase": "night"},
+             {"code": "humidity_low", "value": 52.0, "limit": 60, "phase": "day"},
+             {"code": "humidity_high", "value": 75.5, "limit": 70, "phase": "night"},
+             {"code": "dry_no_water_left", "value": 25.0, "limit": 30, "irrigations_today": 4},
+             {"code": "lux_low_led_max", "value": 5210.4, "limit": 6000, "led_pct": 100},
+             {"code": "lux_high_led_off", "value": 13000, "limit": 12000, "led_pct": 0}]
+        self.assertEqual(alerts._stress_text(R),
+                         " — 온도 33.5°C, 밤 최고 30°C보다 3.5°C 높음, 습도 52%, 낮 최저 60%보다 8% 낮음, "
+                         "습도 75.5%, 밤 최고 70%보다 5.5% 높음, 토양 수분 25%, 최저 30%보다 낮은데 오늘 급수 횟수를 다 씀, "
+                         "조도 5,210 lux, LED 최대인데 최저 6,000 lux보다 낮음, "
+                         "조도 13,000 lux, LED가 꺼져 있는데 최고 12,000 lux보다 높음")
+
+    def test_old_wording_without_reasons(self):
+        plain = "식물이 스트레스를 받는 것 같습니다. 큐브 안을 확인해 주세요."
+        cases = [(None, self.RT),                                  # 수집기 수정 전 기록(이유 칸 없음)
+                 ([], self.RT),                                    # 기준 판단은 스트레스 없음(모델만 심함)
+                 ([{"code": "new_rule_x", "value": 1, "limit": 2}], self.RT),   # 모르는 코드
+                 ([{"code": "temp_low", "value": None, "limit": 22}], self.RT),  # 값 없음
+                 (["temp_low"], self.RT),                          # 모양이 다름
+                 ([self.TEMP_LOW], "2026-12-01T02:59:00+00:00")]   # 기록 못 찾음
+        for i, (stress, rt) in enumerate(cases):
+            with self.subTest(stress=stress, rt=rt):
+                alerts.reset_for_tests()
+                self.write(self.prec(self.RT, stress))
+                alerts.feed_plug([self.plant(NOON + i, rt)], NOON + i + 1)
+                self.assertEqual(items()[0]["message"], plain)
+
+    def test_sender_only_when_asked(self):
+        """0.9.19 — 발신자(만든 곳 + 모델 판·확신)는 sender=1 로 부를 때만 (사용자 "개발자 모드가 켜져 있다면 …")."""
+        alerts.feed_plug([self.plant(NOON)], NOON + 1)
+        self.assertNotIn("sender", alerts.listing("jetson-01")["items"][0])
+        r = alerts.listing("jetson-01", sender=True)["items"][0]
+        self.assertEqual(r["sender"], "플러그 에이전트 · Laya r3 · 확신 0.86")
+        self.assertNotIn("detail", r)
+        S = alerts._sender
+        self.assertEqual(S({"kind": "offline", "detail": {"last_seen": 1}}), "서버 api · 통신 감시")
+        self.assertEqual(S({"kind": "out_of_range", "detail": {}}), "서버 api · 범위 감시")
+        self.assertEqual(S({"kind": "sensor_check", "detail": {"reason": "조도 값 없음"}}), "서버 api · 자동 제어 규칙")
+        self.assertEqual(S({"kind": "auto_control", "detail": None}), "서버 api · 자동 제어 규칙")
+        self.assertEqual(S({"kind": "sensor_check", "detail": {"source": "plug-agent"}}), "플러그 에이전트 · Laya")
+
+    def test_sensor_alert_ignores_plant_reasons(self):
+        self.write(self.prec(self.RT, [self.TEMP_LOW]))
+        alerts.feed_plug([self.with_rt(self.alert(NOON))], NOON + 1)
+        self.assertEqual(items()[0]["message"], "센서 값이 이상합니다. 센서와 배선을 확인해 주세요.")
 
 
 SECRET = os.environ["SUPABASE_JWT_SECRET"]
@@ -381,7 +469,10 @@ class RouteTests(Base):
         a = body["items"][0]
         self.assertEqual(a["cube_sn"], "CUBE001")
         self.assertNotIn("detail", a)
+        self.assertNotIn("sender", a)
         self.assertTrue(a["has_end"])
+        r = self.client.get("/i/jetson-01/alerts?sender=1", headers=self.owner)   # 0.9.19 개발자 모드 발신자
+        self.assertEqual(r.json()["items"][0]["sender"], "서버 api · 통신 감시")
         self.assertEqual(self.client.get("/i/jetson-01/alerts", headers=self.other).status_code, 403)
         self.assertEqual(self.client.post("/i/jetson-01/alerts/%s/ack" % a["id"], headers=self.other).status_code, 403)
         self.assertEqual(self.client.post("/i/jetson-01/alerts/al-1-zz/ack", headers=self.owner).status_code, 404)
