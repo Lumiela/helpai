@@ -74,9 +74,9 @@ import hmac
 from fastapi import Request
 from fastapi.responses import FileResponse
 
-from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, crops, edge, leafdx, provision, registry, report, supa, writer
+from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, croplab, crops, edge, leafdx, provision, registry, report, supa, writer
 
-VERSION = "0.9.19"  # 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
+VERSION = "0.9.20"  # 2026-12-04: 카메라 점검 '이미지 처리' — 동시 촬영 쌍을 골라 작물 분석 파이프라인을 네이버 호스트 실행 서비스(crop-lab)로 돌리고 카메라별 생장 · 잎 판정 그림과 칸별 판정 표를 돌려줌(app/croplab.py: GET …/snapshot-pairs, POST …/lab/runs, GET …/lab/runs/{job}, GET …/lab/runs/{job}/images/{name}, 사용자 "카메라 점검 페이지에서 사진을 선택하고 이미지 처리를 돌려서 결과 이미지를 돌려주도록" · 고르는 단위 = 동시 촬영 쌍 · Gemini 는 돌릴 때 고름). 이전 0.9.19 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
 # 0.9.14 = 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
 # 0.9.13 = 2026-12-01: Laya 제어 — 자동 제어가 켜진 큐브에서 쓸 수 있는 Laya 답(수집기 기록, 90초 안)이 있으면 배기팬·LED·급수를 Laya 가 판단(확신 낮은 항목은 규칙, 데이터 이상이면 출력 유지, 안전 한도는 코드), 답이 없으면 규칙(app/laya.py·autoctl.py). 0.9.12 2026-11-30: 플러그 값을 kind=data · 필드 plug_<이름> 으로(그라파나 '자동 추가 필드' 행에 저절로). 0.9.11 2026-11-30: 큐브 전원 플러그 값(전력·전압·전류·켜짐·누적 전력량·온도·긴급 정지·버튼 이벤트·접속)을 InfluxDB 에(kind=plug). 0.9.10 2026-11-30: 플러그 첫 설정 — 설정 보드에 notify/plug_setup 보내기(대시보드 '플러그 추가'), 설정 보드 결과(<큐브>-AP/plug_setup) 보관·조회
 # 0.9.9 = 2026-11-28: 다른 값에서 나오는 칸 빼기(SQL v9 — 리포트 회차 날짜·간격·시작 시각·진행 단계·재료 크기·덮어쓴 횟수, 재료 크기, 잎 판정 촬영 계기·원본, 높이 꼭대기·중앙, 큐브 자동 관수, InfluxDB topic·host 태그)
@@ -2074,6 +2074,60 @@ async def snapshot_pair_request(iid: str, sn: str, body: SnapshotPairRequest, us
             "arrival_skew_ms": int(round(abs(arrived[0] - arrived[1]) * 1000)),
             "flash_overlap_ms": camera.flash_overlap_ms(a, b),     # 0.9.15: 두 플래시가 함께 켜져 있던 시간. 플래시 안 쓰면 null
             "a": {**a, "camera": cams[0]}, "b": {**b, "camera": cams[1]}}
+
+
+# ── 카메라 점검 '이미지 처리' (2026-12-04, app/croplab.py) ──
+
+class LabRunIn(BaseModel):
+    date: str = Field(..., description="동시 촬영 날짜 YYYY-MM-DD")
+    pair_id: str = Field(..., description="동시 촬영 쌍 번호(request_id 의 a/b 를 뺀 앞부분)")
+    gemini: bool = Field(False, description="Gemini 단계(봉오리 재판단 · 검수 · 누락 추가, 잎 재확인)를 켤지")
+
+
+def _lab_error(e: "croplab.LabError"):
+    raise HTTPException(e.code, str(e))
+
+
+@app.get("/i/{iid}/cubes/{sn}/snapshot-pairs")
+async def snapshot_pairs(iid: str, sn: str, limit: int = Query(20, ge=1, le=100), user: auth.User = Depends(auth.reader)):
+    """동시 촬영 쌍(두 카메라 사진이 모두 있는 것, 최신순, 최근 14일)."""
+    _check_cube(iid, sn)
+    pairs = await asyncio.to_thread(croplab.list_pairs, iid, sn, limit)
+    return {"cube": sn, "count": len(pairs), "pairs": pairs}
+
+
+@app.post("/i/{iid}/cubes/{sn}/lab/runs")
+async def lab_run_start(iid: str, sn: str, body: LabRunIn, user: auth.User = Depends(auth.owner)):
+    """고른 동시 촬영 쌍으로 이미지 처리를 시작한다(한 번에 한 건, 끝날 때까지 2~3분). 결과는 GET …/lab/runs/{job}."""
+    _check_cube(iid, sn)
+    try:
+        r = await asyncio.to_thread(croplab.start, iid, sn, body.date, body.pair_id, body.gemini)
+    except croplab.LabError as e:
+        _lab_error(e)
+    log("[croplab] %s/%s 이미지 처리 시작 %s (쌍 %s/%s, Gemini %s, %s)" % (iid, sn, r["job"], body.date, body.pair_id,
+                                                                  "켬" if body.gemini else "끔", user.email))
+    return r
+
+
+@app.get("/i/{iid}/cubes/{sn}/lab/runs/{job}")
+async def lab_run_status(iid: str, sn: str, job: str, user: auth.User = Depends(auth.reader)):
+    """진행 상태(running · done · error)와, 끝났으면 칸별 판정 표 · 볼 수 있는 그림 이름."""
+    _check_cube(iid, sn)
+    try:
+        return await asyncio.to_thread(croplab.status, iid, sn, job)
+    except croplab.LabError as e:
+        _lab_error(e)
+
+
+@app.get("/i/{iid}/cubes/{sn}/lab/runs/{job}/images/{name}")
+def lab_run_image(iid: str, sn: str, job: str, name: str, user: auth.User = Depends(auth.reader)):
+    """결과 그림: growth_CL · growth_CR(생장) · disease_CL · disease_CR(잎 판정)."""
+    _check_cube(iid, sn)
+    try:
+        p = croplab.image_file(iid, sn, job, name)
+    except croplab.LabError as e:
+        _lab_error(e)
+    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.post("/i/{iid}/cameras/{cam}/stream/start")
