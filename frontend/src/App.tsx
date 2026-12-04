@@ -608,7 +608,7 @@ export default function App() {
   const handleEmergencyStop = () => {
     EdgeNotice.dangerAlert(
       '전체 긴급 정지',
-      '모든 큐브에 배기팬·순환팬·LED·급수 펌프 정지 명령을 보냅니다. 댐퍼·CO₂ 표시도 정지로 바꿉니다.',
+      '모든 큐브에 배기팬·순환팬·LED·급수 펌프 정지 명령을 보냅니다. 가습 모듈·온열기도 끕니다.',
       () => {
         irrigationTimers.cancelAll();
         for (const zone of zones) {
@@ -625,6 +625,7 @@ export default function App() {
             activePresetName: null,
             coolingDamper: false,
             heatingDamper: false,
+            humidifier: false,
           }, { full: true });
         }
         EdgeNotice.toast(zones.length ? '모든 큐브에 정지 명령을 보냈습니다. 결과는 큐브별 알림으로 표시됩니다.' : '연결된 큐브가 없습니다.', 5000);
@@ -637,7 +638,7 @@ export default function App() {
   // 시설 단위 시나리오 (개발자 도구에서 호출)
   const handleSimulateAlarmScenario = (scenario: string) => {
     if (scenario === 'heatwave') {
-      EdgeNotice.info('폭염 경보 (모의)', '외부 온도 36°C 초과. 모든 큐브의 냉각 댐퍼를 열고 주간 모드로 전환하는 것을 권장합니다.', 4500);
+      EdgeNotice.info('폭염 경보 (모의)', '외부 온도 36°C 초과. 모든 큐브의 배기팬을 3단으로 올리는 것을 권장합니다.', 4500);
     } else if (scenario === 'frost') {
       EdgeNotice.dangerAlert(
         '한파 경보 (모의)',
