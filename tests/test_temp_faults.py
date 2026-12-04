@@ -115,7 +115,7 @@ class TempContextTest(unittest.TestCase):
 
 class StateAndLabelTest(unittest.TestCase):
     def test_version_and_sentences(self):
-        self.assertEqual(FEATURE_VERSION, 5)                 # r4: 개별 센서 (docs/04 §7)
+        self.assertGreaterEqual(FEATURE_VERSION, 5)          # r4: 개별 센서 (docs/04 §7) · r5 = 6
         t = lambda **kw: build_state(snap(**kw), P)["temperature"]
         self.assertIn("sudden jump +8.0 C", t(temp_jump_vs_median=8.0))
         self.assertIn("humidity did not respond", t(temp_change_60m=3.5, humidity_change_60m=0.2))

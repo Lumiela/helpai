@@ -20,6 +20,10 @@ every_s: 60                # 환경변수 COLLECTOR_EVERY_S(10 ~ 90) 가 우선 
 history_window_min: 125   # 30 분 추세 + 60·120 분 온습도 변화(FEATURE_VERSION 4) + 여유
 profile_source: server    # 작물 범위: server = /auto 응답의 crop(서버 Supabase 정본, 바뀌면 바로 따라감) · file = profiles/crops.json 만.
                           # 환경변수 COLLECTOR_PROFILE_SOURCE 가 우선. server 인데 crop 이 없으면 마지막 서버 값 → 파일 (2026-12-03)
+device_fields:            # 히터 · 가습 · 문 보고 칸 이름 (FEATURE_VERSION 6, docs/12 §1 P3) — 펌웨어 이름이 정해지면 여기만 고친다
+  heater: heater          # 0/1 · true/false · 출력(W) — 0.5 보다 크면 켬. 칸이 없으면 '모름'(히터 · 가습 답 hold)
+  humidifier: humidifier
+  door: door_open
 
 laya:
   enabled: true           # 묶음이 아직 없으면 false — 기준 판단·autoctl 만 기록한다

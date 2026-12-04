@@ -53,6 +53,40 @@ HISTORY_FIELDS = ("temperature", "humidity", "moisture_pct", "pump", "led1", "fa
 LUX_KEYS = ("lux_1", "lux_2", "lux_3", "lux_4")      # 펌웨어 보고에 칸이 있으면(값이 null 이어도) 달린 조도계
 SHT_KEYS = ("temp_1", "temp_2", "temp_3")
 CONTEXT_FIELDS = ("temperature", "humidity", "led1", "fan1")                          # features.temp_context 의 순서
+# 히터 · 가습 · 문 (FEATURE_VERSION 6, r5 · docs/12 §1 P3) — 보고 칸 이름. 펌웨어 이름이 다르면 설정 device_fields 로 맞춘다.
+# 값은 true/false · 0/1 · 출력(W) 모두 0.5 보다 크면 켬 · 열림. 칸이 없으면 None(모름).
+DEVICE_FIELDS = {"heater": "heater", "humidifier": "humidifier", "door": "door_open"}
+API_HISTORY_MAX_FIELDS = 12
+
+
+def history_fields(device_fields=None):
+    """이력으로 받을 필드 — 기본 + 히터 · 가습(마지막 켬 · 끔 뒤 분). api 상한 12."""
+    d = dict(DEVICE_FIELDS, **(device_fields or {}))
+    out = tuple(HISTORY_FIELDS) + tuple(x for x in (d["heater"], d["humidifier"]) if x not in HISTORY_FIELDS)
+    if len(out) > API_HISTORY_MAX_FIELDS:
+        raise ValueError("이력 필드 %d 개 > api 상한 %d" % (len(out), API_HISTORY_MAX_FIELDS))
+    return out
+
+
+def _on(v):
+    """보고 값 → 켬(True) · 끔(False) · 모름(None)."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return float(v) > 0.5
+    return None
+
+
+def _minutes_since_change(series, now, current):
+    """1 분 이력에서 지금 상태(current)와 다른 마지막 점 다음 점까지의 분. 창 안에서 바뀐 적 없으면 None."""
+    if current is None or not series:
+        return None
+    pts = [(t, v > 0.5) for t, v in series if t <= now]
+    for i in range(len(pts) - 1, -1, -1):
+        if pts[i][1] != current:
+            t_after = pts[i + 1][0] if i + 1 < len(pts) else now
+            return round(max(0.0, (now - t_after).total_seconds() / 60.0), 1)
+    return None
 
 
 # ───────────────────────────────────────── 인증
@@ -263,7 +297,7 @@ def _value_before(series, t):
     return vals[-1] if vals else None
 
 
-def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today_pump_rows=None):
+def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today_pump_rows=None, device_fields=None):
     # today_pump_rows: pump_history_minutes(now) 구간의 펌프 이력 (오늘 + 최소 61 분)
     """서버 응답 → Snapshot. now 는 UTC aware datetime. 어떤 응답이 없어도(None) 만들 수 있는 만큼 만든다."""
     v = (values_resp or {}).get("values") or {}
@@ -299,6 +333,8 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
     lux_keys = [k for k in LUX_KEYS if k in v]          # 개별 센서 (FEATURE_VERSION 5) — 옛 펌웨어면 칸이 없어 None
     sht_expected = sum(1 for k in SHT_KEYS if k in v) or None
     sht_count = num("sht45_count")
+    dev = dict(DEVICE_FIELDS, **(device_fields or {}))
+    heater_on, humid_on, door = _on(v.get(dev["heater"])), _on(v.get(dev["humidifier"])), _on(v.get(dev["door"]))
     return Snapshot(
         local_time=local.replace(tzinfo=None, second=0, microsecond=0),
         temperature=num("temperature"), humidity=num("humidity"), lux=num("lux"), soil_moisture=num("moisture_pct"),
@@ -313,6 +349,9 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
         lux_sensors_stuck=[lux_stuck(_window(hist.get(k, []), now), _window(hist.get("led1", []), now),
                                      [_window(hist.get(o, []), now) for o in lux_keys if o != k]) for k in lux_keys] or None,
         sht_count=None if sht_count is None else int(round(sht_count)), sht_expected=sht_expected,
+        heater_on=heater_on, heater_minutes=_minutes_since_change(hist.get(dev["heater"]), now, heater_on),
+        humidifier_on=humid_on, humidifier_minutes=_minutes_since_change(hist.get(dev["humidifier"]), now, humid_on),
+        door_open=door,
         **tc,
     )
 
@@ -354,6 +393,8 @@ class Collector:
         self.log_dir = Path(cfg.get("log_dir", "data/shadow"))
         self.models_dir = (cfg.get("laya") or {}).get("models_dir")
         self.window = int(cfg.get("history_window_min", 125))
+        self.device_fields = dict(DEVICE_FIELDS, **(cfg.get("device_fields") or {}))
+        history_fields(self.device_fields)                # 상한 넘으면 시작할 때 오류
         self.profile_source = cfg.get("profile_source", "server")
         if self.profile_source not in ("server", "file"):
             raise ValueError("profile_source 는 server 또는 file: %r" % self.profile_source)
@@ -403,7 +444,7 @@ class Collector:
         values = self._get(sn, "values", errors)
         status = self._get(sn, "status", errors)
         auto = self._get(sn, "auto", errors)
-        fields = ",".join(HISTORY_FIELDS)
+        fields = ",".join(history_fields(self.device_fields))
         hist = self._get(sn, "history", errors, {"start": "-%dm" % self.window, "field": fields, "every": "1m"})
         today = None
         if not ((auto or {}).get("state") or {}).get("pump_last_at"):
@@ -419,7 +460,7 @@ class Collector:
             return rec
         profile, source, why = self.pick_profile(sn, auto)
         self._note_profile(sn, source, profile, why)
-        snap = build_snapshot(now, values, status, auto, (hist or {}).get("rows"), today)
+        snap = build_snapshot(now, values, status, auto, (hist or {}).get("rows"), today, self.device_fields)
         state = build_state(snap, profile)
         rec["profile"] = {"source": source, "crop_id": profile.get("id"), "ranges": profile_summary(profile)}
         if why:
@@ -510,6 +551,13 @@ def load_config(path, env=os.environ):
         cfg.setdefault("laya", {})["enabled"] = env["COLLECTOR_LAYA"] == "1"
     if env.get("COLLECTOR_LAYA_URL"):          # GPU 판 laya-edge 가 젯슨 호스트에서 돌 때 http://127.0.0.1:8000 (manual/03 §5)
         cfg.setdefault("laya", {})["url"] = env["COLLECTOR_LAYA_URL"]
+    if env.get("COLLECTOR_DEVICE_FIELDS"):     # r5: 'heater=ptc,humidifier=mist,door=door' — 펌웨어 칸 이름을 이미지 다시 만들지 않고 맞추기
+        d = cfg.setdefault("device_fields", {})
+        for part in env["COLLECTOR_DEVICE_FIELDS"].split(","):
+            k, sep, v = part.partition("=")
+            if not sep or k.strip() not in DEVICE_FIELDS or not v.strip():
+                raise ValueError("COLLECTOR_DEVICE_FIELDS 는 heater=…,humidifier=…,door=… : %r" % part)
+            d[k.strip()] = v.strip()
     if env.get("COLLECTOR_EVERY_S"):           # 2026-12-01: 주기를 이미지 다시 만들지 않고 바꾸기 (reports/2026-11-30_r3/jetson/RESOURCE_1201.md)
         try:
             every = float(env["COLLECTOR_EVERY_S"])

@@ -31,6 +31,8 @@ DEFAULTS = {
     "range_mix_n": 0,           # C3d: 행마다 작물 범위를 새로 뽑은 행 (seed + 3)
     "sensor_fault_n": 0,        # C3c: 조도계 하나·모두 고장, 온습도계 일부·모두 응답 없음, 정상(개별 값 있음) (seed + 4)
     "extreme_n": 0,             # C3b: LED 높음 + 조도 0 ~ 100, 토양 0/100, 습도 97 ~ 100, 불가능한 온도 (seed + 5)
+    # r5 (FEATURE_VERSION 6, docs/12)
+    "climate_n": 0,             # 히터 · 가습 · 문이 보고되는 행 (seed + 6). 기본 행은 히터 · 가습 '모름'(지금 실데이터와 같음)
 }
 # LED ≥ 80 % 일 때 조도 경계: 규칙 기준 LUX_LOW_UNDER_LED(1,000) 앞뒤와, 그 위 3,000 까지.
 # r1 합성 train 에서 낮 · LED ≥ 80 % · 조도 1,000~1,999 는 13 행뿐(밤 포함 34) → 실데이터(11-04~19, 조도 1,000~2,100)에서 헛경보.
@@ -306,9 +308,81 @@ def sample_extreme(rng, profile, cfg):
     return snap, kind
 
 
+CLIMATE_FAULTS = ("stale", "temp_missing", "humidity_missing", "stuck", "temp_spike", "temp_humidity_mismatch",
+                  "temp_no_response", "temp_impossible")
+
+
+def _device(rng):
+    """(켬 여부, 마지막 켬 · 끔 뒤 분) — 최소 유지(3 분) 앞뒤와 '모름'을 섞는다."""
+    if rng.random() < 0.05:
+        return None, None
+    on = rng.random() < 0.5
+    r = rng.random()
+    if r < 0.12:
+        m = round(rng.uniform(0.0, 2.9), 1)
+    elif r < 0.2:
+        m = None
+    elif r < 0.3:
+        m = round(rng.uniform(2.6, 3.6), 1)
+    else:
+        m = round(rng.uniform(3.0, 120.0), 1)
+    return on, m
+
+
+def sample_climate(rng, profile, cfg):
+    """r5: 히터 · 가습 · 문 (docs/12 §2). 온도는 최저 · 최저 + 1, 습도는 최저 · 최저 + 5 · 85 % 경계에 몰고,
+    안전 줄(문 열림 · 보고 끊김 · 값 없음 · 온습도 의심 · 60 분 상승 2.5 ℃)을 섞는다. 25 % 는 범위 섞기."""
+    prof = random_profile(rng, profile) if rng.random() < 0.25 else profile
+    snap, _ = sample_snapshot(rng, prof, dict(cfg, anomaly_rate=0.0, missing_rate=0.0))
+    trng, hrng = ranges_at(snap.local_time, prof)
+    tlo, hlo = trng["min"], hrng["min"]
+    snap.heater_on, snap.heater_minutes = _device(rng)
+    snap.humidifier_on, snap.humidifier_minutes = _device(rng)
+    # 꺼진 장치는 켜는 점(최저) 근처, 켜진 장치는 끄는 점(최저 + 1 · + 5) 근처에 더 몬다
+    if rng.random() < 0.75:
+        near_on = (snap.heater_on is not True) == (rng.random() < 0.8)
+        snap.temperature = round(_pick_edge(rng, [tlo if near_on else tlo + 1.0], 0.5, -5.0, 45.0), 1)
+    else:
+        snap.temperature = round(rng.uniform(tlo - 5.0, trng["max"] + 3.0), 1)
+    r = rng.random()
+    if r < 0.08:
+        snap.humidity = round(_pick_edge(rng, [85.0], 1.5, 10.0, 99.0), 1)
+    elif r < 0.78:
+        near_on = (snap.humidifier_on is not True) == (rng.random() < 0.8)
+        snap.humidity = round(_pick_edge(rng, [hlo if near_on else hlo + 5.0], 1.5, 10.0, 99.0), 1)
+    else:
+        snap.humidity = round(rng.uniform(max(10.0, hlo - 25.0), 95.0), 1)
+    r = rng.random()
+    snap.door_open = True if r < 0.08 else (None if r < 0.25 else False)
+    if rng.random() < 0.15:                                  # M4 앞뒤 — 습도는 같이 내려가 온습도 불일치는 아니게
+        snap.temp_change_60m = round(rng.uniform(1.5, 4.0), 1)
+        snap.humidity_change_60m = round(rng.uniform(-6.0, -1.5), 1)
+    if rng.random() < 0.15:
+        kind = rng.choice(CLIMATE_FAULTS)
+        if kind == "stale":
+            snap.max_data_age_s = float(round(rng.uniform(31, 900)))
+        elif kind == "temp_missing":
+            snap.temperature = None
+        elif kind == "humidity_missing":
+            snap.humidity = None
+        elif kind == "stuck":
+            snap.temp_flat_30m, snap.temp_trend_30m, snap.humidity_trend_30m = True, 0.0, 0.0
+        elif kind == "temp_spike":
+            snap.temp_jump_vs_median = round(rng.choice((-1, 1)) * rng.uniform(4.0, 8.0), 1)
+        elif kind == "temp_humidity_mismatch":
+            snap.temp_change_60m = round(rng.choice((-1, 1)) * rng.uniform(3.0, 5.0), 1)
+            snap.humidity_change_60m = round(rng.uniform(-0.5, 0.5), 1)
+        elif kind == "temp_no_response":
+            snap.temp_no_response_min = rng.randint(10, 30)
+        else:
+            snap.temperature = rng.choice((-45.0, 130.0))
+    return snap, "climate", prof
+
+
 def generate3(profile, cfg=None):
     """(Snapshot, scenario, 그 행의 작물 범위) 를 내놓는다. 기본 n 개 + 보강 블록(각각 따로 된 난수열 —
-    앞의 행은 보강이 있든 없든 똑같다): LED·조도 경계(seed + 1) · 온도 이상(+ 2) · 범위 섞기(+ 3) · 센서 고장(+ 4) · 극단값(+ 5)."""
+    앞의 행은 보강이 있든 없든 똑같다): LED·조도 경계(seed + 1) · 온도 이상(+ 2) · 범위 섞기(+ 3) · 센서 고장(+ 4) · 극단값(+ 5)
+    · 히터 · 가습(+ 6, r5)."""
     c = dict(DEFAULTS)
     c.update(cfg or {})
     seed = int(c["seed"])
@@ -316,7 +390,8 @@ def generate3(profile, cfg=None):
     for _ in range(int(c["n"])):
         yield sample_snapshot(rng, profile, c) + (profile,)
     blocks = (("boundary_led_lux_n", 1, sample_led_lux_boundary), ("temp_fault_n", 2, sample_temp_fault),
-              ("range_mix_n", 3, None), ("sensor_fault_n", 4, sample_sensor_fault), ("extreme_n", 5, sample_extreme))
+              ("range_mix_n", 3, None), ("sensor_fault_n", 4, sample_sensor_fault), ("extreme_n", 5, sample_extreme),
+              ("climate_n", 6, sample_climate))
     for key, off, fn in blocks:
         k = int(c.get(key) or 0)
         if not k:
@@ -327,6 +402,8 @@ def generate3(profile, cfg=None):
                 var = random_profile(r, profile)
                 snap, _ = sample_snapshot(r, var, c)
                 yield snap, "range_mix", var
+            elif key == "climate_n":
+                yield fn(r, profile, c)                   # 행마다 범위가 다를 수 있다
             else:
                 yield fn(r, profile, c) + (profile,)
 

@@ -3,7 +3,8 @@
 # ★ 한 글자라도 바꾸면 해시가 바뀐다 → 이전에 학습한 묶음은 자동으로 shadow(기록만)로 내려간다. 바꾼 뒤에는 재학습.
 # 선택지 이름은 뜻이 드러나게 짓는다(모델이 정의 문장보다 선택지 이름을 따라가는 경향, arXiv 2609.26758).
 # criteria 설명은 짧게 — 선택지마다 머리(head) 토큰 예산이 (256 - 16) // 선택지 수 이다.
-version: 4                    # 4: 조도는 쓸 수 있는 조도계만·센서 하나 고장은 의심 아님·불가능한 온도 (r4, docs/04 §7, FEATURE_VERSION 5)
+version: 5                    # 5: 히터 · 가습 질문 (r5, docs/12, FEATURE_VERSION 6)
+                              # 4: 조도는 쓸 수 있는 조도계만·센서 하나 고장은 의심 아님·불가능한 온도 (r4, docs/04 §7, FEATURE_VERSION 5)
                               # 3: 규칙 밖 온도 이상·팬 hold 예외·보고 끊김 (docs/04 §6, FEATURE_VERSION 4)
 
 questions:
@@ -55,3 +56,23 @@ questions:
     criteria:
       "true": "stale report, missing reading, value stuck 30 min, no rise after watering, LED high but lux very low, sudden temperature jump, temperature change without humidity response, temperature not moving after LED or fan change, or impossible temperature"
       "false": "readings are fresh and consistent; one failed sensor is fine while another of its kind works"
+
+  heater_action:
+    type: choice
+    instructions: >-
+      Decide what to do with the air heater now. Turn it off whenever the door is open
+      or the temperature cannot be trusted.
+    criteria:
+      "off": "heater on and temperature reached the turn-off point, door open, report stale, or temperature unusable"
+      hold: "no change needed, heater not reported, or 3 min minimum hold not passed"
+      "on": "heater off, temperature below the turn-on point, door closed, readings trustworthy"
+
+  humidifier_action:
+    type: choice
+    instructions: >-
+      Decide what to do with the mist humidifier now. Turn it off whenever the door is open,
+      humidity is unusable or too wet, or the temperature is rising fast.
+    criteria:
+      "off": "humidifier on and humidity reached the turn-off point, door open, too wet, temperature rising fast, or humidity unusable"
+      hold: "no change needed, humidifier not reported, or 3 min minimum hold not passed"
+      "on": "humidifier off, humidity below the turn-on point, door closed, readings trustworthy"

@@ -56,8 +56,8 @@ class FeatureTest(unittest.TestCase):
     def test_state_keys_fixed(self):
         st = build_state(snap(), P)
         self.assertEqual(list(st), ["crop", "time", "temperature", "humidity", "light", "soil", "irrigation", "fan",
-                                    "data"])
-        self.assertEqual(FEATURE_VERSION, 5)                 # r4: 개별 센서 (docs/04 §7)
+                                    "heater", "humidifier", "door", "data"])           # FEATURE_VERSION 6 (r5)
+        self.assertEqual(FEATURE_VERSION, 6)                 # r5: 히터 · 가습 · 문 (docs/12 §3)
 
     def test_sentences(self):
         self.assertIn("above max 30.0 by 1.2", build_state(snap(temperature=31.2), P)["temperature"])
@@ -224,7 +224,9 @@ class SynthTest(unittest.TestCase):
 
     def test_every_answer_appears(self):
         seen = {q: set() for q in Q}
-        for s, _ in synth.generate(P, {"n": 4000, "seed": 3}):
+        rows = [s for s, _ in synth.generate(P, {"n": 4000, "seed": 3})]
+        rows += [s for s, _, p in synth.generate3(P, {"n": 0, "climate_n": 600, "seed": 3}) if p is P]   # r5 히터 · 가습
+        for s in rows:
             for q, g in labeler.label(s, P, Q).items():
                 seen[q].add(top(g["probabilities"]))
         for q in Q:

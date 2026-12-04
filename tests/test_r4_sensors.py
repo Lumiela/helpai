@@ -43,10 +43,10 @@ def hard(name, s):
 
 class VersionTest(unittest.TestCase):
     def test_versions(self):
-        self.assertEqual(FEATURE_VERSION, 5)
+        self.assertGreaterEqual(FEATURE_VERSION, 5)          # r4 = 5, r5 = 6 (tests/test_r5_climate.py)
         import yaml
         from helpai_decide.questions import DEFAULT_QUESTIONS as DEFAULT_PATH
-        self.assertEqual(yaml.safe_load(open(DEFAULT_PATH, encoding="utf-8"))["version"], 4)
+        self.assertGreaterEqual(yaml.safe_load(open(DEFAULT_PATH, encoding="utf-8"))["version"], 4)
 
 
 class LuxSensorTest(unittest.TestCase):

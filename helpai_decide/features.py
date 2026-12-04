@@ -16,7 +16,8 @@ from typing import Optional
 
 from .profile import is_light_period, ranges_at
 
-FEATURE_VERSION = 5                 # 5: 개별 센서 상태(조도계 오류값·응답 없음·멈춤, 온습도계 응답 수)·불가능한 온도 (r4, docs/04 §7)
+FEATURE_VERSION = 6                 # 6: 히터 · 가습 · 문 열림 문장 (r5, docs/12 §3)
+                                    # 5: 개별 센서 상태(조도계 오류값·응답 없음·멈춤, 온습도계 응답 수)·불가능한 온도 (r4, docs/04 §7)
                                     # 4: 규칙 밖 온도 이상 3 가지 문장 (docs/04 §6) · 3: 자정을 넘는 재급수 대기
 
 # ── autoctl.py 상수 (backend 28aed59) ──
@@ -65,6 +66,13 @@ LUX_WORD = {"no_response": "not responding", "error_value": "error value", "stuc
 # ── 물리적으로 불가능한 온도 (r4 C3b) — SHT45 오류값(원시 0 → −45 °C, 0xFFFF → 130 °C) 등. 큐브 실측 최저·최고는 약 15 · 41 °C
 TEMP_IMPOSSIBLE_LOW, TEMP_IMPOSSIBLE_HIGH = -10.0, 60.0
 
+# ── 히터 · 가습 (FEATURE_VERSION 6, r5 · docs/12 §1 가정 P1 — 서버 규칙이 정해지면 같은 숫자로) ──
+HEATER_OFF_ABOVE_MIN_C = 1.0        # 켬: 온도 < 그때 최저, 끔: 온도 ≥ 최저 + 1 ℃
+HUMIDIFIER_OFF_ABOVE_MIN = 5.0      # 켬: 습도 < 최저, 끔: 습도 ≥ 최저 + 5 %p
+DEVICE_MIN_HOLD_MIN = 3.0           # 켬 · 끔 뒤 최소 유지
+HUMIDITY_TOO_WET = 85.0             # M3 — 이 이상이면 가습 끔 (펌웨어도 끈다)
+HUMIDIFIER_STOP_TEMP_RISE_C = 2.5   # M4 — 60 분 온도 상승이 이보다 크면 가습 끔 (온습도 불일치 60 분 3 ℃ 헛경보 막기)
+
 
 @dataclass
 class Snapshot:
@@ -97,6 +105,12 @@ class Snapshot:
     lux_sensors_stuck: Optional[list] = None        # 같은 순서 — 30 분 같은 값(≥ 1 lux)
     sht_count: Optional[int] = None                 # 응답한 온습도계 수 (sht45_count)
     sht_expected: Optional[int] = None              # 달린 온습도계 수 (temp_N 칸 수)
+    # FEATURE_VERSION 6 — 히터 · 가습 · 문 (r5). None = 모름(보고 칸 없음 · 옛 기록) → 히터 · 가습 답은 hold
+    heater_on: Optional[bool] = None
+    heater_minutes: Optional[float] = None          # 마지막 켬 · 끔 뒤 분. 모르면 None (최소 유지는 지난 것으로 본다)
+    humidifier_on: Optional[bool] = None
+    humidifier_minutes: Optional[float] = None
+    door_open: Optional[bool] = None                # None = 문 센서 없음 (닫힘으로 본다)
 
     def to_dict(self):
         d = asdict(self)
@@ -284,6 +298,26 @@ def temp_humidity_suspect(s):
             or temp_impossible(s))
 
 
+def device_hold_active(minutes):
+    """켬 · 끔 뒤 최소 유지 시간 안인가. 모르면(None) 지난 것으로 본다."""
+    return minutes is not None and minutes < DEVICE_MIN_HOLD_MIN
+
+
+def temperature_usable_for_heater(s):
+    """히터 판단에 온도를 쓸 수 있는가 — 보고 끊김 · 값 없음 · 불가능 · 온습도 의심(멈춤 · 튐 · 불일치 · 무반응)이면 못 씀."""
+    return s.temperature is not None and not temp_humidity_suspect(s)
+
+
+def humidity_usable_for_humidifier(s):
+    """가습 판단에 습도를 쓸 수 있는가 — 보고 끊김 · 값 없음 · 온습도 멈춤이면 못 씀 (온도만의 이상은 상관없다)."""
+    return s.humidity is not None and not data_stale(s) and not s.temp_flat_30m
+
+
+def humidifier_temp_rise(s):
+    """M4: 60 분 온도 상승이 2.5 ℃ 넘음."""
+    return s.temp_change_60m is not None and s.temp_change_60m > HUMIDIFIER_STOP_TEMP_RISE_C
+
+
 def _f(x):
     return "%.1f" % x
 
@@ -446,6 +480,63 @@ def _data(s):
     return "fresh (last report %d s ago)" % round(s.max_data_age_s)
 
 
+def _device_head(on, minutes):
+    word = "on" if on else "off"
+    if minutes is None:
+        return word
+    if device_hold_active(minutes):
+        return "%s for %d min (%d min minimum hold NOT passed)" % (word, round(minutes), DEVICE_MIN_HOLD_MIN)
+    return "%s for %d min" % (word, round(minutes))
+
+
+def _heater(s, p):
+    if s.heater_on is None:
+        return "not reported"
+    head = _device_head(s.heater_on, s.heater_minutes)
+    if not temperature_usable_for_heater(s):
+        return head + "; temperature unusable"
+    lo = ranges_at(s.local_time, p)[0]["min"]
+    if s.heater_on:
+        off_at = lo + HEATER_OFF_ABOVE_MIN_C
+        if s.temperature >= off_at:
+            return "%s; temperature at or above min + %d = %s (turn-off point)" % (head, HEATER_OFF_ABOVE_MIN_C, _f(off_at))
+        return "%s; temperature below %s (keep heating)" % (head, _f(off_at))
+    if s.temperature < lo:
+        return "%s; temperature below min %s (turn-on point)" % (head, _f(lo))
+    return "%s; temperature at or above min %s" % (head, _f(lo))
+
+
+def _humidifier(s, p):
+    if s.humidifier_on is None:
+        return "not reported"
+    head = _device_head(s.humidifier_on, s.humidifier_minutes)
+    if not humidity_usable_for_humidifier(s):
+        return head + "; humidity unusable"
+    lo = ranges_at(s.local_time, p)[1]["min"]
+    if s.humidifier_on:
+        off_at = lo + HUMIDIFIER_OFF_ABOVE_MIN
+        if s.humidity >= off_at:
+            out = "%s; humidity at or above min + %d = %s (turn-off point)" % (head, HUMIDIFIER_OFF_ABOVE_MIN, _f(off_at))
+        else:
+            out = "%s; humidity below %s (keep running)" % (head, _f(off_at))
+    elif s.humidity < lo:
+        out = "%s; humidity below min %s (turn-on point)" % (head, _f(lo))
+    else:
+        out = "%s; humidity at or above min %s" % (head, _f(lo))
+    if s.humidity >= HUMIDITY_TOO_WET:
+        out += "; humidity at or above %d (too wet)" % HUMIDITY_TOO_WET
+    if humidifier_temp_rise(s):
+        out += "; temperature rose %+.1f C in 60 min (stop humidifying above +%s)" % (
+            s.temp_change_60m, _f(HUMIDIFIER_STOP_TEMP_RISE_C))
+    return out
+
+
+def _door(s):
+    if s.door_open is None:
+        return "no door sensor"
+    return "OPEN" if s.door_open else "closed"
+
+
 def build_state(s, profile):
     """Snapshot → state dict (영어 판정 문장). 키 순서도 고정이다."""
     return {
@@ -457,6 +548,9 @@ def build_state(s, profile):
         "soil": _soil(s, profile),
         "irrigation": _irrigation(s, profile),
         "fan": _fan(s),
+        "heater": _heater(s, profile),
+        "humidifier": _humidifier(s, profile),
+        "door": _door(s),
         "data": _data(s),
     }
 

@@ -154,7 +154,8 @@ class CollectorTest(unittest.TestCase):
         self.assertAlmostEqual(s["max_data_age_s"], 4.0)
         self.assertAlmostEqual(s["temp_trend_30m"], 1.5, places=2)
         self.assertEqual(rec["baseline"], {"fan_action": "up", "light_action": "hold", "irrigate_now": "true",
-                                           "plant_stress": "moderate", "data_suspect": "false"})
+                                           "plant_stress": "moderate", "data_suspect": "false",
+                                           "heater_action": "hold", "humidifier_action": "hold"})   # r5: 히터 칸 없음 → hold
         self.assertIn("above max 30.0", rec["state"]["temperature"])
         self.assertTrue(rec["autoctl"]["enabled"])
         self.assertEqual(rec["autoctl"]["rules"], ["배기팬: 온도 높음"])

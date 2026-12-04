@@ -20,9 +20,11 @@ plant_stress · data_suspect 는 autoctl 에 없는 판단이다 — autoctl 의
 """
 from dataclasses import replace
 
-from .features import (FAN_STEPS, FAR_C, HUM_BAND, LED_HIGH_PCT, LUX_LOW_UNDER_LED, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN,
-                       TEMP_BAND, WATER_RISE_MIN, data_stale, effective_lux, nearest_step, temp_humidity_mismatch,
-                       temp_humidity_suspect, temp_impossible, temp_no_response, temp_spike, watering_check_active)
+from .features import (FAN_STEPS, FAR_C, HEATER_OFF_ABOVE_MIN_C, HUM_BAND, HUMIDIFIER_OFF_ABOVE_MIN, HUMIDITY_TOO_WET,
+                       LED_HIGH_PCT, LUX_LOW_UNDER_LED, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN, TEMP_BAND, WATER_RISE_MIN,
+                       data_stale, device_hold_active, effective_lux, humidifier_temp_rise, humidity_usable_for_humidifier,
+                       nearest_step, temp_humidity_mismatch, temp_humidity_suspect, temp_impossible, temp_no_response,
+                       temp_spike, temperature_usable_for_heater, watering_check_active)
 from .profile import is_light_period, ranges_at
 from .questions import options_of
 
@@ -33,10 +35,13 @@ PERTURB = {                     # 질문별로 흔들어 볼 값과 폭
     "irrigate_now": {"soil_moisture": 0.5},
     "plant_stress": {"temperature": 0.25},
     "data_suspect": {},
+    "heater_action": {"temperature": 0.25},
+    "humidifier_action": {"humidity": 1.0},
 }
 FAN_ACTIONS = ["off", "down", "hold", "up"]
 LIGHT_ACTIONS = ["off", "decrease", "hold", "increase"]
 STRESS = ["none", "mild", "moderate", "severe"]
+DEVICE_ACTIONS = ["off", "hold", "on"]
 
 
 # ───────────────────────────────────────── autoctl 판단 (결정론, 한 개 답)
@@ -164,12 +169,43 @@ def suspect_of(s, p):
     return "true" if suspect_reasons(s, p) else "false"
 
 
+def heater_of(s, p):
+    """히터 (r5, docs/12 §2-1) — 위에서부터 먼저 맞는 줄. autoctl 에 아직 없음(가정 P1)."""
+    if s.heater_on is None:
+        return "hold"                                    # 모름 (보고 칸 없음)
+    if s.door_open is True or not temperature_usable_for_heater(s):
+        return "off" if s.heater_on else "hold"          # D1 · H2 · H3 — 최소 유지보다 먼저
+    if device_hold_active(s.heater_minutes):
+        return "hold"
+    lo = ranges_at(s.local_time, p)[0]["min"]
+    if s.heater_on:
+        return "off" if s.temperature >= lo + HEATER_OFF_ABOVE_MIN_C else "hold"
+    return "on" if s.temperature < lo else "hold"
+
+
+def humidifier_of(s, p):
+    """가습 (r5, docs/12 §2-2)."""
+    if s.humidifier_on is None:
+        return "hold"
+    if (s.door_open is True or not humidity_usable_for_humidifier(s) or s.humidity >= HUMIDITY_TOO_WET
+            or humidifier_temp_rise(s)):
+        return "off" if s.humidifier_on else "hold"      # D1 · M3 · M4
+    if device_hold_active(s.humidifier_minutes):
+        return "hold"
+    lo = ranges_at(s.local_time, p)[1]["min"]
+    if s.humidifier_on:
+        return "off" if s.humidity >= lo + HUMIDIFIER_OFF_ABOVE_MIN else "hold"
+    return "on" if s.humidity < lo else "hold"
+
+
 HARD = {
     "fan_action": (FAN_ACTIONS, fan_action_of),
     "light_action": (LIGHT_ACTIONS, light_action_of),
     "irrigate_now": (["false", "true"], irrigate_of),
     "plant_stress": (STRESS, stress_of),
     "data_suspect": (["false", "true"], suspect_of),
+    "heater_action": (DEVICE_ACTIONS, heater_of),
+    "humidifier_action": (DEVICE_ACTIONS, humidifier_of),
 }
 
 
