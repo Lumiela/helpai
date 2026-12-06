@@ -1,0 +1,58 @@
+[2026-12-06 21:06:28] free before stop
+Mem:           6833        3339         851          16        2642        3244
+[2026-12-06 21:06:28] docker stop laya-edge
+laya-edge
+[2026-12-06 21:06:45] free after stop
+Mem:           6833         526        3659          16        2646        6057
+
+== 1/7 젯슨 상태 기록 → /c/env.txt
+  ✅ L4T R35 (JetPack 5)
+  ✅ Python 3.8
+  ✅ 여유 메모리 6049 MB
+
+== 2/7 onnxruntime-gpu
+  1.16.1 TensorrtExecutionProvider,CUDAExecutionProvider,CPUExecutionProvider
+  ✅ CUDA 실행 제공자 있음
+
+== 3/7 받은 파일 해시 (/data/laya/incoming)
+  ✅ 묶음 해시 일치
+  ✅ 꾸러미 해시 일치
+
+== 4/7 풀기 (/data/laya/models/2026-12-04_r5 · /c) — current 링크는 그대로
+  ✅ 묶음 안 파일 해시 OK
+  ✅ precision fp16, revision 2026-12-04_r5
+  ✅ 꾸러미 → /c
+
+== 5/7 키트 시험 (Python 3.8)
+  ✅ tests.test_onnx_sequence OK
+
+== 6/7 실측 A — CUDA (필수, 약 10 분)
+장비 # R35 (release), REVISION: 6.5, GCID: 46196569, BOARD: t186ref, EABI: aarch64, DATE: Wed Jul  1 09:42:50 UTC 2026 · python 3.8.10 · onnxruntime 1.16.1
+있는 실행 제공자: ['TensorrtExecutionProvider', 'CUDAExecutionProvider', 'CPUExecutionProvider']
+적재 70.5 s · 쓰는 실행 제공자 ['CUDAExecutionProvider', 'CPUExecutionProvider']
+NvMapMemAllocInternalTagged: 1074810371 error 12
+NvMapMemHandleAlloc: error 0
+NvMapMemAllocInternalTagged: 1074810371 error 12
+NvMapMemHandleAlloc: error 0
+NvMapMemAllocInternalTagged: 1074810371 error 12
+NvMapMemHandleAlloc: error 0
+NvMapMemAllocInternalTagged: 1074810371 error 12
+NvMapMemHandleAlloc: error 0
+첫 호출(차가운 상태) 3595 ms
+지연 (50 번, 호출당 약 2064 토큰): p50 1066.3 ms · p95 1111.3 ms · 최대 1119.1 ms · 실패 0 (NaN 0)
+메모리: 프로세스 3194.5 MB (최고 3228.1 MB) · 장비 여유 6020.4 → 3127.1 MB
+판정: p95 < 2000 ms ✅ · 여유 ≥ 1024 MB ✅ · 실패 0 ✅
+저장 /c/bench_cuda.json
+  ✅ 지연 p95 < 2 s · 실패 0
+  ✅ 집 PC 와 일치 ≥ 0.97
+최상위 답 일치율 최저 1.000 — 통과(≥ 0.97)
+
+== 7/7 결과 묶기 → /c/jetson_result_2026-12-04_r5.tar
+적재 뒤 장비 여유 메모리: 3127.1 MB — ✅ ≥ 1024
+bench_cuda.json providers=CUDA,CPU load=70.49s cold=3595.5ms p50=1066.3 p95=1111.3 max=1119.1 fails=0 nan=0 avail_after=3127.1MB
+
+결과: ✅ 모두 통과 — /c/jetson_result_2026-12-04_r5.tar 를 돌려준다. 다음은 manual/03 §5 (GPU 판 laya-edge), 띄우기는 학습 담당과 상의 뒤.
+[2026-12-06 21:13:58] quicktest rc=0
+[2026-12-06 21:13:58] docker start laya-edge
+laya-edge
+[2026-12-06 21:14:02] 다시 켬 rc=0

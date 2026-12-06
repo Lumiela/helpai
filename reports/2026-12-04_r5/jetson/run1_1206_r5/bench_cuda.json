@@ -1,0 +1,57 @@
+{
+ "device": {
+  "machine": "aarch64",
+  "python": "3.8.10",
+  "l4t": "# R35 (release), REVISION: 6.5, GCID: 46196569, BOARD: t186ref, EABI: aarch64, DATE: Wed Jul  1 09:42:50 UTC 2026",
+  "nvpmodel": "(FileNotFoundError)",
+  "onnxruntime": "1.16.1",
+  "available_providers": [
+   "TensorrtExecutionProvider",
+   "CUDAExecutionProvider",
+   "CPUExecutionProvider"
+  ]
+ },
+ "model_dir": "/data/laya/models/2026-12-04_r5",
+ "providers_requested": [
+  "CUDAExecutionProvider",
+  "CPUExecutionProvider"
+ ],
+ "providers_used": [
+  "CUDAExecutionProvider",
+  "CPUExecutionProvider"
+ ],
+ "load_s": 70.49,
+ "cold_ms": 3595.5,
+ "n": 50,
+ "fails": 0,
+ "nan": 0,
+ "latency_ms": {
+  "p50": 1066.3,
+  "p95": 1111.3,
+  "max": 1119.1,
+  "mean": 1066.2
+ },
+ "tokens_per_call": {
+  "mean": 2064,
+  "max": 2215
+ },
+ "memory_before": {
+  "rss_mb": 44.1,
+  "peak_rss_mb": 47.1,
+  "available_mb": 6020.4,
+  "total_mb": 6833.2
+ },
+ "memory_after": {
+  "rss_mb": 3194.5,
+  "peak_rss_mb": 3228.1,
+  "available_mb": 3127.1,
+  "total_mb": 6833.2
+ },
+ "rows": "/c/test200.jsonl",
+ "measured_at": "2026-12-06 12:09:42",
+ "judge": {
+  "p95_under_budget": true,
+  "available_ok": true,
+  "no_failures": true
+ }
+}
