@@ -41,6 +41,10 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
     연속 켬 히터 10분 → 2분 쉼, 가습 10분 → 5분 쉼(펌웨어 한도와 같게). 히터 지난 60분 켬 45분까지.
     Laya 데이터 이상(확신 0.8 이상) → 히터 · 가습 끔(팬 · LED 의 '출력 유지'와 다름). HEATER_NIGHT=0 이면 야간 히터 끔(기본 1 = 밤에도 제어, 0.9.24).
     보고 30초 끊김 → 히터 · 가습 끔 명령 한 번(펌프 펄스 끄기처럼 예외).
+  · 제습 데움(0.9.25, helpai-decision docs/15 §4, HEATER_DRY 기본 1): 습도 > 그때 최대면 '제습 상태'(습도 ≤ 최대 − 3 %p 면 나옴).
+    제습 상태에서는 꺼짐이고 온도 < 최저 + 2 ℃ → 켬, 켜짐이고 온도 ≥ 최저 + 3 ℃(그때 최대 − 1 ℃ 넘지 않게) → 끔.
+    환기로 절대습도가 실내 공기 수준에서 멈추면 남은 방법은 데워서 상대습도를 낮추는 것(12-07 비 오는 밤 실측).
+    강제 한도는 그대로 먼저. 제습 상태에서는 Laya 히터 '끔' 답을 쓰지 않는다(r5 는 최저 + 1 ℃ 에서 끔을 배움 — r6 에서 정답에 넣음).
   · 재전송 고리 막기(docs/13 §4-4): 켬을 원하는데 장치가 켜졌다가 스스로 꺼졌으면(펌웨어 한도) 켬을 다시 보내지 않고
     그때부터 쉼으로 본다 — 15초마다 켬을 다시 보내 펌웨어 한도 타이머를 되살리지 않게.
   · Laya(LAYA_HEATER · LAYA_HUMID, 기본 0 = 꺼 둠): 켜면 heater_action · humidifier_action 답을 쓴다 — 켬 0.9 · 끔/유지 0.75
@@ -91,6 +95,11 @@ AUTO_HUMID = os.environ.get("AUTO_HUMID", "1").strip() != "0"
 HEATER_NIGHT = os.environ.get("HEATER_NIGHT", "1").strip() != "0"   # 0 이면 야간(광주기 밖)에 히터 켬 안 함 · 켜져 있으면 끔.
 # 0.9.24: 기본 1 — LED 를 끄는 밤에도 온습도 제어는 한다(사용자 "led는 끄더라도 온습도 제어는 해야하지않나" → "바꿔서 push")
 HEATER_ON_PCT = int(_env_f("AUTO_HEATER_ON_PCT", 100))
+# 0.9.25 제습 데움(helpai-decision docs/15 §4): 습도 > 최대면 히터를 최저 + 3 ℃ 까지(또는 습도 ≤ 최대 − 3 %p 까지) 켜 둔다
+HEATER_DRY = os.environ.get("HEATER_DRY", "1").strip() != "0"     # 0 이면 0.9.24 와 같음
+HEATER_DRY_ON_ABOVE_MIN = 2.0      # 제습 상태: 온도 < 최저 + 2 ℃ 면 켬
+HEATER_DRY_OFF_ABOVE_MIN = 3.0     # 제습 상태: 온도 ≥ 최저 + 3 ℃ 면 끔
+HEATER_DRY_EXIT_BELOW_MAX = 3.0    # 습도 ≤ 최대 − 3 %p 면 제습 상태에서 나옴 (들어감: 습도 > 최대)
 DEVICE_HOLD_S = 180.0              # 켬 · 끔 뒤 최소 유지 3 분 (features.DEVICE_MIN_HOLD_MIN)
 HEATER_OFF_ABOVE_MIN = 1.0         # 켬: 온도 < 그때 최저, 끔: 온도 ≥ 최저 + 1 ℃
 HUMID_OFF_ABOVE_MIN = 5.0          # 켬: 습도 < 최저, 끔: 습도 ≥ 최저 + 5 %p
@@ -168,7 +177,7 @@ def new_state() -> dict:
 def new_device() -> dict:
     """히터 · 가습 한 장치의 기억. want = 자동 제어가 원하는 켬(True)/끔(False), None = 아직 모름(첫 판정에서 보고값)."""
     return {"want": None, "changed_at": 0.0, "on_at": None, "seen_on": False, "rest_until": 0.0,
-            "runs": [], "cap": False, "laya_t": None, "reported": None, "limit": None}
+            "runs": [], "cap": False, "laya_t": None, "reported": None, "limit": None, "dry": False}
 
 
 def _excursion(st: dict, item: str, value, rng: Optional[dict], now: float):
@@ -397,7 +406,7 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
     out["readings"]["heater"] = _num(values.get("heater")) if rep_heater is not None else None
     out["readings"]["humid"] = rep_humid
     if AUTO_HEATER and rep_heater is not None:
-        on = _heater(st, st["heater"], rep_heater, t, trng, day, suspect, lay, now, out)
+        on = _heater(st, st["heater"], rep_heater, t, trng, day, suspect, lay, now, out, h, hrng)
         out["desired"]["heater"] = HEATER_ON_PCT if on else 0
     if AUTO_HUMID and rep_humid is not None:
         on = _humid(st, st["humid"], rep_humid, t, h, hrng, suspect, lay, now, out)
@@ -413,6 +422,8 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
 #   3 마지막 켬 · 끔 뒤 3 분 → 유지
 #   (Laya — LAYA_HEATER=1 이고 문턱을 넘은 답이면 4 ~ 6 대신 그 답)
 #   4 켜짐이고 온도 ≥ 최저 + 1 ℃ → 끔   5 꺼짐이고 온도 < 최저 → 켬   6 그 밖 → 유지
+#   제습 데움(0.9.25, HEATER_DRY): 습도 > 최대면 제습 상태(≤ 최대 − 3 %p 면 나옴). 그동안 4 는 '≥ 최저 + 3 ℃'(최대 − 1 ℃ 까지),
+#   5 에 '꺼짐이고 온도 < 최저 + 2 ℃ → 켬' 을 더하고, Laya '끔' 답은 쓰지 않는다(r5 정답과 다름, docs/15 §5).
 # 가습: 1 습도 없음 → 끔, 습도 ≥ 85 % · 60 분 온도 상승 > 2.5 ℃ → 끔, 2 강제 한도(데이터 이상 · 연속 켬), 3 최소 유지,
 #   켜짐이고 습도 ≥ 최저 + 5 %p → 끔, 꺼짐이고 습도 < 최저 → 켬.
 # 재전송 고리(docs/13 §4-4): 자동 제어가 켬을 원하는데 장치가 켜졌다가 스스로 꺼졌으면(펌웨어 한도) 켬을 다시 보내지 않고
@@ -536,11 +547,29 @@ def _force_off(d: dict, why: str, src: str, now: float, out: dict, name: str, la
     return False
 
 
-def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: bool, lay, now: float, out: dict) -> bool:
+def _dry_state(d: dict, h, hrng: Optional[dict]) -> bool:
+    """제습 상태(0.9.25). 습도 > 최대 → 들어감, 습도 ≤ 최대 − 3 %p → 나옴, 그 사이는 그대로. 습도 없음 · 꺼 둠 → 아님."""
+    hx = _num(h)
+    if not HEATER_DRY or hx is None or not hrng:
+        d["dry"] = False
+    elif hx > hrng["max"]:
+        d["dry"] = True
+    elif hx <= hrng["max"] - HEATER_DRY_EXIT_BELOW_MAX:
+        d["dry"] = False
+    return bool(d.get("dry"))
+
+
+def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: bool, lay, now: float, out: dict,
+            h=None, hrng: Optional[dict] = None) -> bool:
     _start(d, rep, now)
     out["source"]["heater"] = "rules"
     lans, lconf = _device_laya(lay, "heater_action", laya.HEATER_ENABLED, out, "heater")
     d["limit"] = None
+    dry = _dry_state(d, h, hrng)
+    if dry and lans == "off":                          # r5 는 최저 + 1 ℃ 에서 끔을 배움 — 제습 중에는 규칙을 따른다
+        lans = None
+        out["laya"]["heater"]["used"] = False
+        out["laya"]["heater"]["skipped"] = "제습 데움 중"
     if _device_off_itself(d, rep, HEATER_REST_S, now, out, "heater", "히터"):
         return False
     if t is not None and t >= HEATER_TEMP_CAP:
@@ -568,10 +597,20 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
     elif hour >= HEATER_HOUR_MAX_S:
         blocked = "지난 60분 켬 %d분" % (HEATER_HOUR_MAX_S // 60)
     lo = trng["min"]
+    if dry:
+        off_at = min(lo + HEATER_DRY_OFF_ABOVE_MIN, trng["max"] - 1.0)
+        on_below = min(lo + HEATER_DRY_ON_ABOVE_MIN, off_at - 1.0)
     if d["want"]:
-        rule_on, why = (False, "온도 ≥ 최저 + %g ℃" % HEATER_OFF_ABOVE_MIN) if t >= lo + HEATER_OFF_ABOVE_MIN else (None, None)
+        if dry:
+            rule_on, why = (False, "온도 ≥ 최저 + %g ℃(제습)" % (off_at - lo)) if t >= off_at else (None, None)
+        else:
+            rule_on, why = (False, "온도 ≥ 최저 + %g ℃" % HEATER_OFF_ABOVE_MIN) if t >= lo + HEATER_OFF_ABOVE_MIN else (None, None)
+    elif t < lo:
+        rule_on, why = True, "온도 낮음(최저 %g ℃)" % lo
+    elif dry and t < on_below:
+        rule_on, why = True, "제습 데움(습도 %g %% > %g %%)" % (_num(h), hrng["max"])
     else:
-        rule_on, why = (True, "온도 낮음(최저 %g ℃)" % lo) if t < lo else (None, None)
+        rule_on, why = None, None
     on = _decide(d, rule_on, why, lay, lans, lconf, blocked, now, out, "heater", "히터")
     if blocked and not on:
         d["limit"] = blocked
@@ -612,7 +651,8 @@ def _humid(st: dict, d: dict, rep: bool, t, h, hrng: dict, suspect: bool, lay, n
 def device_view(d: dict, now: float) -> dict:
     return {"want": d["want"], "reported": d["reported"], "on_at": d["on_at"],
             "rest_until": d["rest_until"] if d["rest_until"] > now else None,
-            "hour_on_min": round(_on_seconds_last_hour(d, now) / 60.0, 1), "cap": d["cap"], "limit": d["limit"]}
+            "hour_on_min": round(_on_seconds_last_hour(d, now) / 60.0, 1), "cap": d["cap"], "limit": d["limit"],
+            "dry": bool(d.get("dry"))}
 
 
 def diff(desired: dict, readings: dict) -> dict:

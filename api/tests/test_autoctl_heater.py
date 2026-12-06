@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-히터 · 가습 자동 제어 시험 (0.9.23, 설계서 helpai-decision docs/13 §4-8).
+히터 · 가습 자동 제어 시험 (0.9.23, 설계서 helpai-decision docs/13 §4-8 · 0.9.25 제습 데움 docs/15 §4).
 
     cd api && python -m unittest -v tests.test_autoctl_heater
 
@@ -271,6 +271,100 @@ class HeaterLayaTests(unittest.TestCase):
             r = ev(hv(temperature=19.0), autoctl.new_state(), NOON, a)
         self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (100, "rules"))
         self.assertNotIn("heater", r["laya"])
+
+
+class DryHeatTests(unittest.TestCase):
+    """0.9.25 제습 데움(helpai-decision docs/15 §4). 가짜 작물 낮: 온도 20 ~ 26, 습도 60 ~ 80 → 켬 < 22, 끔 ≥ 23, 나옴 ≤ 77 %."""
+
+    def test_default_on(self):
+        self.assertTrue(autoctl.HEATER_DRY)
+
+    def test_wet_turns_on_below_min_plus_two(self):
+        r = ev(hv(temperature=21.5, humidity=85.0), autoctl.new_state())
+        self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (100, "rules"))
+        self.assertIn("히터: 제습 데움(습도 85 % > 80 %)", r["rules"])
+        self.assertEqual(ev(hv(temperature=22.0, humidity=85.0), autoctl.new_state())["desired"]["heater"], 0)
+        self.assertEqual(ev(hv(temperature=21.5, humidity=75.0), autoctl.new_state())["desired"]["heater"], 0)
+
+    def test_wet_keeps_on_until_min_plus_three(self):
+        st = autoctl.new_state()
+        ev(hv(temperature=21.5, humidity=85.0), st)
+        r = ev(hv(temperature=22.5, humidity=84.0, heater=100), st, NOON + 200)   # 제습 아니면 최저 + 1 에서 끔
+        self.assertEqual(r["desired"]["heater"], 100)
+        r = ev(hv(temperature=23.0, humidity=83.0, heater=100), st, NOON + 260)
+        self.assertEqual(r["desired"]["heater"], 0)
+        self.assertIn("히터: 온도 ≥ 최저 + 3 ℃(제습)", r["rules"])
+
+    def test_hysteresis(self):
+        st = autoctl.new_state()
+        for h, want in ((80.0, False), (80.5, True), (78.0, True), (77.1, True), (77.0, False), (79.0, False)):
+            ev(hv(temperature=24.0, humidity=h), st)
+            self.assertEqual(st["heater"]["dry"], want, h)
+        ev(hv(temperature=24.0, humidity=None), st)
+        self.assertFalse(st["heater"]["dry"])
+
+    def test_leaving_dry_turns_off_at_min_plus_one(self):
+        st = autoctl.new_state()
+        ev(hv(temperature=21.5, humidity=85.0), st)
+        self.assertEqual(ev(hv(temperature=21.6, humidity=78.0, heater=100), st, NOON + 200)["desired"]["heater"], 100)
+        r = ev(hv(temperature=21.6, humidity=77.0, heater=100), st, NOON + 220)
+        self.assertEqual(r["desired"]["heater"], 0)
+        self.assertTrue(any(x.startswith("히터: 온도 ≥ 최저 + 1") for x in r["rules"]))
+
+    def test_switch_off_is_0924(self):
+        with Patch(autoctl, HEATER_DRY=False):
+            st = autoctl.new_state()
+            r = ev(hv(temperature=21.5, humidity=85.0), st)
+            self.assertEqual(r["desired"]["heater"], 0)
+            self.assertFalse(st["heater"]["dry"])
+            ev(hv(temperature=19.5, humidity=85.0), st, NOON + 10)
+            self.assertEqual(ev(hv(temperature=21.0, humidity=85.0, heater=100), st, NOON + 200)
+                             ["desired"]["heater"], 0)
+
+    def test_off_point_below_max(self):
+        d = autoctl.new_device()
+        out = {"source": {}, "laya": {}, "rules": []}
+        trng, hrng = {"min": 20, "max": 22}, {"min": 60, "max": 70}       # 최저 + 3 = 23 > 최대 − 1 = 21
+        on = autoctl._heater({}, d, True, 21.0, trng, True, False, None, NOON, out, 75.0, hrng)
+        self.assertFalse(on)
+        self.assertIn("히터: 온도 ≥ 최저 + 1 ℃(제습)", out["rules"])
+        d2 = autoctl.new_device()
+        out = {"source": {}, "laya": {}, "rules": []}
+        self.assertFalse(autoctl._heater({}, d2, False, 20.0, trng, True, False, None, NOON, out, 75.0, hrng))
+
+    def test_limits_first(self):
+        r = ev(hv(temperature=28.5, humidity=90.0), autoctl.new_state())
+        self.assertEqual(r["desired"]["heater"], 0)                           # 온도 상한
+        st = autoctl.new_state()
+        ev(hv(temperature=21.0, humidity=90.0), st)
+        ev(hv(temperature=21.0, humidity=90.0, heater=100), st, NOON + 10)
+        r = ev(hv(temperature=21.5, humidity=88.0, heater=100), st, NOON + 600)
+        self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (0, "limit"))   # 연속 켬 10 분
+        self.assertEqual(ev(hv(temperature=21.5, humidity=88.0), st, NOON + 700)["desired"]["heater"], 0)   # 쉼
+        self.assertEqual(ev(hv(temperature=21.5, humidity=88.0), st, NOON + 790)["desired"]["heater"], 100)
+        st = autoctl.new_state()
+        st["heater"].update(want=False, reported=False, runs=[(NOON - 3000, NOON - 300)])
+        self.assertEqual(ev(hv(temperature=21.0, humidity=90.0), st)["desired"]["heater"], 0)   # 시간당 45 분
+        r = ev(hv(temperature=21.0, humidity=90.0), autoctl.new_state(), NOON, lay2(suspect="true", sc=0.9))
+        self.assertEqual(r["desired"]["heater"], 0)                           # 데이터 이상
+
+    def test_laya_off_skipped_while_dry(self):
+        with Patch(laya, HEATER_ENABLED=True):
+            st = autoctl.new_state()
+            ev(hv(temperature=21.5, humidity=85.0), st)
+            r = ev(hv(temperature=21.6, humidity=85.0, heater=100), st, NOON + 200,
+                   lay2(t=NOON + 190, heater="off", hc=0.95))
+            self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (100, "rules"))
+            self.assertEqual(r["laya"]["heater"]["skipped"], "제습 데움 중")
+            self.assertFalse(r["laya"]["heater"]["used"])
+            r = ev(hv(temperature=21.6, humidity=76.0, heater=100), st, NOON + 220,
+                   lay2(t=NOON + 215, heater="off", hc=0.95))
+            self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (0, "laya"))   # 제습 끝 → Laya 답
+
+    def test_view_shows_dry(self):
+        st = autoctl.new_state()
+        ev(hv(temperature=21.5, humidity=85.0), st)
+        self.assertTrue(autoctl.device_view(st["heater"], NOON)["dry"])
 
 
 class HeaterLoopTests(LoopTests):
