@@ -66,10 +66,11 @@ export function overall(zone: ZoneConfig, m: Record<MetricKey, Metric>): { word:
 }
 
 // ---------- 장치 ----------
-export type DeviceKey = 'led' | 'inner' | 'outer' | 'water';
+export type DeviceKey = 'led' | 'inner' | 'outer' | 'water' | 'heat' | 'humid';   // heat·humid 2026-12-06
 export const FAN_WORDS = ['끔', '약', '중', '강'];
 export const reportedOf = (a: ActuatorState, k: DeviceKey): number | boolean =>
-  k === 'led' ? (a.ledGrowLight ? a.ledIntensity : 0) : k === 'inner' ? (a.innerFan ? a.innerFanSpeed : 0) : k === 'outer' ? (a.outerFan ? a.outerFanSpeed : 0) : a.irrigationPump;
+  k === 'led' ? (a.ledGrowLight ? a.ledIntensity : 0) : k === 'inner' ? (a.innerFan ? a.innerFanSpeed : 0) : k === 'outer' ? (a.outerFan ? a.outerFanSpeed : 0)
+    : k === 'heat' ? (a.heaterPower ?? 0) : k === 'humid' ? Boolean(a.humidOn) : a.irrigationPump;
 
 // 작물 프로필의 조명 시간(켜는 시각~끄는 시각)
 export function lightHours(crop: CropProfile | undefined): number | null {

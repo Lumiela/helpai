@@ -91,6 +91,8 @@ export interface ActuatorState {
   ledIntensity: number; // 0-100%
   co2Generator: boolean; // 2026-12-04 화면에서 뺌 (큐브에 CO₂ 공급 장치 없음)
   humidifier?: boolean; // 가습 모듈 (2026-12-04 추가)
+  humidOn?: boolean; // 가습 모듈 — 장치가 보고한 켜짐(2026-12-06, 제어기 1.8.6~). 프리셋의 humidifier 와 따로 둔다
+  heaterPower?: number; // 가열기 출력 0~100 % — 장치가 보고한 값(2026-12-06). 프리셋의 heatingDamper 와 따로 둔다
   autoMode: boolean;
   activePresetName?: string | null;
   activePresetId?: string | null;

@@ -79,11 +79,35 @@ test('장치 보고값이 화면 구동기 상태로 들어가고 화면 전용 
   assert.equal(dark.lastLedIntensity, 55);
 });
 
-test('화면 상태에서 만든 명령은 fan1·fan2·led1·pump 네 키만 담고 led2 는 없다', () => {
+test('화면 상태에서 만든 명령은 fan1·fan2·led1·pump·humid·heater 만 담고 led2 는 없다', () => {
   const body = controlFromActuator({ ...DEFAULT_ACTUATOR, outerFan: true, outerFanSpeed: 1, innerFan: true, innerFanSpeed: 3, ledGrowLight: true, ledIntensity: 70, irrigationPump: true });
-  assert.deepEqual(body, { fan1: 33, fan2: 100, led1: 70, pump: true });
+  assert.deepEqual(body, { fan1: 33, fan2: 100, led1: 70, pump: true, humid: false, heater: 0 });
   assert.equal('led2' in body, false);
-  assert.deepEqual(controlFromActuator({ ...DEFAULT_ACTUATOR, ledGrowLight: false, ledIntensity: 70 }), { fan1: 0, fan2: 0, led1: 0, pump: false });
+  assert.deepEqual(controlFromActuator({ ...DEFAULT_ACTUATOR, ledGrowLight: false, ledIntensity: 70 }), { fan1: 0, fan2: 0, led1: 0, pump: false, humid: false, heater: 0 });
+});
+
+test('2026-12-06 가습·가열: 장치 보고값이 humidOn·heaterPower 로 들어가고, 옛 펌웨어(필드 없음)는 이전 값 유지', () => {
+  const on = actuatorFromTelemetry(DEFAULT_ACTUATOR, { ...telemetry, humid: true, heater: 42.4 });
+  assert.equal(on.humidOn, true);
+  assert.equal(on.heaterPower, 42);
+  const old = actuatorFromTelemetry(on, { ...telemetry });
+  assert.equal(old.humidOn, true);
+  assert.equal(old.heaterPower, 42);
+  // 프리셋의 가습 모듈·온열기(화면 상태)는 장치 값으로 바뀌지 않는다
+  const preset = actuatorFromTelemetry({ ...DEFAULT_ACTUATOR, humidifier: true, heatingDamper: true }, { ...telemetry, humid: false, heater: 0 });
+  assert.equal(preset.humidifier, true);
+  assert.equal(preset.heatingDamper, true);
+});
+
+test('2026-12-06 가습·가열: 바뀐 것만 보내고, 프리셋 화면 상태는 장치 명령이 아니다', () => {
+  const before = { ...DEFAULT_ACTUATOR, humidOn: false, heaterPower: 0 };
+  assert.deepEqual(controlDiff(before, { ...before, heaterPower: 35 }), { heater: 35 });
+  assert.deepEqual(controlDiff(before, { ...before, humidOn: true }), { humid: true });
+  assert.deepEqual(controlDiff(before, { ...before, humidifier: true, heatingDamper: true }), {});
+  assert.equal(touchesDevice({ heaterPower: 10 }), true);
+  assert.equal(touchesDevice({ humidOn: true }), true);
+  assert.equal(touchesDevice({ humidifier: true }), false);
+  assert.equal(touchesDevice({ heatingDamper: true }), false);
 });
 
 test('장치 출력에 해당하는 변경만 명령을 만든다', () => {

@@ -6,6 +6,8 @@
 //   급수 → pump
 //   CO₂·댐퍼·양액 밸브 → 장치에 없음. 화면 상태만 바뀐다
 //   실측 없는 센서는 null ('—' 표시)
+// 사용자 결정(2026-12-06): 가습 = 켜기·끄기(humid), 가열 = 슬라이더 0~100 %(heater). 프리셋의 가습 모듈·온열기는
+//   지금처럼 화면 상태만(장치로 보내지 않음) — 장치 값은 humidOn·heaterPower 로 따로 둔다.
 import type { ActuatorState, DeviceInfo, EdgeDevice, MoistureInfo, SensorReading, ZoneConfig } from '../types/smartfarm';
 import type { CameraInfo, ControlBody, StatusFrame, Telemetry } from './backend';
 
@@ -103,6 +105,8 @@ export const DEFAULT_ACTUATOR: ActuatorState = {
   ledIntensity: 0,
   co2Generator: false,
   humidifier: false,
+  humidOn: false,
+  heaterPower: 0,
   autoMode: false,
 };
 
@@ -121,6 +125,10 @@ export function actuatorFromTelemetry(previous: ActuatorState | undefined, value
     ledMode: led > 0 ? 'day' : base.ledMode,
     irrigationPump: Boolean(values.pump),
     nutrientValve: Boolean(values.pump),
+    // 2026-12-06 가습·가열(제어기 1.8.6~). 옛 펌웨어는 필드가 없어 이전 값을 그대로 둔다
+    humidOn: typeof values.humid === 'boolean' ? values.humid : base.humidOn,
+    heaterPower: typeof values.heater === 'number' && Number.isFinite(values.heater)
+      ? Math.max(0, Math.min(100, Math.round(values.heater))) : base.heaterPower,
     lastLedIntensity: led > 0 ? led : base.lastLedIntensity,
     autoMode: false,
   };
@@ -133,6 +141,8 @@ export function controlFromActuator(a: ActuatorState): ControlBody {
     fan2: a.innerFan ? fanLevelToPercent(a.innerFanSpeed) : 0,
     led1: a.ledGrowLight ? Math.max(0, Math.min(100, Math.round(a.ledIntensity))) : 0,
     pump: Boolean(a.irrigationPump),
+    humid: Boolean(a.humidOn),
+    heater: Math.max(0, Math.min(100, Math.round(a.heaterPower ?? 0))),
   };
 }
 
@@ -148,10 +158,11 @@ export function controlDiff(before: ActuatorState, after: ActuatorState): Contro
   return diff;
 }
 
-export const STOP_ALL: ControlBody = { fan1: 0, fan2: 0, led1: 0, pump: false };
+export const STOP_ALL: ControlBody = { fan1: 0, fan2: 0, led1: 0, pump: false, humid: false, heater: 0 };
 
 const DEVICE_KEYS: Array<keyof ActuatorState> = [
   'outerFan', 'outerFanSpeed', 'innerFan', 'innerFanSpeed', 'ledGrowLight', 'ledIntensity', 'ledMode', 'irrigationPump',
+  'humidOn', 'heaterPower',
 ];
 
 // 이 변경이 장치 출력에 해당하는지 (해당하면 명령을 보낸다)

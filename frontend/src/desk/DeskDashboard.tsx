@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   Bell, ChevronDown, ChevronRight, Droplets, Fan, Home, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
   Sprout, Waves, Wind, ArrowUpRight, Printer, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
-  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText, Router, Wrench, Bot, Grid3x3,
+  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText, Router, Wrench, Bot, Grid3x3, Flame, CloudFog,
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
@@ -103,10 +103,11 @@ export interface DeskDashboardProps {
   onSetCrop: (sn: string, cropId: string | null) => void;
 }
 
-type DeviceKey = 'led' | 'inner' | 'outer' | 'water';
+type DeviceKey = 'led' | 'inner' | 'outer' | 'water' | 'heat' | 'humid';   // heat·humid 2026-12-06
 type PendingMap = Partial<Record<DeviceKey, { target: number | boolean; at: number }>>;
 const reportedOf = (a: ActuatorState, k: DeviceKey): number | boolean =>
-  k === 'led' ? (a.ledGrowLight ? a.ledIntensity : 0) : k === 'inner' ? (a.innerFan ? a.innerFanSpeed : 0) : k === 'outer' ? (a.outerFan ? a.outerFanSpeed : 0) : a.irrigationPump;
+  k === 'led' ? (a.ledGrowLight ? a.ledIntensity : 0) : k === 'inner' ? (a.innerFan ? a.innerFanSpeed : 0) : k === 'outer' ? (a.outerFan ? a.outerFanSpeed : 0)
+    : k === 'heat' ? (a.heaterPower ?? 0) : k === 'humid' ? Boolean(a.humidOn) : a.irrigationPump;
 
 export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   const zone = p.zones.find((z) => z.id === p.zoneId) ?? p.zones[0] ?? null;
@@ -760,6 +761,12 @@ const Drawer: React.FC<{
   const [confirm, setConfirm] = useState(false);
   const shownLed = a.ledGrowLight ? a.ledIntensity : 0;
   useEffect(() => { if (!dragging) setLed(shownLed); }, [shownLed, dragging]);
+  // 2026-12-06 가열 슬라이더 · 가습 스위치(사용자). 표시는 장치가 보고한 값
+  const shownHeat = a.heaterPower ?? 0;
+  const shownHumid = Boolean(a.humidOn);
+  const [heat, setHeat] = useState(shownHeat);
+  const [heatDragging, setHeatDragging] = useState(false);
+  useEffect(() => { if (!heatDragging) setHeat(shownHeat); }, [shownHeat, heatDragging]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
@@ -842,6 +849,31 @@ const Drawer: React.FC<{
               </div>
             );
           })}
+
+          <div className="dk-ctl-block">
+            <span className="dk-ctl-name"><Flame aria-hidden="true" />가열 <b>{live ? (shownHeat > 0 ? `켜짐 ${shownHeat}%` : '꺼짐') : '—'}</b></span>
+            <label className="dk-slider">
+              <span>세기 {heat}%</span>
+              <input type="range" min="0" max="100" step="5" value={heat}
+                onPointerDown={() => setHeatDragging(true)}
+                onPointerUp={() => setHeatDragging(false)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setHeat(v);
+                  send('heat', v, { heaterPower: v });
+                }} />
+            </label>
+            <Pend k="heat" />
+          </div>
+
+          <div className="dk-ctl-row">
+            <span className="dk-ctl-name"><CloudFog aria-hidden="true" />가습 <b>{live ? (shownHumid ? '켜짐' : '꺼짐') : '—'}</b></span>
+            <button type="button" role="switch" aria-checked={shownHumid} className={`dk-switch ${shownHumid ? 'is-on' : ''}`}
+              onClick={() => send('humid', !shownHumid, { humidOn: !shownHumid })}>
+              <span aria-hidden="true" /><span className="sr-only">가습 {shownHumid ? '끄기' : '켜기'}</span>
+            </button>
+          </div>
+          <Pend k="humid" />
 
           <div className="dk-ctl-block">
             <span className="dk-ctl-name"><Droplets aria-hidden="true" />물 주기 <b>{live ? (a.irrigationPump ? '물 주는 중' : '대기') : '—'}</b></span>
