@@ -25,7 +25,13 @@ CHOICE_MIN = 0.75
 NOUL_MIN = 0.9
 SUSPECT_MIN = 0.8
 TAIL_BYTES = 64 * 1024        # 처음 열 때 파일 끝에서 이만큼만 읽는다(한 줄 약 3 KB)
-QUESTIONS = ("fan_action", "light_action", "irrigate_now", "plant_stress", "data_suspect")
+QUESTIONS = ("fan_action", "light_action", "irrigate_now", "plant_stress", "data_suspect",
+             "heater_action", "humidifier_action")   # 0.9.23: r5(질문 판 5) 두 질문. r3 기록에는 없어 None
+# 0.9.23 히터·가습 Laya 연결(docs/13 §4-5) — 기본 꺼 둠. 0 이면 규칙만 쓰고 Laya 답은 상태 조회에 보여 주기만
+HEATER_ENABLED = os.environ.get("LAYA_HEATER", "0").strip() == "1"
+HUMID_ENABLED = os.environ.get("LAYA_HUMID", "0").strip() == "1"
+DEVICE_ON_MIN = 0.9           # 켬(on) 답의 문턱
+DEVICE_OFF_MIN = 0.75         # 끔(off) · 유지(hold) 답의 문턱
 
 
 def _kst_day(now: float) -> str:
@@ -141,4 +147,6 @@ def latest(sn: str, now: Optional[float] = None):
 def status():
     return {"log_dir": _reader.stats["dir"], "max_age_s": MAX_AGE_S, "lines": _reader.stats["lines"],
             "bad_lines": _reader.stats["bad_lines"], "last_read_error": _reader.stats["last_read_error"],
-            "thresholds": {"choice": CHOICE_MIN, "noul": NOUL_MIN, "suspect": SUSPECT_MIN}}
+            "thresholds": {"choice": CHOICE_MIN, "noul": NOUL_MIN, "suspect": SUSPECT_MIN,
+                           "device_on": DEVICE_ON_MIN, "device_off": DEVICE_OFF_MIN},
+            "devices": {"heater": HEATER_ENABLED, "humid": HUMID_ENABLED}}

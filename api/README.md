@@ -491,3 +491,18 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거�
 - 사용자 "kind=data로 기록": 장치 대시보드 '자동 추가 필드' 행이 kind=data 만 보므로. 위 0.9.11 의 `kind=plug`·필드 이름은 이것으로 바뀜 → `kind=data`, `plug_output`·`plug_apower`·`plug_voltage`·`plug_current`·`plug_freq`·`plug_temperature`·`plug_aenergy`·`plug_online`·`plug_estop`·`plug_estop_enforced`·`plug_ap_reset`. 네이버 작업일지 §74.
 - 조회 예: `… r.cube == "CUBE001" and r.kind == "data" and r._field == "plug_apower"`.
 - 네이버 빌드는 `~/api-build-0.9.12` 에서.
+
+## 0.9.23 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 히터·가습 자동 제어
+
+- 설계서: helpai-decision `docs/13_히터가습_자율제어_화요일계획.md` §4 (정답 기준 docs/12 §2 = Laya r5 가 배운 규칙). 사용자 결정 12-06 "추천안으로" · "화요일까지".
+- `app/autoctl.py`: 자동 제어가 켜진 큐브 중 텔레메트리에 `heater` · `humid` 를 보고하는 큐브(제어기 1.8.6~)만 히터·가습을 판단한다. 옛 펌웨어는 키를 넣지 않는다(0.9.22 원칙 그대로).
+  - 히터: 꺼짐이고 온도 < 그때 최저 → 켬(`AUTO_HEATER_ON_PCT` 100), 켜짐이고 온도 ≥ 최저 + 1 °C → 끔, 켬·끔 뒤 3분 유지.
+  - 가습: 꺼짐이고 습도 < 최저 → 켬, 켜짐이고 습도 ≥ 최저 + 5 %p → 끔, 3분 유지. 습도 ≥ 85 % · 60분 온도 상승 > 2.5 °C → 끔.
+  - 강제 한도: 온도 없음·불가능 → 히터 끔 / 온도 ≥ `HEATER_TEMP_CAP`(28) → 히터 끔, `HEATER_TEMP_RESUME`(25) 아래로 와야 다시 / 연속 켬 히터 10분 → 2분 쉼, 가습 10분 → 5분 쉼(`*_RUN_MAX_SECONDS` · `*_REST_SECONDS`, 펌웨어와 같게) / 히터 지난 60분 켬 45분(`HEATER_HOUR_MAX_SECONDS`) / Laya 데이터 이상(0.8) → 히터·가습 끔 / `HEATER_NIGHT=0`(기본) 이면 야간 히터 끔 / 보고 30초 끊김 → 끔 명령 한 번.
+  - 재전송 고리 막기: 켬을 원하는데 장치가 켜졌다가 스스로 꺼지면(펌웨어 한도) 켬을 다시 보내지 않고 쉼으로 본다.
+  - 급수 펄스 끄기 프레임에 히터·가습은 자동 제어가 원하는 값을 넣는다(보고값으로 채우면 방금 보낸 끔을 되돌릴 수 있어서).
+  - 스위치: `AUTO_HEATER=0` · `AUTO_HUMID=0` 이면 그 장치는 자동 제어가 건드리지 않음(기본 1).
+- `app/laya.py`: 질문에 `heater_action` · `humidifier_action`. `LAYA_HEATER` · `LAYA_HUMID`(기본 0 = 꺼 둠, 답은 상태 조회 `laya.heater` · `laya.humid` 에 보여 주기만). 켜면 켬 0.9 · 끔/유지 0.75 문턱, 아래면 규칙. 우선순위 강제 한도 > 데이터 이상 > 최소 유지 > Laya > 규칙.
+- 기록: audit `extra.source` 와 `/auto` 의 `last_action.source` 에 `heater` · `humid`(`rules` · `laya` · `limit`), `rules` 에 "히터: …" 문장. 상태 조회에 `heater` · `humid`(원하는 값·보고값·켬 시각·쉼 끝·지난 60분 켬 분·상한·막힌 까닭), `stale_off_at`.
+- `app/alerts.py`: `auto_control` 종류에 `heater_cap`(히터 강제 끔, 온도 상한) · `stale_off`(보고 끊김 중 히터·가습 끔) 두 가지.
+- 시험: `tests/test_autoctl_heater.py` 28개(규칙 줄마다 · 최소 유지 · 10분 켬 → 쉼 · 재전송 없음 · 온도 상한 · 시간당 · 야간 · 데이터 이상 · 보고 끊김 한 번 · Laya 스위치 · 문턱 · 한 번만 · 펄스 끄기 · 알림). 전체 195개 통과(Python 3.11, numpy·opencv 판 고정만 풀어서).

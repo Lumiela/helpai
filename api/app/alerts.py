@@ -9,7 +9,7 @@
       sensor_check  센서 점검 — 자동 제어의 "센서 점검 필요"(값 없음) + 센서·배선 이상(플러그 에이전트 경보)
       out_of_range  목표 범위 이탈 — 10분 이어지면. 작물이 배정된 큐브 전부(자동 제어가 꺼져 있어도)
       plant_state   식물 상태 — 플러그 에이전트의 식물 스트레스 경보
-      auto_control  자동 제어 — 일시 정지(연속 실패)
+      auto_control  자동 제어 — 일시 정지(연속 실패) · (0.9.23) 히터 강제 끔(온도 상한) · 보고 끊김 중 히터·가습 끔
   · 화면에는 규칙인지 모델인지 보이지 않는다("룰베이스인지 모델인지 사용자가 알 필요는 없어").
     판단 근거(확신 등)는 detail 칸에만 두고 목록 응답에서는 뺀다.
     예외(2026-12-04, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"): 목록에 sender=1 이면 발신자(만든 곳 +
@@ -301,6 +301,18 @@ def _check_auto(iid: str, sn: str, now: float):
     paused = st.get("paused") if st else None
     fails = int(st.get("fails") or 0) if st else 0
     last = (st.get("last_action") or {}).get("result") if st else None
+    # 0.9.23 히터 · 가습 강제 끔 두 가지만 알림(docs/13 §4-7). 같은 알림은 REPEAT_S(30분)에 한 번
+    heater = (st.get("heater") or {}) if st else {}
+    _condition(iid, sn, "auto_control", "heater_cap", bool(heater.get("cap")), now,
+               lambda: ("danger", "%s 히터 강제 끔 (온도 상한)" % sn,
+                        "온도가 %g°C 이상이라 히터를 껐습니다. %g°C 아래로 내려오면 다시 자동으로 판단합니다."
+                        % (autoctl.HEATER_TEMP_CAP, autoctl.HEATER_TEMP_RESUME), {"limit": heater.get("limit")}))
+    stale_off = st.get("stale_off_at") if st else None
+    _condition(iid, sn, "auto_control", "stale_off", bool(stale_off), now,
+               lambda: ("warning", "%s 보고 끊김 — 히터·가습 끔" % sn,
+                        "큐브 값이 %d초 넘게 오지 않아 히터·가습을 끄라고 보냈습니다. 값이 다시 오면 이어서 판단합니다."
+                        % int(autoctl.STALE_S), {"sent_at": stale_off}))
+
     _condition(iid, sn, "auto_control", "paused", bool(paused), now,
                lambda: ("danger", "%s 자동 제어 일시 정지" % sn,
                         "명령이 연속 %d번 실패해 자동 제어를 잠시 멈췄습니다. 자동 제어를 다시 켜면 이어서 합니다." % fails,
