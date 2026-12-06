@@ -253,9 +253,21 @@ export interface CropListing {
 
 export interface AutoAction {
   t: number; // epoch 초
-  sent: { fan1?: number; led1?: number; pump?: boolean } | null;
+  sent: { fan1?: number; led1?: number; pump?: boolean; heater?: number; humid?: boolean } | null;
   result: string;
   rules: string[];
+  source?: Record<string, string> | null; // 2026-12-07 장치별 명령 출처: rules · laya · laya-hold · limit (api 0.9.23)
+}
+
+// 2026-12-07 api 0.9.23 autoctl.device_view — 히터·가습 한 장치의 자동 제어 기억(장치가 보고하는 큐브만)
+export interface AutoDeviceView {
+  want: boolean | null; // 자동 제어가 원하는 켬·끔
+  reported: boolean | null; // 장치가 보고한 켬·끔
+  on_at: number | null; // 켜진 시각(epoch 초)
+  rest_until: number | null; // 이 시각까지 쉼(epoch 초). 지났으면 null
+  hour_on_min: number; // 지난 60분 동안 켜져 있던 분
+  cap: boolean; // 온도 상한으로 꺼진 상태(내려올 때까지 다시 켜지 않음)
+  limit: string | null; // 마지막으로 끈 한도 이유(예: '장치가 끔')
 }
 
 export interface AutoState {
@@ -270,6 +282,10 @@ export interface AutoState {
   last_action: AutoAction | null;
   pump_count: number;
   pump_last_at: number;
+  // 2026-12-07 화면이 쓰기 시작한 필드(api 0.9.23~). 예전 api 에는 없다
+  source?: Record<string, string> | null;
+  heater?: AutoDeviceView | null;
+  humid?: AutoDeviceView | null;
 }
 
 export interface AutoView {

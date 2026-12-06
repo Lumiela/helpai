@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Bell, ChevronDown, ChevronRight, Droplets, Fan, Home, Leaf, LogOut, LineChart, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
+  Bell, ChevronDown, ChevronRight, Droplets, Fan, Leaf, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
   Sprout, Waves, Wind, ArrowUpRight, Printer, X, WifiOff, Sun, Loader2, Camera, Box, Thermometer,
-  Bookmark, FileText, FlaskConical, Image as ImageIcon, Plug, NotebookText, Router, Wrench, Bot, Grid3x3, Flame, CloudFog,
+  Bot, Flame, CloudFog,
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
-import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type CropProfile, type ReportJob } from '../lib/backend';
+import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type AutoView, type CropProfile, type ReportJob } from '../lib/backend';
+import { autoLine, heatHumidParts, heatHumidValue, heaterInfo, humidInfo, type DeviceInfo } from '../lib/heatInfo';
+import { fanWord, TERMS } from '../lib/terms';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { rangeOf } from '../lib/zoneRanges';
@@ -15,13 +17,15 @@ import { DEFAULT_ACTUATOR, fmt, relativeTime } from '../lib/deviceMap';
 import { CubeScene, VIEW as SCENE } from '../app2/CubeScene';
 import { EmptyCubes, type EmptyState } from '../components/EmptyCubes';
 import type { AppMenuItem } from '../lib/appMenu';
+import type { CubeView } from '../lib/routes';
+import { DeskRail } from './DeskRail';
 import { chartPaths, everyMs } from '../lib/chartPath';
 import { extraMetricsOf, extraText, hasChart, type ChartMetric } from '../lib/extraMetrics';
 import { LiveCameraView } from '../components/LiveCameraView';
 import './desk.css';
 
 // 2026-11-24 새 웹 대시보드 시안 (데스크톱 우선 1440×900, Oripio "Smart Plant Monitoring Dashboard" 느낌).
-// 대상: 교육생과 도시에서 식물을 키우는 사람. 보기 중심 화면이고, 조작은 오른쪽 서랍에서 한다.
+// 대상: 교육생과 도시에서 식물을 키우는 사람. 보기 중심 화면이고, 조작은 조작 화면(…/control)에서 한다(2026-12-07 서랍 → 페이지).
 // 수치는 모두 실제 API 값(SSE 텔레메트리·이력·리포트). 값이 없으면 "—". 가짜 숫자·예시 데이터 없음.
 // 표시와 애니메이션은 장치가 보고한 상태(reported)를 따른다. 제어 명령은 App 이 바뀐 값만 보낸다.
 
@@ -83,7 +87,10 @@ export const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().
 export interface DeskDashboardProps {
   zones: ZoneConfig[];
   zoneId: string; // 주소에서 고른 큐브(없으면 첫 큐브)
-  onSelectZone: (sn: string) => void;
+  view: CubeView; // 2026-12-07(E2) 주소의 화면 종류: 상태 · 기록 · 조작
+  cubeLinks: Record<CubeView, string> | null; // 지금 큐브의 화면별 주소(왼쪽 메뉴 · 입구 버튼)
+  homeHref: string; // 큐브 고르기 화면
+  onSelectZone: (sn: string) => void; // 위쪽 큐브 고르기 — 보던 화면 종류를 유지한다
   reported: Record<string, ActuatorState>;
   canControl: boolean;
   crops: CropProfile[];
@@ -101,6 +108,7 @@ export interface DeskDashboardProps {
   onUpdate: (sn: string, updates: Partial<ActuatorState>) => void;
   onStartIrrigation: (sn: string) => void;
   onSetCrop: (sn: string, cropId: string | null) => void;
+  autos?: Record<string, AutoView>; // 2026-12-07 서버 자동 돌보기 상태(/auto) — 판단 문장 · 가열 기억
 }
 
 type DeviceKey = 'led' | 'inner' | 'outer' | 'water' | 'heat' | 'humid';   // heat·humid 2026-12-06
@@ -112,20 +120,28 @@ const reportedOf = (a: ActuatorState, k: DeviceKey): number | boolean =>
 export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   const zone = p.zones.find((z) => z.id === p.zoneId) ?? p.zones[0] ?? null;
   const a = zone ? p.reported[zone.id] ?? DEFAULT_ACTUATOR : DEFAULT_ACTUATOR;
-  // 기능 페이지 왼쪽 메뉴의 '기록'은 state.view 로 바로 기록(그래프) 화면을 연다
-  const loc = useLocation();
-  const [view, setView] = useState<'cube' | 'analysis'>(() => ((loc.state as { view?: string } | null)?.view === 'analysis' ? 'analysis' : 'cube'));
-  const [drawer, setDrawer] = useState(false);
+  const auto = zone ? p.autos?.[zone.id] : undefined;
+  // 2026-12-07(E2·E3): 화면 종류(상태 · 기록 · 조작)는 주소가 정한다. 조작은 서랍이 아니라 페이지 — 입구 버튼은 모두 그 주소로 간다
+  const view = p.view;
+  const navigate = useNavigate();
+  const goControl = (anchor?: 'heat') => { if (p.cubeLinks) navigate(`${p.cubeLinks.control}${anchor ? `#${anchor}` : ''}`); };
   const [camera, setCamera] = useState(false);
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<PendingMap>({});
   const [waterAsk, setWaterAsk] = useState(false);
+  // 2026-12-07(E3) 이 화면에서 보낸 조작(조작 화면의 '최근 조작'). 큐브를 바꾸면 비운다
+  const [sent, setSent] = useState<SentItem[]>([]);
+  const logSent = (key: string, text: string, k: DeviceKey | null = null, target: number | boolean | null = null) => {
+    const at = Date.now();
+    // 슬라이더처럼 같은 장치를 잇달아 보내면(3초 안) 한 줄로 합친다
+    setSent((prev) => (prev[0] && prev[0].key === key && at - prev[0].at < 3000 ? [{ ...prev[0], at, text, target }, ...prev.slice(1)] : [{ key, at, text, k, target }, ...prev].slice(0, 8)));
+  };
 
-  // 큐브를 바꾸면 이전 큐브의 응답 대기·열린 창을 비운다
+  // 큐브를 바꾸면 이전 큐브의 응답 대기·열린 창·보낸 기록을 비운다
   useEffect(() => {
     setPending({});
     setWaterAsk(false);
-    setDrawer(false);
+    setSent([]);
   }, [zone?.id]);
 
   useEffect(() => {
@@ -145,14 +161,20 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   const anyGeneral = Object.values(m).some((x) => x.general);
   const off = Object.values(m).filter((x) => { const lv = levelOf(x.value, x.range); return lv === 'low' || lv === 'high'; });
   // 부제는 한 줄만: 큐브 번호 · 연결 상태 · 마지막 수신. 범위 밖 값은 콜아웃이 주황으로 알려 준다.
-  const subtitle = `${zone.code} · ${zone.live ? `연결됨 · ${relativeTime(zone.lastSeen, p.now)}` : `연결 끊김 · 마지막 수신 ${zone.lastSeen ? relativeTime(zone.lastSeen, p.now) : '—'}`}`;
+  const subtitle = `${zone.code} · ${zone.live ? `연결됨 · ${relativeTime(zone.lastSeen, p.now)}` : (zone.lastSeen ? `연결 끊김 · 마지막 수신 ${relativeTime(zone.lastSeen, p.now)}` : '연결 안 됨 · 아직 받은 값 없음')}`;
   const ago = zone.lastSeen ? relativeTime(zone.lastSeen, p.now) : null; // 끊겼을 때 '마지막 값' 표시용
   const q = query.trim();
   const hit = (...words: string[]) => q.length > 0 && words.some((w) => w.includes(q) || q.includes(w));
 
   const send = (k: DeviceKey, target: number | boolean, updates: Partial<ActuatorState>) => {
     setPending((prev) => ({ ...prev, [k]: { target, at: Date.now() } }));
+    logSent(k, sentText(k, target), k, target);
     p.onUpdate(zone.id, updates);
+  };
+  const startWater = () => {
+    setPending((prev) => ({ ...prev, water: { target: true, at: Date.now() } }));
+    logSent('water', sentText('water', true), 'water', true);
+    p.onStartIrrigation(zone.id);
   };
   const pendState = (k: DeviceKey): 'waiting' | 'late' | null => {
     const x = pending[k];
@@ -163,14 +185,26 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
   return (
     <div className="dk-root">
       <div className="dk-panel">
-        <TopBar {...p} zone={zone} view={view} onView={setView} query={query} onQuery={setQuery}
-          onSearch={() => { if (hit('조명', '팬', '바람', '급수', '물', '환기', '조작')) setDrawer(true); }} />
+        <TopBar {...p} zone={zone} view={view} query={query} onQuery={setQuery}
+          onSearch={() => { if (hit('조명', '팬', '바람', '급수', '물', '환기', '조작')) goControl(); }} />
         <div className="dk-body">
-          <Rail view={view} onView={setView} items={p.menu} onControls={() => setDrawer(true)} devMode={p.devMode} onToggleDev={p.onToggleDev} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
+          {/* 2026-12-07(E1): 기능 페이지와 같은 메뉴 한 벌 */}
+          <DeskRail active={view} cubeLinks={p.cubeLinks} homeHref={p.homeHref} items={p.menu} devMode={p.devMode} onToggleDev={p.onToggleDev} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
+          {view === 'control' ? (
+          <main className="dk-main is-control">
+            <ControlPage zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} auto={auto} now={p.now} devMode={p.devMode} canControl={p.canControl} crops={p.crops}
+              cropAssigned={Boolean(zone.cropId)} send={send} pendState={pendState} sent={sent}
+              onToggleAuto={() => { logSent('auto', `${TERMS.auto} ${a.autoMode ? '끔' : '켬'}`); p.onUpdate(zone.id, { autoMode: !a.autoMode }); }}
+              onWaterAsk={() => setWaterAsk(true)}
+              onSetCrop={(id) => p.onSetCrop(zone.id, id)}
+              onApply={(name, u) => { logSent('preset', `프리셋 · ${name}`); p.onUpdate(zone.id, u); }}
+              presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null} />
+          </main>
+          ) : (
           <main className="dk-main">
-            {view === 'cube'
-              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => setDrawer(true)} crops={p.crops} canControl={p.canControl} onSetCrop={(id) => p.onSetCrop(zone.id, id)}
-                quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => setDrawer(true)} camera={camera} onCamera={() => setCamera((v) => !v)} />} />
+            {view === 'status'
+              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => goControl()} crops={p.crops} canControl={p.canControl} onSetCrop={(id) => p.onSetCrop(zone.id, id)}
+                quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => goControl()} camera={camera} onCamera={() => setCamera((v) => !v)} />} />
               : <Analysis zone={zone} m={m} />}
             <aside className="dk-cards">
               {/* 2026-12-02 사용자 결정: 식물을 아직 안 정한 큐브만, 생육 추이 위에서 바로 고른다 */}
@@ -184,9 +218,11 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
                 </label>
               )}
               <TrendCard zone={zone} m={m} />
-              <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => setDrawer(true)} />
+              <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => goControl()} onHeat={() => goControl('heat')} auto={auto} now={p.now} devMode={p.devMode} canControl={p.canControl}
+                send={send} onWater={() => setWaterAsk(true)} />
             </aside>
           </main>
+          )}
         </div>
       </div>
       {waterAsk && (
@@ -196,25 +232,17 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
             <p>아래 물통의 물을 화분 밑 트레이로 올려요. 큐브 안 모든 화분에 함께 물이 가요.{zone.device?.pumpMaxMs ? ` 펌프는 최대 ${Math.round(zone.device.pumpMaxMs / 1000)}초 뒤 자동으로 멈춰요.` : ' 펌프는 정해진 시간이 지나면 자동으로 멈춰요.'}</p>
             <div className="dk-confirm-btns">
               <button type="button" className="dk-btn-ghost" onClick={() => setWaterAsk(false)}>취소</button>
-              <button type="button" className="dk-water" onClick={() => { setWaterAsk(false); setPending((prev) => ({ ...prev, water: { target: true, at: Date.now() } })); p.onStartIrrigation(zone.id); }}>물 주기</button>
+              <button type="button" className="dk-water" onClick={() => { setWaterAsk(false); startWater(); }}>물 주기</button>
             </div>
           </div>
         </div>
-      )}
-      {drawer && (
-        <Drawer zone={zone} a={a} canControl={p.canControl} crops={p.crops} cropAssigned={Boolean(zone.cropId)}
-          onClose={() => setDrawer(false)} send={send} pendState={pendState}
-          onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })}
-          onWater={() => { setPending((prev) => ({ ...prev, water: { target: true, at: Date.now() } })); p.onStartIrrigation(zone.id); }}
-          onSetCrop={(id) => p.onSetCrop(zone.id, id)}
-          onApply={(u) => p.onUpdate(zone.id, u)} presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null} />
       )}
     </div>
   );
 };
 
 // ---------- 상단 바 ----------
-const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | 'analysis'; onView: (v: 'cube' | 'analysis') => void; query: string; onQuery: (q: string) => void; onSearch: () => void }> = ({
+const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: CubeView; query: string; onQuery: (q: string) => void; onSearch: () => void }> = ({
   view, alertsCount, menu, userEmail, onEmergencyStop, canControl, zones, zone, onSelectZone,
 }) => {
   const logsHref = menu.find((x) => x.key === 'logs')?.to;
@@ -223,7 +251,7 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
     <span className="dk-logo" aria-label="스마트큐브"><Sprout aria-hidden="true" /></span>
     {/* 2026-12-03 사용자 결정: 기록 · 내 큐브 고르기는 왼쪽 메뉴로. 위에는 지금 화면 이름만. '분석' → '기록'(모바일 앱과 같은 이름) */}
     <div className="dk-tabs" aria-label="지금 화면">
-      <span className="dk-tab-link is-on" aria-current="page"><span className="dk-tab-dot" aria-hidden="true" />{view === 'analysis' ? '기록' : '내 큐브'}</span>
+      <span className="dk-tab-link is-on" aria-current="page"><span className="dk-tab-dot" aria-hidden="true" />{view === 'records' ? '기록' : view === 'control' ? '조작' : '내 큐브'}</span>
     </div>
     <div className="dk-top-right">
       {/* 2026-11-30 사용자 결정: 검색창 없앰 */}
@@ -248,33 +276,7 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: 'cube' | '
   );
 };
 
-// ---------- 왼쪽 아이콘 레일 (640px 미만에서는 하단 탭 바) ----------
-// 2026-11-30 사용자 결정: 평소엔 아이콘만, 마우스를 올리면 이름이 펼쳐진다(내용을 밀지 않고 위에 겹쳐서).
-// 2026-12-03: 내 큐브(집) · 기록을 맨 위에 두고, 그 아래 조작 · 기능 페이지로 바로 간다.
-const RAIL_ICON: Partial<Record<string, React.ElementType>> = {
-  growth: NotebookText, cells: Grid3x3, devices: Plug, logs: Bell, actuators: Bookmark, camera: ImageIcon, reports: FileText, 'notification-lab': Camera, 'notify-lab': FlaskConical, edge: Router,
-};
-const Rail: React.FC<{ view: 'cube' | 'analysis'; onView: (v: 'cube' | 'analysis') => void; items: AppMenuItem[]; onControls: () => void; devMode: boolean; onToggleDev: () => void; canSignOut: boolean; onSignOut: () => void }> = ({
-  view, onView, items, onControls, devMode, onToggleDev, canSignOut, onSignOut,
-}) => (
-  <nav className="dk-rail dk-rail-x" aria-label="주 메뉴">
-    <div className="dk-rail-in">
-      <button type="button" className={`dk-rail-btn ${view === 'cube' ? 'is-on' : ''}`} aria-current={view === 'cube' ? 'page' : undefined} onClick={() => onView('cube')}><Home aria-hidden="true" /><span>내 큐브</span></button>
-      <button type="button" className={`dk-rail-btn ${view === 'analysis' ? 'is-on' : ''}`} aria-current={view === 'analysis' ? 'page' : undefined} onClick={() => onView('analysis')}><LineChart aria-hidden="true" /><span>기록</span></button>
-      <span className="dk-rail-sep" aria-hidden="true" />
-      <button type="button" className="dk-rail-btn dk-rail-ctl" onClick={onControls}><SlidersHorizontal aria-hidden="true" /><span>조작</span></button>
-      <span className="dk-rail-sep" aria-hidden="true" />
-      {/* 알림 이력은 오른쪽 위 종 아이콘(확인할 알림 수 표시)에 있으므로 왼쪽 줄에서는 뺀다(2026-11-30 중복 정리) */}
-      {items.filter((x) => x.key !== 'logs').map((x) => {
-        const Icon = RAIL_ICON[x.key] ?? ChevronRight;
-        return <Link key={x.key} className="dk-rail-btn" to={x.to}><Icon aria-hidden="true" /><span>{x.label}</span></Link>;
-      })}
-      {/* 2026-12-02: 기능 페이지와 같은 개발자 도구 버튼(비밀번호가 설정돼 있으면 묻는다) */}
-      <button type="button" className={`dk-rail-btn dk-rail-dev ${devMode ? 'is-on' : ''}`} aria-pressed={devMode} onClick={onToggleDev} title={`개발자 도구 ${devMode ? '켜짐' : '꺼짐'}`}><Wrench aria-hidden="true" /><span>개발자 도구</span></button>
-      {canSignOut && <button type="button" className="dk-rail-btn dk-rail-out" onClick={onSignOut}><LogOut aria-hidden="true" /><span>로그아웃</span></button>}
-    </div>
-  </nav>
-);
+// ---------- 왼쪽 메뉴는 DeskRail.tsx (2026-12-07 E1: 기능 페이지와 한 벌) ----------
 
 // ---------- 히어로: 큐브 그림 + 돋보기 렌즈 + 콜아웃 ----------
 // 글씨 규칙(모바일 앱과 같음): 이름 12px 회색 / 값 20px 검정, 상태어는 값 옆 같은 줄. 범위 밖 값만 주황.
@@ -290,13 +292,13 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
   const lensUrl = useSnapshot(zone.id);
   const live = zone.live;
   const scene = { live, led: reportedOf(a, 'led') as number, inner: reportedOf(a, 'inner') as number, outer: reportedOf(a, 'outer') as number, pump: a.irrigationPump };
-  const sceneLabel = !live ? `${zone.code} 큐브 그림. 연결 끊김` : `${zone.code} 큐브 그림. 조명 ${scene.led > 0 ? `켜짐 ${scene.led}%` : '꺼짐'}, 순환팬 ${FAN_WORDS[scene.inner]}, 배기팬 ${FAN_WORDS[scene.outer]}, ${scene.pump ? '물 올리는 중' : '물 대기'}`;
+  const sceneLabel = !live ? `${zone.code} 큐브 그림. 연결 끊김` : `${zone.code} 큐브 그림. 조명 ${scene.led > 0 ? `켜짐 ${scene.led}%` : '꺼짐'}, 순환팬 ${FAN_WORDS[scene.inner]}, 환기팬 ${FAN_WORDS[scene.outer]}, ${scene.pump ? '물 올리는 중' : '물 대기'}${heatHumidParts(a).map((x) => `, ${x}`).join('')}`;
   const tempAir = m.temp.value === null && m.air.value === null ? '—'
     : isOffM(m.temp) ? withWord(m.temp, '°C') : isOffM(m.air) ? withWord(m.air, '%')
       : `${m.temp.value === null ? '—' : `${val(m.temp)}°C`} · ${m.air.value === null ? '—' : `${val(m.air)}%`}`;
   const callouts: Callout[] = [
     { key: 'light', label: '빛', value: withWord(m.light, ' klx'), warn: isOffM(m.light), dot: [cx(360), cy(190)], at: [250, 70], side: 'l', words: ['빛', '조도', '밝기'] },
-    { key: 'water', label: '급수', value: !live ? '—' : a.irrigationPump ? '물 올리는 중' : '저면관수 · 대기', dot: [cx(560), cy(1070)], at: [250, 580], side: 'l', words: ['급수', '물'] },
+    { key: 'water', label: '물 주기', value: !live ? '—' : a.irrigationPump ? '물 올리는 중' : '저면관수 · 대기', dot: [cx(560), cy(1070)], at: [250, 580], side: 'l', words: ['급수', '물'] },
     { key: 'air', label: '온도 · 습도', value: tempAir, warn: isOffM(m.temp) || isOffM(m.air), dot: [cx(1040), cy(450)], at: [848, 170], side: 'r', words: ['온도', '습도', '덥', '춥', '공기'] },
     { key: 'soil', label: '흙 촉촉함', value: withWord(m.soil, '%'), warn: isOffM(m.soil), dot: [cx(839), cy(648)], at: [848, 420], side: 'r', words: ['흙', '수분', '촉촉'] },
   ];
@@ -309,15 +311,21 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
       <div className="dk-hero-head">
         <div className="dk-hero-row">
           <h1 id="dk-hero-title">오늘의 {zone.cropId ? plant : "식물"} <span>컨디션</span></h1>
-          {/* 2026-12-02 사용자 요청: 자동 돌보기 켜짐/꺼짐을 한눈에. 누르면 조작 서랍 */}
+          {/* 2026-12-02 사용자 요청: 자동 돌보기 켜짐/꺼짐을 한눈에. 누르면 조작 화면(2026-12-07) */}
           <button type="button" className={`dk-auto-pill ${a.autoMode ? 'is-on' : ''}`} onClick={onPickCrop}
-            aria-label={`자동 돌보기 ${a.autoMode ? '켜짐' : '꺼짐'} · 조작 서랍 열기`}>
+            aria-label={`자동 돌보기 ${a.autoMode ? '켜짐' : '꺼짐'} · 조작 화면 열기`}>
             <Bot aria-hidden="true" />{a.autoMode ? <>자동 돌보기 <b>켜짐</b></> : <>직접 조작 중</>}
           </button>
+          {/* 2026-12-07(A1): 가열·가습이 켜져 있으면 제목 옆에 바로 보인다(밤에 자동으로 켜지는 히터) */}
+          {live && heatHumidParts(a).map((x) => (
+            <button key={x} type="button" className="dk-heat-chip" onClick={onPickCrop} aria-label={`${x} · 조작 화면 열기`}>
+              {x.startsWith(TERMS.heat) ? <Flame aria-hidden="true" /> : <CloudFog aria-hidden="true" />}{x}
+            </button>
+          ))}
         </div>
         <p>{subtitle}</p>
       </div>
-      {!live && <div className="dk-offline" role="alert"><WifiOff aria-hidden="true" />큐브와 연락이 끊겼어요 · 아래 숫자는 {ago ? `${ago} ` : ''}마지막으로 받은 값이에요</div>}
+      {!live && <div className="dk-offline" role="alert"><WifiOff aria-hidden="true" />{ago ? `큐브와 연락이 끊겼어요 · 아래 숫자는 ${ago} 마지막으로 받은 값이에요` : '큐브와 연락이 안 돼요 · 아직 받은 값이 없어요. 큐브 전원과 와이파이를 확인해 주세요'}</div>}
       {camera ? (
         <div className="dk-cam">
           <LiveCameraView cubeSn={zone.id} devMode={devMode} />
@@ -394,7 +402,7 @@ const QuickRow: React.FC<{ zone: ZoneConfig; a: ActuatorState; canControl: boole
   zone, a, canControl, send, pendState, onWater, onMore, camera, onCamera,
 }) => {
   const live = zone.live;
-  const lock = !live ? '큐브와 연락이 안 돼서 지금은 조작할 수 없어요.' : !canControl ? '보기 전용이에요. 큐브 주인만 조작할 수 있어요.' : a.autoMode ? '자동 돌보기 중이에요. 직접 조작하려면 조작 서랍에서 자동 돌보기를 꺼 주세요.' : null;
+  const lock = !live ? '큐브와 연락이 안 돼서 지금은 조작할 수 없어요.' : !canControl ? '보기 전용이에요. 큐브 주인만 조작할 수 있어요.' : a.autoMode ? '자동 돌보기 중이에요. 직접 조작하려면 조작 화면에서 자동 돌보기를 꺼 주세요.' : null;
   const led = reportedOf(a, 'led') as number;
   const outer = reportedOf(a, 'outer') as number;
   const lit = live && led > 0;
@@ -409,7 +417,7 @@ const QuickRow: React.FC<{ zone: ZoneConfig; a: ActuatorState; canControl: boole
           onClick={() => send('led', lit ? 0 : onLevel, lit ? { ledGrowLight: false, ledIntensity: 0 } : { ledGrowLight: true, ledIntensity: onLevel })} />
         <QBtn st={pendState('water')} lock={lock !== null} icon={Droplets} on={pumping} label={pumping ? '물 멈추기' : '물 주기'} small={sub('water', pumping ? '물 올리는 중' : '물통에서 트레이로')}
           onClick={() => (pumping ? send('water', false, { irrigationPump: false, nutrientValve: false }) : onWater())} />
-        <QBtn st={pendState('outer')} lock={lock !== null} icon={Wind} on={venting} label={venting ? '환기 끄기' : '환기 켜기'} small={sub('outer', venting ? `배기팬 ${FAN_WORDS[outer]}` : '지금 꺼짐')}
+        <QBtn st={pendState('outer')} lock={lock !== null} icon={Wind} on={venting} label={venting ? '환기 끄기' : '환기 켜기'} small={sub('outer', venting ? `${TERMS.outer} ${fanWord(outer)}` : '지금 꺼짐')}
           onClick={() => (venting ? send('outer', 0, { outerFan: false, outerFanSpeed: 0 }) : send('outer', 2, { outerFan: true, outerFanSpeed: 2 }))} />
         {/* 2026-11-26 미리보기: 바로하기 줄의 카메라 버튼. 누르면 큐브 그림 자리가 실시간 카메라로 바뀐다(잠금과 상관없이 볼 수 있음) */}
         <QBtn st={null} lock={false} icon={camera ? Box : Camera} on={camera} label={camera ? '그림 보기' : '카메라 보기'} small={camera ? '큐브 그림으로' : '실시간 영상'} onClick={onCamera} />
@@ -661,7 +669,11 @@ const TrendCard: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = 
 };
 
 // ---------- 오른쪽 카드 b: 큐브 상태 ----------
-const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; onOpen: () => void }> = ({ zone, a, m, ago, onOpen }) => {
+const StatusCard: React.FC<{
+  zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; onOpen: () => void; onHeat: () => void;
+  auto: AutoView | undefined; now: number; devMode: boolean; canControl: boolean;
+  send: (k: DeviceKey, target: number | boolean, updates: Partial<ActuatorState>) => void; onWater: () => void;
+}> = ({ zone, a, m, ago, onOpen, onHeat, auto, now, devMode, canControl, send, onWater }) => {
   // 2026-11-29 사용자 결정: 맨 위에 '현재 큐브 상태'를 문장으로 요약(제목 한 줄 + 설명 두세 문장), 아래에 숫자 칸 4개 + 흙 pH.
   //   pH 는 센서 값이 있을 때만 칸을 보여 준다(0~14 막대). 작물표에 pH 범위가 없으면 일반 기준 5.5~7.0.
   const live = zone.live;
@@ -689,7 +701,7 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
 
   // 설명: 숫자는 아래 칸에만 두고, 문장은 두 줄로 — ① 큐브 안 공기(흙이 괜찮으면 흙도) ② 장치가 하는 일
   const lines: string[] = [];
-  if (!live) lines.push('전원과 와이파이를 확인해 주세요.', `아래 숫자는 ${ago ? `${ago} ` : ''}마지막으로 받은 값이에요.`);
+  if (!live) lines.push('전원과 와이파이를 확인해 주세요.', ago ? `아래 숫자는 ${ago} 마지막으로 받은 값이에요.` : '아직 받은 값이 없어요.');
   else {
     if (m.temp.value !== null || m.air.value !== null) {
       // 둘 다 벗어나면 "조금 덥고 건조해요"처럼 이어 쓴다
@@ -699,20 +711,39 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
       lines.push(bad ? `큐브 안이 ${bad}.` : soilOk ? '큐브 안 공기도, 흙도 알맞아요.' : '큐브 안 공기는 알맞아요.');
     }
     const lightPart = led > 0 ? '조명은 켜져 있고' : '조명은 꺼져 있고';
-    const act = a.irrigationPump ? '물을 올리는 중이에요' : outer > 0 ? '환기 팬이 돌고 있어요' : inner > 0 ? '순환팬이 돌고 있어요' : '팬은 쉬고 있어요';
-    lines.push(`${lightPart} ${act}${a.autoMode ? ' · 자동 돌보기 중' : ''}.`);
+    const act = a.irrigationPump ? '물을 올리는 중이에요' : outer > 0 ? '환기팬이 돌고 있어요' : inner > 0 ? '순환팬이 돌고 있어요' : '팬은 쉬고 있어요';
+    const heatPart = heatHumidParts(a); // 2026-12-07(A1) 가열·가습도 요약에
+    const heatWords = heatPart.map((x) => (x.startsWith(TERMS.heat) ? `${x}로 데우는 중` : '가습 중'));
+    lines.push(`${lightPart} ${act}${heatWords.length ? ` · ${heatWords.join(' · ')}` : ''}${a.autoMode ? ' · 자동 돌보기 중' : ''}.`);
   }
+  // 2026-12-07(A4) 자동 돌보기가 지금 하는 일 한 줄(서버 /auto 판단 문장)
+  const al = live ? autoLine(auto, now, devMode) : null;
+  // 2026-12-07(A6) 문제 → 할 일 버튼(모바일 상태 탭과 같은 생각). 잠겨 있으면 이유만
+  const lock = !live ? null : !canControl ? '보기 전용이라 조작할 수 없어요.' : a.autoMode ? '자동 돌보기가 알아서 조절해요.' : null;
+  const todo: { say: string; label: string; run: () => void } | null = !live ? null
+    : lv(m.soil) === 'low' ? { say: '물을 주면 좋아요.', label: TERMS.water, run: onWater }
+      : (lv(m.temp) === 'high' || lv(m.air) === 'high') && outer === 0 ? { say: '환기하면 열기와 습기가 빠져요.', label: '환기 켜기', run: () => send('outer', 2, { outerFan: true, outerFanSpeed: 2 }) }
+        : lv(m.temp) === 'low' && a.heaterSupported && (a.heaterPower ?? 0) === 0 ? { say: '가열로 온도를 올릴 수 있어요.', label: '가열 조절 열기', run: onHeat }
+          : lv(m.light) === 'low' && led < 100 ? { say: '조명을 밝히면 빛이 늘어요.', label: '조명 100%', run: () => send('led', 100, { ledGrowLight: true, ledIntensity: 100 }) }
+            : null;
+  const hh = heatHumidValue(a);
   const pct = (v: number) => `${(Math.min(14, Math.max(0, v)) / 14) * 100}%`;
   return (
     <section className="dk-card dk-status" aria-labelledby="dk-status-title">
       <div className="dk-card-head">
         <h2 id="dk-status-title">큐브 상태 <span>· {live ? '실시간' : `연결 끊김${ago ? ` · ${ago} 값` : ''}`}</span></h2>
-        <button type="button" className="dk-open-ctl" onClick={onOpen} aria-label="조작 서랍 열기">조작<ArrowUpRight aria-hidden="true" /></button>
+        <button type="button" className="dk-open-ctl" onClick={onOpen} aria-label="조작 화면 열기">조작<ArrowUpRight aria-hidden="true" /></button>
       </div>
       <div className={`dk-sum ${!live ? 'is-off' : warn ? 'is-warn' : 'is-ok'}`} role="status">
         <b>{head}</b>
         <small>{lines.join(' ')}</small>
+        {todo && (
+          <span className="dk-todo">
+            {lock ? <em>{lock}</em> : <><em>{todo.say}</em><button type="button" onClick={todo.run}>{todo.label}</button></>}
+          </span>
+        )}
       </div>
+      {al && <p className="dk-autoline"><Bot aria-hidden="true" /><span><b>자동</b> {al.text}</span></p>}
       <div className={`dk-tiles ${live ? '' : 'is-stale'}`}>
         <div className={`dk-tile ${off(m.soil) ? 'is-warn' : ''}`}>
           <small>흙 촉촉함</small>
@@ -727,9 +758,15 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
           <b>{!live ? '—' : led > 0 ? `${led}%` : '꺼짐'}</b>
         </div>
         <div className="dk-tile">
-          <small>급수</small>
+          <small>물 주기</small>
           <b>{!live ? '—' : a.irrigationPump ? '물 주는 중' : '대기'}</b>
         </div>
+        {hh !== null && (
+          <div className={`dk-tile ${live && ((a.heaterPower ?? 0) > 0 || a.humidOn) ? 'is-active' : ''}`}>
+            <small>가열 · 가습</small>
+            <b>{live ? hh : '—'}</b>
+          </div>
+        )}
         {phV !== null && (
           <div className={`dk-tile dk-tile-ph ${phLv !== 'ok' ? 'is-warn' : ''}`} role="img" aria-label={`흙 pH ${phV.toFixed(1)}, 좋은 범위 ${phBand.min}~${phBand.max}`}>
             <div className="dk-ph-row"><small>흙 pH</small><b>{phV.toFixed(1)}</b></div>
@@ -745,21 +782,55 @@ const StatusCard: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<Metri
   );
 };
 
-// ---------- 조작 서랍 ----------
-const Drawer: React.FC<{
-  zone: ZoneConfig; a: ActuatorState; canControl: boolean; crops: CropProfile[]; cropAssigned: boolean;
-  onClose: () => void; send: (k: DeviceKey, target: number | boolean, updates: Partial<ActuatorState>) => void;
-  pendState: (k: DeviceKey) => 'waiting' | 'late' | null; onToggleAuto: () => void; onWater: () => void; onSetCrop: (id: string | null) => void;
-  onApply: (u: Partial<ActuatorState>) => void; presetsHref: string | null;
-}> = ({ zone, a, canControl, crops, cropAssigned, onClose, send, pendState, onToggleAuto, onWater, onSetCrop, onApply, presetsHref }) => {
+// 2026-12-07(A3) 가열·가습 설명 줄과 직접 조작 안내
+const DeviceInfoView: React.FC<{ info: DeviceInfo; live: boolean }> = ({ info, live }) => (
+  <>
+    {live && info.lines.length > 0 && <ul className="dk-ctl-info">{info.lines.map((l) => <li key={l}>{l}</li>)}</ul>}
+    {info.note && <p className="dk-ctl-note">{info.note}</p>}
+  </>
+);
+
+// ---------- 조작 화면 (2026-12-07 E3: 오른쪽 서랍 → 메인 영역 페이지 …/control) ----------
+// 위: 자동 돌보기 · 잠긴 이유 · 자동 판단 한 줄. 왼쪽: 장치 카드(가열·가습은 장치가 보고할 때만). 오른쪽: 지금 값 · 최근 조작 · 프리셋.
+// 한 번에 끝나는 조작(조명 켜기 · 물 주기 · 환기)은 상태 화면 아래 줄에 그대로 있다.
+interface SentItem { key: string; at: number; text: string; k: DeviceKey | null; target: number | boolean | null }
+
+function sentText(k: DeviceKey, t: number | boolean): string {
+  if (k === 'led') return `${TERMS.light} ${Number(t) > 0 ? `${t}%` : '끔'}`;
+  if (k === 'inner') return `${TERMS.inner} ${fanWord(Number(t))}`;
+  if (k === 'outer') return `${TERMS.outer} ${fanWord(Number(t))}`;
+  if (k === 'heat') return `${TERMS.heat} ${Number(t) > 0 ? `${t}%` : '끔'}`;
+  if (k === 'humid') return `${TERMS.humid} ${t ? '켬' : '끔'}`;
+  return t ? `${TERMS.water} 시작` : `${TERMS.water} 멈춤`;
+}
+
+const Pend: React.FC<{ k: DeviceKey; pendState: (k: DeviceKey) => 'waiting' | 'late' | null }> = ({ k, pendState }) => {
+  const s = pendState(k);
+  if (s === 'waiting') return <p className="dk-pend"><Loader2 className="dk-spin" aria-hidden="true" />장치 응답을 기다리는 중</p>;
+  if (s === 'late') return <p className="dk-pend is-late">장치가 아직 응답하지 않았어요 · 표시는 장치가 보고한 상태예요</p>;
+  return null;
+};
+
+const clock = (t: number) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+const ControlPage: React.FC<{
+  zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string;
+  auto: AutoView | undefined; now: number; devMode: boolean; canControl: boolean; crops: CropProfile[]; cropAssigned: boolean;
+  send: (k: DeviceKey, target: number | boolean, updates: Partial<ActuatorState>) => void;
+  pendState: (k: DeviceKey) => 'waiting' | 'late' | null; sent: SentItem[];
+  onToggleAuto: () => void; onWaterAsk: () => void; onSetCrop: (id: string | null) => void;
+  onApply: (name: string, u: Partial<ActuatorState>) => void; presetsHref: string | null;
+}> = ({ zone, a, m, ago, plant, subtitle, auto, now, devMode, canControl, crops, cropAssigned, send, pendState, sent, onToggleAuto, onWaterAsk, onSetCrop, onApply, presetsHref }) => {
+  // 2026-12-07(A2·A3): 가열·가습은 장치가 보고할 때만, 지금 온도·몇 분째·꺼진 이유·직접 조작 한도를 함께
+  const hi = heaterInfo(a, auto, now, { value: m.temp.value, min: m.temp.range?.min ?? null }, devMode);
+  const ui = humidInfo(a, auto, { value: m.air.value, max: m.air.range?.max ?? null }, devMode);
   // 2026-12-02 사용자 요청: 수동 조작에서 저장해 둔 환경(프리셋)을 그때그때 골라 적용
   const saved = (() => { try { return readPresets().filter((x) => x.zoneId === zone.id); } catch { return []; } })();
   const live = zone.live;
   const locked = !canControl || a.autoMode || !live;
-  const [led, setLed] = useState(a.ledGrowLight ? a.ledIntensity : 0);
-  const [dragging, setDragging] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const shownLed = a.ledGrowLight ? a.ledIntensity : 0;
+  const [led, setLed] = useState(shownLed);
+  const [dragging, setDragging] = useState(false);
   useEffect(() => { if (!dragging) setLed(shownLed); }, [shownLed, dragging]);
   // 2026-12-06 가열 슬라이더 · 가습 스위치(사용자). 표시는 장치가 보고한 값
   const shownHeat = a.heaterPower ?? 0;
@@ -767,123 +838,46 @@ const Drawer: React.FC<{
   const [heat, setHeat] = useState(shownHeat);
   const [heatDragging, setHeatDragging] = useState(false);
   useEffect(() => { if (!heatDragging) setHeat(shownHeat); }, [shownHeat, heatDragging]);
+
+  // '가열 조절 열기'(…/control#heat)로 오면 가열 칸을 보여 주고 잠깐 밝힌다
+  const loc = useLocation();
+  const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  const pumpMax = zone.device?.pumpMaxMs ? Math.round(zone.device.pumpMaxMs / 1000) : null;
-  const Pend: React.FC<{ k: DeviceKey }> = ({ k }) => {
-    const s = pendState(k);
-    if (s === 'waiting') return <p className="dk-pend"><Loader2 className="dk-spin" aria-hidden="true" />장치 응답을 기다리는 중</p>;
-    if (s === 'late') return <p className="dk-pend is-late">장치가 아직 응답하지 않았어요 · 표시는 장치가 보고한 상태예요</p>;
-    return null;
+    const id = loc.hash.replace('#', '');
+    if (!id) return undefined;
+    const el = document.getElementById(`dk-dev-${id}`);
+    if (!el) return undefined;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setFlash(id);
+    const t = window.setTimeout(() => setFlash(null), 1600);
+    return () => window.clearTimeout(t);
+  }, [loc.hash, hi.show]);
+
+  const note = !live ? (ago ? `큐브와 연락이 끊겼어요(마지막 값 ${ago}). 연결되면 조작할 수 있어요.` : '큐브와 연락이 안 돼요. 연결되면 조작할 수 있어요.')
+    : !canControl ? '보기 전용이에요. 큐브 주인만 조작할 수 있어요.'
+      : a.autoMode ? '자동 돌보기 중이에요. 직접 조작하려면 오른쪽 스위치로 끄세요. 아래 장치는 잠겨 있어요.'
+        : '누르면 큐브로 바로 보내요. 표시는 장치가 보고한 상태를 따라가요.';
+  const al = live ? autoLine(auto, now, devMode) : null;
+  const card = (id: string, extra = '') => `dk-card dk-dev ${extra} ${flash === id ? 'is-flash' : ''}`;
+  const metricRows: Array<{ m: Metric; unit: string }> = [{ m: m.temp, unit: '°C' }, { m: m.air, unit: '%' }, { m: m.soil, unit: '%' }, { m: m.light, unit: ' klx' }];
+  // 최근 조작: 장치마다 가장 최근 줄에만 지금 상태(응답 대기 · 늦음 · 반영됨)를 붙인다
+  const latestOf = new Map<string, number>();
+  sent.forEach((x, i) => { if (!latestOf.has(x.key)) latestOf.set(x.key, i); });
+  const stateOf = (x: SentItem, i: number): string | null => {
+    if (!x.k || latestOf.get(x.key) !== i) return null;
+    const st = pendState(x.k);
+    if (st === 'waiting') return '응답 기다리는 중';
+    if (st === 'late') return '응답 없음';
+    return x.target !== null && reportedOf(a, x.k) === x.target ? '반영됨' : null;
   };
+
   return (
-    <div className="dk-drawer-back" onClick={onClose}>
-      <aside className="dk-drawer" role="dialog" aria-modal="true" aria-labelledby="dk-drawer-title" onClick={(e) => e.stopPropagation()}>
-        <div className="dk-card-head">
-          <h2 id="dk-drawer-title">큐브 조작 <span>· 큐브 전체에 적용</span></h2>
-          <button type="button" className="dk-round" onClick={onClose} aria-label="닫기"><X aria-hidden="true" /></button>
+    <section className="dk-ctlpage" aria-labelledby="dk-ctlpage-title">
+      <header className="dk-ctlpage-head">
+        <div>
+          <h1 id="dk-ctlpage-title">조작 <span>· {zone.cropId ? plant : '식물 미설정'} · 큐브 전체에 적용</span></h1>
+          <p>{subtitle}</p>
         </div>
-        <p className="dk-drawer-note">
-          {!live ? '큐브와 연락이 안 돼요. 연결되면 조작할 수 있어요.'
-            : !canControl ? '보기 전용이에요. 큐브 주인만 조작할 수 있어요.'
-              : a.autoMode ? '자동 돌보기 중이에요. 직접 조작하려면 아래에서 끄세요.'
-                : '누르면 큐브로 바로 보내요. 표시는 장치가 보고한 상태를 따라가요.'}
-        </p>
-
-        <section className="dk-presets" aria-labelledby="dk-presets-title">
-          <div className="dk-presets-head">
-            <h3 id="dk-presets-title">프리셋으로 한 번에</h3>
-            {presetsHref && <Link to={presetsHref} className="dk-presets-more">저장 · 관리 <ChevronRight aria-hidden="true" /></Link>}
-          </div>
-          <div className="dk-presets-list">
-            {saved.map((x) => (
-              <button key={x.id} type="button" className={`dk-preset is-saved ${a.activePresetId === x.id ? 'is-on' : ''}`} disabled={locked} onClick={() => onApply(presetUpdates(x))}>
-                <b>{x.name}</b><small>저장한 설정</small>
-              </button>
-            ))}
-            {QUICK_PRESETS.map((x) => (
-              <button key={x.id} type="button" className={`dk-preset ${a.activePresetName === x.name && !a.activePresetId ? 'is-on' : ''}`} disabled={locked} onClick={() => onApply(x.updates)}>
-                <b>{x.name}</b><small>{x.desc}</small>
-              </button>
-            ))}
-          </div>
-          {saved.length === 0 && <p className="dk-presets-note">지금 상태를 프리셋 페이지에서 저장해 두면 여기서 바로 고를 수 있어요.</p>}
-        </section>
-
-        <fieldset className="dk-ctl" disabled={locked}>
-          <div className="dk-ctl-row">
-            <span className="dk-ctl-name"><Lightbulb aria-hidden="true" />조명 <b>{live ? (shownLed > 0 ? `켜짐 ${shownLed}%` : '꺼짐') : '—'}</b></span>
-            <button type="button" role="switch" aria-checked={shownLed > 0} className={`dk-switch ${shownLed > 0 ? 'is-on' : ''}`}
-              onClick={() => send('led', shownLed > 0 ? 0 : 70, shownLed > 0 ? { ledGrowLight: false, ledIntensity: 0 } : { ledGrowLight: true, ledIntensity: 70 })}>
-              <span aria-hidden="true" /><span className="sr-only">조명 {shownLed > 0 ? '끄기' : '켜기'}</span>
-            </button>
-          </div>
-          <label className="dk-slider">
-            <span>밝기 {led}%</span>
-            <input type="range" min="0" max="100" step="5" value={led}
-              onPointerDown={() => setDragging(true)}
-              onPointerUp={() => setDragging(false)}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setLed(v);
-                send('led', v, v > 0 ? { ledGrowLight: true, ledIntensity: v } : { ledGrowLight: false, ledIntensity: 0 });
-              }} />
-          </label>
-          <Pend k="led" />
-
-          {(['inner', 'outer'] as const).map((k) => {
-            const now = reportedOf(a, k) as number;
-            return (
-              <div key={k} className="dk-ctl-block">
-                <span className="dk-ctl-name">{k === 'inner' ? <Wind aria-hidden="true" /> : <Fan aria-hidden="true" />}{k === 'inner' ? '순환팬 · 안에서 돌려요' : '환기팬 · 밖으로 내보내요'} <b>{live ? FAN_WORDS[now] : '—'}</b></span>
-                <div className="dk-pills">
-                  {FAN_WORDS.map((w, n) => (
-                    <button key={w} type="button" aria-pressed={live && now === n} className={live && now === n ? 'is-on' : ''}
-                      onClick={() => send(k, n, k === 'inner' ? { innerFan: n > 0, innerFanSpeed: n } : { outerFan: n > 0, outerFanSpeed: n })}>{w}</button>
-                  ))}
-                </div>
-                <Pend k={k} />
-              </div>
-            );
-          })}
-
-          <div className="dk-ctl-block">
-            <span className="dk-ctl-name"><Flame aria-hidden="true" />가열 <b>{live ? (shownHeat > 0 ? `켜짐 ${shownHeat}%` : '꺼짐') : '—'}</b></span>
-            <label className="dk-slider">
-              <span>세기 {heat}%</span>
-              <input type="range" min="0" max="100" step="5" value={heat}
-                onPointerDown={() => setHeatDragging(true)}
-                onPointerUp={() => setHeatDragging(false)}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setHeat(v);
-                  send('heat', v, { heaterPower: v });
-                }} />
-            </label>
-            <Pend k="heat" />
-          </div>
-
-          <div className="dk-ctl-row">
-            <span className="dk-ctl-name"><CloudFog aria-hidden="true" />가습 <b>{live ? (shownHumid ? '켜짐' : '꺼짐') : '—'}</b></span>
-            <button type="button" role="switch" aria-checked={shownHumid} className={`dk-switch ${shownHumid ? 'is-on' : ''}`}
-              onClick={() => send('humid', !shownHumid, { humidOn: !shownHumid })}>
-              <span aria-hidden="true" /><span className="sr-only">가습 {shownHumid ? '끄기' : '켜기'}</span>
-            </button>
-          </div>
-          <Pend k="humid" />
-
-          <div className="dk-ctl-block">
-            <span className="dk-ctl-name"><Droplets aria-hidden="true" />물 주기 <b>{live ? (a.irrigationPump ? '물 주는 중' : '대기') : '—'}</b></span>
-            {a.irrigationPump && live
-              ? <button type="button" className="dk-water is-on" onClick={() => send('water', false, { irrigationPump: false, nutrientValve: false })}>물 주기 멈추기</button>
-              : <button type="button" className="dk-water" onClick={() => setConfirm(true)}>물 주기</button>}
-            <Pend k="water" />
-          </div>
-        </fieldset>
-
         <div className="dk-ctl-row dk-auto">
           <span className="dk-ctl-name"><Sun aria-hidden="true" />자동 돌보기 <b>{a.autoMode ? '켜짐' : '꺼짐'}</b></span>
           <button type="button" role="switch" aria-checked={a.autoMode} className={`dk-switch ${a.autoMode ? 'is-on' : ''}`}
@@ -892,26 +886,151 @@ const Drawer: React.FC<{
             <span aria-hidden="true" /><span className="sr-only">자동 돌보기 {a.autoMode ? '끄기' : '켜기'}</span>
           </button>
         </div>
-        {!cropAssigned && (
-          <label className="dk-crop">식물 고르기 (자동 돌보기와 좋아하는 범위에 쓰여요)
-            <select disabled={!canControl} defaultValue="" onChange={(e) => e.target.value && onSetCrop(e.target.value)}>
-              <option value="">골라 주세요</option>
-              {crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-        )}
+      </header>
+      <p className={`dk-ctlpage-note ${locked ? 'is-locked' : ''}`} role="status">{note}</p>
+      {al && <p className="dk-autoline"><Bot aria-hidden="true" /><span><b>자동</b> {al.text}</span></p>}
+      {!cropAssigned && (
+        <label className="dk-crop">식물 고르기 (자동 돌보기와 좋아하는 범위에 쓰여요)
+          <select disabled={!canControl} defaultValue="" onChange={(e) => e.target.value && onSetCrop(e.target.value)}>
+            <option value="">골라 주세요</option>
+            {crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+      )}
 
-        {confirm && (
-          <div className="dk-confirm" role="alertdialog" aria-modal="true" aria-labelledby="dk-confirm-title">
-            <h3 id="dk-confirm-title">물을 줄까요?</h3>
-            <p>아래 물통의 물을 화분 밑 트레이로 올려요. 큐브 안 모든 화분에 함께 물이 가요.{pumpMax ? ` 펌프는 최대 ${pumpMax}초 뒤 자동으로 멈춰요.` : ' 펌프는 정해진 시간이 지나면 자동으로 멈춰요.'}</p>
-            <div className="dk-confirm-btns">
-              <button type="button" className="dk-btn-ghost" onClick={() => setConfirm(false)}>취소</button>
-              <button type="button" className="dk-water" onClick={() => { setConfirm(false); onWater(); }}>물 주기</button>
+      <div className="dk-ctlpage-grid">
+        <fieldset className="dk-ctl dk-devgrid" disabled={locked} aria-label="장치 조작">
+          <div id="dk-dev-light" className={card('light')}>
+            <div className="dk-ctl-row">
+              <span className="dk-ctl-name"><Lightbulb aria-hidden="true" />{TERMS.light} <b>{live ? (shownLed > 0 ? `켜짐 ${shownLed}%` : '꺼짐') : '—'}</b></span>
+              <button type="button" role="switch" aria-checked={shownLed > 0} className={`dk-switch ${shownLed > 0 ? 'is-on' : ''}`}
+                onClick={() => send('led', shownLed > 0 ? 0 : 70, shownLed > 0 ? { ledGrowLight: false, ledIntensity: 0 } : { ledGrowLight: true, ledIntensity: 70 })}>
+                <span aria-hidden="true" /><span className="sr-only">조명 {shownLed > 0 ? '끄기' : '켜기'}</span>
+              </button>
             </div>
+            <p className="dk-dev-rel">지금 빛 {withWord(m.light, ' klx')}</p>
+            <label className="dk-slider">
+              <span>밝기 {led}%</span>
+              <input type="range" min="0" max="100" step="5" value={led}
+                onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)}
+                onPointerCancel={() => setDragging(false)} onBlur={() => setDragging(false)}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setLed(v);
+                  send('led', v, v > 0 ? { ledGrowLight: true, ledIntensity: v } : { ledGrowLight: false, ledIntensity: 0 });
+                }} />
+            </label>
+            <Pend k="led" pendState={pendState} />
           </div>
-        )}
-      </aside>
-    </div>
+
+          <div id="dk-dev-water" className={card('water')}>
+            <span className="dk-ctl-name"><Droplets aria-hidden="true" />{TERMS.water} <b>{live ? (a.irrigationPump ? '물 주는 중' : '대기') : '—'}</b></span>
+            <p className="dk-dev-rel">흙 촉촉함 {withWord(m.soil, '%')} · 좋아하는 범위 {m.soil.range.min}~{m.soil.range.max}%</p>
+            {a.irrigationPump && live
+              ? <button type="button" className="dk-water is-on" onClick={() => send('water', false, { irrigationPump: false, nutrientValve: false })}>물 주기 멈추기</button>
+              : <button type="button" className="dk-water" onClick={onWaterAsk}>물 주기</button>}
+            <Pend k="water" pendState={pendState} />
+          </div>
+
+          {(['inner', 'outer'] as const).map((k) => {
+            const lvl = reportedOf(a, k) as number;
+            return (
+              <div key={k} id={`dk-dev-${k}`} className={card(k)}>
+                <span className="dk-ctl-name">{k === 'inner' ? <Wind aria-hidden="true" /> : <Fan aria-hidden="true" />}{k === 'inner' ? TERMS.inner : TERMS.outer} <b>{live ? FAN_WORDS[lvl] : '—'}</b></span>
+                <p className="dk-dev-rel">{k === 'inner' ? '안에서 공기를 골고루 돌려요' : '밖으로 내보내요 · 덥거나 습할 때'} · 온도 {withWord(m.temp, '°C')} · 습도 {withWord(m.air, '%')}</p>
+                <div className="dk-pills">
+                  {FAN_WORDS.map((w, n) => (
+                    <button key={w} type="button" aria-pressed={live && lvl === n} className={live && lvl === n ? 'is-on' : ''}
+                      onClick={() => send(k, n, k === 'inner' ? { innerFan: n > 0, innerFanSpeed: n } : { outerFan: n > 0, outerFanSpeed: n })}>{w}</button>
+                  ))}
+                </div>
+                <Pend k={k} pendState={pendState} />
+              </div>
+            );
+          })}
+
+          {hi.show && (
+            <div id="dk-dev-heat" className={card('heat', 'is-wide')}>
+              <span className="dk-ctl-name"><Flame aria-hidden="true" />{TERMS.heat} <b>{live ? hi.state : '—'}</b></span>
+              <DeviceInfoView info={hi} live={live} />
+              <label className="dk-slider">
+                <span>세기 {heat}%</span>
+                <input type="range" min="0" max="100" step="5" value={heat}
+                  onPointerDown={() => setHeatDragging(true)} onPointerUp={() => setHeatDragging(false)}
+                  onPointerCancel={() => setHeatDragging(false)} onBlur={() => setHeatDragging(false)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setHeat(v);
+                    send('heat', v, { heaterPower: v });
+                  }} />
+              </label>
+              <Pend k="heat" pendState={pendState} />
+            </div>
+          )}
+
+          {ui.show && (
+            <div id="dk-dev-humid" className={card('humid', 'is-wide')}>
+              <div className="dk-ctl-row">
+                <span className="dk-ctl-name"><CloudFog aria-hidden="true" />{TERMS.humid} <b>{live ? ui.state : '—'}</b></span>
+                <button type="button" role="switch" aria-checked={shownHumid} className={`dk-switch ${shownHumid ? 'is-on' : ''}`}
+                  onClick={() => send('humid', !shownHumid, { humidOn: !shownHumid })}>
+                  <span aria-hidden="true" /><span className="sr-only">가습 {shownHumid ? '끄기' : '켜기'}</span>
+                </button>
+              </div>
+              <DeviceInfoView info={ui} live={live} />
+              <Pend k="humid" pendState={pendState} />
+            </div>
+          )}
+          {!hi.show && !ui.show && live && <p className="dk-ctl-note is-wide">이 큐브는 가열 · 가습 모듈이 없어요(제어기가 보고하지 않음).</p>}
+        </fieldset>
+
+        <aside className="dk-ctlpage-side">
+          <section className="dk-card dk-nowvals" aria-labelledby="dk-nowvals-title">
+            <h2 id="dk-nowvals-title">지금 값 <span>· {live ? '실시간' : `연결 끊김${ago ? ` · ${ago} 값` : ''}`}</span></h2>
+            <ul>
+              {metricRows.map(({ m: x, unit }) => (
+                <li key={x.key} className={live && isOffM(x) ? 'is-warn' : ''}>
+                  <small>{x.label}</small>
+                  <b>{x.value === null ? '—' : `${val(x)}${unit}`}</b>
+                  <em>{x.value === null ? '' : word(x)} · {x.range.min}~{x.range.max}{unit.trim()}</em>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="dk-card dk-recent" aria-labelledby="dk-recent-title">
+            <h2 id="dk-recent-title">최근 조작</h2>
+            {sent.length === 0 && !al && <p className="dk-presets-note">이 화면에서 보낸 조작이 여기에 쌓여요.</p>}
+            <ul>
+              {sent.map((x, i) => {
+                const st = stateOf(x, i);
+                return <li key={`${x.key}-${x.at}`}><time>{clock(x.at)}</time><span>{x.text}</span>{st && <em className={st === '응답 없음' ? 'is-late' : ''}>{st}</em>}</li>;
+              })}
+              {al && <li className="is-auto"><time>{al.at ? clock(al.at) : '—'}</time><span>자동 · {al.text}</span></li>}
+            </ul>
+          </section>
+
+          <section className="dk-card dk-presets" aria-labelledby="dk-presets-title">
+            <div className="dk-presets-head">
+              <h2 id="dk-presets-title">프리셋으로 한 번에</h2>
+              {presetsHref && <Link to={presetsHref} className="dk-presets-more">저장 · 관리 <ChevronRight aria-hidden="true" /></Link>}
+            </div>
+            <div className="dk-presets-list">
+              {saved.map((x) => (
+                <button key={x.id} type="button" className={`dk-preset is-saved ${a.activePresetId === x.id ? 'is-on' : ''}`} disabled={locked} onClick={() => onApply(x.name, presetUpdates(x))}>
+                  <b>{x.name}</b><small>저장한 설정</small>
+                </button>
+              ))}
+              {QUICK_PRESETS.map((x) => (
+                <button key={x.id} type="button" className={`dk-preset ${a.activePresetName === x.name && !a.activePresetId ? 'is-on' : ''}`} disabled={locked} onClick={() => onApply(x.name, x.updates)}>
+                  <b>{x.name}</b><small>{x.desc}</small>
+                </button>
+              ))}
+            </div>
+            {saved.length === 0 && <p className="dk-presets-note">지금 상태를 프리셋 페이지에서 저장해 두면 여기서 바로 고를 수 있어요.</p>}
+          </section>
+        </aside>
+      </div>
+    </section>
   );
 };

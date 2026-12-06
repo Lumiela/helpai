@@ -222,7 +222,7 @@ export const AlertsScreen: React.FC<{ ctx: Ctx; logs: NotificationLogItem[]; dev
         ))}
       </ul>
       <h2 className="a2-h2 a2-mt">지난 알림</h2>
-      {history.length === 0 ? <p className="a2-note">아직 지난 알림이 없어요. 급수 실패·누수·연결 끊김 같은 알림이 생기면 여기에 쌓여요.</p> : (
+      {history.length === 0 ? <p className="a2-note">아직 지난 알림이 없어요. 물 주기 실패·연결 끊김 같은 알림이 생기면 여기에 쌓여요.</p> : (
         <ul className="a2-history">
           {history.map((l) => (
             <li key={l.id} className={`a2-hist a2-hist-${l.severity}`}>
@@ -249,7 +249,7 @@ export const MenuSheet: React.FC<{ onClose: () => void; onSettings: () => void; 
       <div className="a2-row-between"><h3>메뉴</h3><button type="button" className="a2-round a2-round-sm" onClick={onClose} aria-label="닫기"><X aria-hidden="true" /></button></div>
       <button type="button" className="a2-menu-item" onClick={onSettings}><IconCircle icon={Settings} tone="soft" size="sm" />재배 설정<small>작물 · 시작일 · 목표 환경</small></button>
       {items.map((x) => <Link key={x.key} className="a2-menu-item" to={x.to}><IconCircle icon={ChevronRight} tone="soft" size="sm" />{x.label}<small>{x.sub}</small></Link>)}
-      <button type="button" className="a2-menu-item is-danger" onClick={onEmergencyStop} disabled={!canControl}><IconCircle icon={OctagonAlert} tone="warn" size="sm" />긴급 정지<small>조명·팬·급수를 모두 꺼요</small></button>
+      <button type="button" className="a2-menu-item is-danger" onClick={onEmergencyStop} disabled={!canControl}><IconCircle icon={OctagonAlert} tone="warn" size="sm" />긴급 정지<small>모든 큐브의 조명·팬·물 주기·가열·가습을 꺼요</small></button>
       {canSignOut && <button type="button" className="a2-menu-item" onClick={onSignOut}><IconCircle icon={LogOut} tone="soft" size="sm" />로그아웃</button>}
     </div>
   </div>

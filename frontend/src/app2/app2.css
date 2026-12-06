@@ -566,3 +566,10 @@
 .sc-ph-dot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--smartcube-interior-green); box-shadow: 0 0 0 2px #fff; }
 .sc-ph.is-warn .sc-ph-dot { background: #C9772B; }
 .sc-ph-scale { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: #7B857F; }
+
+/* 2026-12-07 UI/UX 보완: 가열·가습 배지, 자동 돌보기 한 줄, 가열·가습 설명 */
+.sc-badge.is-heat { background: #fff0e2; color: #8a4300; }
+.sc-autoline { margin: 8px 2px 0; font-size: 12.5px; line-height: 1.5; color: #55615a; }
+.sc-autoline b { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--a2-soft); font-size: 11.5px; color: #33413a; }
+.a2-info { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: #33413a; }
+.a2-info li::before { content: '· '; color: #9aa59f; }

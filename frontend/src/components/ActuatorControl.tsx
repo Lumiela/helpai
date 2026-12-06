@@ -4,6 +4,7 @@ import { EdgeNotice } from '../lib/agToolkit';
 import { PresetActions } from './PresetActions';
 import { DEFAULT_ACTUATOR } from '../lib/deviceMap';
 import { QUICK_PRESETS, presetUpdates, readPresets } from '../lib/presets';
+import { FAN_WORDS, TERMS } from '../lib/terms';
 
 interface ActuatorControlProps {
   zones: ZoneConfig[];
@@ -38,7 +39,7 @@ const SavedPresetList: React.FC<{ zone: ZoneConfig; activeId: string | null; onL
     <section aria-label="저장한 설정" className="panel p-4 space-y-3">
       <h3 className="text-base font-semibold text-ink-strong">저장한 설정</h3>
       {list.length === 0 ? (
-        <p className="text-sm text-ink-muted">아직 저장한 설정이 없어요. 위 '설정 저장'으로 지금 상태를 저장해 두면 여기와 대시보드 조작 서랍에서 바로 고를 수 있어요.</p>
+        <p className="text-sm text-ink-muted">아직 저장한 설정이 없어요. 위 '설정 저장'으로 지금 상태를 저장해 두면 여기와 조작 화면에서 바로 고를 수 있어요.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {list.map((x) => (
@@ -57,7 +58,7 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
   const [chosenZoneId, setSelectedZoneId] = useState<string>('');
   // 2026-12-04 사용자 "프리셋에서 장치를 조작하면 자동 제어가 꺼지는 문제는 해결해줘": 이 페이지는 큐브로 보내지 않는다.
   //   팬·조명·가습·온열·급수 칸은 저장할 값(draft)만 바꾸고 '설정 저장'이 그 값을 프리셋으로 저장한다.
-  //   처음 값 = 그 큐브의 지금 상태(칸을 고치기 전까지는 지금 상태를 따라감). 적용은 대시보드 조작 서랍·앱에서.
+  //   처음 값 = 그 큐브의 지금 상태(칸을 고치기 전까지는 지금 상태를 따라감). 적용은 조작 화면·앱에서.
   const [draft, setDraft] = useState<{ zoneId: string; values: ActuatorState } | null>(null);
   const activeZone = zones.find((z) => z.id === chosenZoneId) || zones[0];
   if (!activeZone) {
@@ -106,15 +107,15 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
       <section aria-label="기본 프리셋" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <button type="button" onClick={() => loadQuick('night')} className="panel p-4 text-left hover:bg-inset">
           <div className="text-sm font-semibold text-ink-strong">야간 모드</div>
-          <div className="text-sm text-ink-muted mt-1">배기팬 정지, LED 소등, 순환팬 1단</div>
+          <div className="text-sm text-ink-muted mt-1">{QUICK_PRESETS.find((q) => q.id === 'night')?.desc}</div>
         </button>
         <button type="button" onClick={() => loadQuick('vent')} className="panel p-4 text-left hover:bg-inset">
           <div className="text-sm font-semibold text-ink-strong">최대 환기</div>
-          <div className="text-sm text-ink-muted mt-1">배기팬과 순환팬 3단</div>
+          <div className="text-sm text-ink-muted mt-1">{QUICK_PRESETS.find((q) => q.id === 'vent')?.desc}</div>
         </button>
         <button type="button" onClick={() => loadQuick('light')} className="panel p-4 text-left hover:bg-inset">
           <div className="text-sm font-semibold text-ink-strong">최대 광량</div>
-          <div className="text-sm text-ink-muted mt-1">주간 모드, LED 100%</div>
+          <div className="text-sm text-ink-muted mt-1">{QUICK_PRESETS.find((q) => q.id === 'light')?.desc}</div>
         </button>
       </section>
 
@@ -125,10 +126,10 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
               팬
             </h3>
           </div>
-          <Row title="배기팬" desc="바깥 공기와 교환">
-            <div className="seg" role="group" aria-label="배기팬 단수">
+          <Row title={TERMS.outer} desc="바깥 공기와 바꿔요">
+            <div className="seg" role="group" aria-label={`${TERMS.outer} 세기`}>
               <button type="button" aria-pressed={!d.outerFan} onClick={() => edit({ outerFan: false, outerFanSpeed: 0 })}>
-                정지
+                {FAN_WORDS[0]}
               </button>
               {[1, 2, 3].map((n) => (
                 <button
@@ -137,15 +138,15 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
                   aria-pressed={d.outerFan && d.outerFanSpeed === n}
                   onClick={() => edit({ outerFan: true, outerFanSpeed: n })}
                 >
-                  {n}단
+                  {FAN_WORDS[n]}
                 </button>
               ))}
             </div>
           </Row>
-          <Row title="순환팬" desc="내부 온습도 편차 해소">
-            <div className="seg" role="group" aria-label="순환팬 단수">
+          <Row title={TERMS.inner} desc="큐브 안 공기를 고르게 섞어요">
+            <div className="seg" role="group" aria-label={`${TERMS.inner} 세기`}>
               <button type="button" aria-pressed={!d.innerFan} onClick={() => edit({ innerFan: false, innerFanSpeed: 0 })}>
-                정지
+                {FAN_WORDS[0]}
               </button>
               {[1, 2, 3].map((n) => (
                 <button
@@ -154,7 +155,7 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
                   aria-pressed={d.innerFan && d.innerFanSpeed === n}
                   onClick={() => edit({ innerFan: true, innerFanSpeed: n })}
                 >
-                  {n}단
+                  {FAN_WORDS[n]}
                 </button>
               ))}
             </div>
@@ -178,9 +179,9 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
           <div className="bg-surface border border-line rounded-lg px-3 py-2.5 space-y-2">
             <div className="flex justify-between text-sm">
               <label htmlFor="led-intensity" className="font-semibold text-ink">
-                LED 출력
+                밝기
               </label>
-              <span className="font-semibold text-ink-strong">{d.ledGrowLight ? `${d.ledIntensity}%` : '소등'}</span>
+              <span className="font-semibold text-ink-strong">{d.ledGrowLight ? `${d.ledIntensity}%` : '꺼짐'}</span>
             </div>
             <input
               id="led-intensity"
@@ -200,42 +201,25 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
 
         <section className="panel p-5 space-y-3" aria-labelledby="misc-title">
           <h3 id="misc-title" className="text-base font-semibold text-ink-strong">
-            가습, 온열, 급수
+            {TERMS.water} · {TERMS.auto}
           </h3>
-          {/* 2026-12-04 사용자 요청: 큐브에 없는 냉각·가온 댐퍼, CO₂ 공급을 빼고 가습 모듈 · 온열기로 바꿈 */}
+          {/* 2026-12-04 사용자 요청: 큐브에 없는 냉각·가온 댐퍼, CO₂ 공급을 빼고 가습 모듈 · 온열기로 바꿈
+              2026-12-07(B2): 가습·온열 줄은 화면 값만 바뀌고 큐브로 가지 않아(프리셋 저장 항목도 아님) 뺐다.
+              가열 · 가습은 대시보드 조작에서 직접 켠다(장치가 보고하는 큐브만). */}
           <button type="button" className="btn btn-secondary btn-sm" aria-pressed={a.autoMode}
             onClick={() => onUpdateActuator(selectedZoneId, { autoMode: !a.autoMode })}>
-            큐브 자동 제어 {a.autoMode ? '켜짐' : '꺼짐'}
+            {TERMS.auto} {a.autoMode ? '켜짐' : '꺼짐'}
           </button>
-          <p className="text-xs text-ink-muted">자동 제어를 켜면 서버가 큐브에 정한 작물의 범위로 배기팬·LED·온열기를 조절합니다. 작물은 큐브 상세에서 고릅니다.</p>
-          <Row title="가습 모듈" desc="큐브 안이 건조할 때 습도를 올려요">
-            <button
-              type="button"
-              aria-pressed={!!d.humidifier}
-              className="btn btn-secondary btn-sm"
-              onClick={() => edit({ humidifier: !d.humidifier })}
-            >
-              {d.humidifier ? '가습 중' : '정지'}
-            </button>
-          </Row>
-          <Row title="온열기" desc="큐브 안이 추울 때 온도를 올려요">
-            <button
-              type="button"
-              aria-pressed={d.heatingDamper}
-              className="btn btn-secondary btn-sm"
-              onClick={() => edit({ heatingDamper: !d.heatingDamper, coolingDamper: false })}
-            >
-              {d.heatingDamper ? '켜짐' : '정지'}
-            </button>
-          </Row>
-          <Row title="관수 펌프" desc="양액 급수">
+          <p className="text-xs text-ink-muted">{TERMS.auto}를 켜면 서버가 큐브에 정한 작물의 범위로 {TERMS.outer}·{TERMS.light}·{TERMS.heat}을 조절해요. 작물은 큐브 상세에서 골라요.</p>
+          <p className="text-xs text-ink-muted">{TERMS.heat} · {TERMS.humid}은 프리셋에 담기지 않아요. 대시보드의 조작 화면에서 켜 주세요.</p>
+          <Row title={TERMS.water} desc="양액을 올려요">
             <button
               type="button"
               aria-pressed={d.irrigationPump}
               className="btn btn-secondary btn-sm"
               onClick={() => edit({ irrigationPump: !d.irrigationPump, nutrientValve: !d.irrigationPump })}
             >
-              {d.irrigationPump ? '급수 중' : '정지'}
+              {d.irrigationPump ? '물 주는 중' : '꺼짐'}
             </button>
           </Row>
         </section>

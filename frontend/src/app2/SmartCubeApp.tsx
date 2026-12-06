@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft, ArrowUpRight, Bell, Camera, Droplets, Fan, Activity, LayoutGrid, Lightbulb, Loader2, Menu, OctagonAlert, Flame, CloudFog,
   Search, SlidersHorizontal, Wind, WifiOff, CircleAlert,
   Sprout,
 } from 'lucide-react';
 import type { ActuatorState, NotificationLogItem, ZoneConfig } from '../types/smartfarm';
-import type { CropProfile } from '../lib/backend';
+import type { AutoView, CropProfile } from '../lib/backend';
+import type { CubeView } from '../lib/routes';
+import { autoLine, heatHumidParts, heaterInfo, humidInfo, type DeviceInfo } from '../lib/heatInfo';
+import { TERMS } from '../lib/terms';
 import { DEFAULT_ACTUATOR, relativeTime } from '../lib/deviceMap';
 import { LiveCameraView } from '../components/LiveCameraView';
 import { EmptyCubes, type EmptyState } from '../components/EmptyCubes';
@@ -48,7 +51,10 @@ export interface SmartCubeAppProps {
   onSetCrop: (sn: string, cropId: string | null) => void;
   onEmergencyStop: () => void;
   routeSn?: string | null; // 주소의 큐브 번호(/i/<iid>/cubes/<sn>). 있으면 그 큐브 화면부터 연다(2026-12-04)
+  routeView?: CubeView; // 2026-12-07(E2) 주소의 화면 종류(…/records · …/control) — 그 탭부터 연다
+  onOpenCube?: (sn: string | null) => void; // 2026-12-07(E4) 연 큐브를 App 에 알린다(기능 페이지 아래 탭이 그 큐브로 간다)
   onAlertsSeen?: () => void; // 알림 탭이 보이는 동안 부른다 — 확인 안 한 서버 알림을 확인 처리(2026-12-04)
+  autos?: Record<string, AutoView>; // 2026-12-07 서버 자동 돌보기 상태(/auto) — 판단 문장 · 가열 기억
 }
 
 export type Tab = 'status' | 'control' | 'records' | 'alerts';
@@ -66,6 +72,8 @@ export interface Ctx {
   askWater: () => void;
   pend: (k: DeviceKey) => 'waiting' | 'late' | null;
   apply: (updates: Partial<ActuatorState>) => void; // 프리셋처럼 여러 장치를 한 번에
+  auto?: AutoView; // 2026-12-07
+  devMode: boolean;
 }
 
 // ---------- ?demo 체험 모드 ----------
@@ -97,6 +105,7 @@ export const SmartCubeApp: React.FC<SmartCubeAppProps> = (p) => {
       onStartIrrigation={(sn) => { later(sn, { irrigationPump: true }); later(sn, { irrigationPump: false }, DEMO_REPLY_MS + DEMO_WATER_MS); }}
       onEmergencyStop={() => p.zones.forEach((z) => later(z.id, {
         ledGrowLight: false, ledIntensity: 0, innerFan: false, innerFanSpeed: 0, outerFan: false, outerFanSpeed: 0, irrigationPump: false, nutrientValve: false, autoMode: false,
+        heaterPower: 0, humidOn: false,
       }))}
     />
   );
@@ -111,8 +120,11 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
   useEffect(() => {
     if (!p.routeSn) return;
     setOpen(p.routeSn);
-    setTab('status');
-  }, [p.routeSn]);
+    setTab(p.routeView === 'control' ? 'control' : p.routeView === 'records' ? 'records' : 'status');
+  }, [p.routeSn, p.routeView]);
+  const onOpenCube = useRef(p.onOpenCube);
+  onOpenCube.current = p.onOpenCube;
+  useEffect(() => { onOpenCube.current?.(open); }, [open]);
   // 알림 탭이 보이는 동안 확인 안 한 서버 알림을 확인 처리(새 알림이 들어와도). 2026-12-04 사용자 "알림 페이지를 본 것을 기준으로"
   const { onAlertsSeen } = p;
   useEffect(() => {
@@ -125,16 +137,7 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
   const [pending, setPending] = useState<PendingMap>({});
   const zone = (open && p.zones.find((z) => z.id === open)) || p.zones[0] || null;
   const a = zone ? p.reported[zone.id] ?? DEFAULT_ACTUATOR : DEFAULT_ACTUATOR;
-  // 2026-12-03: 기능 페이지 아래 메뉴의 '기록'(state.view = 'analysis')을 누르고 오면 첫 큐브의 기록 탭을 연다
-  const loc = useLocation();
-  const wantRecords = (loc.state as { view?: string } | null)?.view === 'analysis';
-  const firstId = p.zones[0]?.id ?? null;
-  useEffect(() => {
-    if (!wantRecords || !firstId) return;
-    setOpen(firstId);
-    setTab('records');
-    window.history.replaceState({ ...window.history.state, usr: null }, '');
-  }, [wantRecords, firstId]);
+  // 2026-12-07: 기능 페이지 아래 탭의 기록 · 조작은 큐브 주소(…/records · …/control)로 온다 — 위 routeView 가 탭을 정한다
 
   useEffect(() => { window.scrollTo(0, 0); }, [tab, open]);
   // 휴대폰 뒤로 가기 버튼으로도 목록으로 돌아오게
@@ -164,7 +167,7 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
     : !p.canControl ? '보기 전용이에요. 큐브 주인만 조작할 수 있어요.'
       : a.autoMode ? '자동 돌보기 중이에요. 직접 조작하려면 위의 자동 돌보기를 꺼 주세요.' : null;
   const ctx: Ctx = {
-    zone, a, m, crop, now: p.now, canControl: p.canControl, lockReason,
+    zone, a, m, crop, now: p.now, canControl: p.canControl, lockReason, auto: p.autos?.[zone.id], devMode: p.devMode,
     send: (k, target, updates) => { setPending((prev) => ({ ...prev, [k]: { target, at: Date.now() } })); p.onUpdate(zone.id, updates); },
     askWater: () => setWaterAsk(true),
     apply: (updates) => p.onUpdate(zone.id, updates),
@@ -177,6 +180,8 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
   const listAlertCount = unhandled;
   const pumpMax = zone.device?.pumpMaxMs ? Math.round(zone.device.pumpMaxMs / 1000) : null;
   const back = () => { if (window.history.state?.a2 === 'cube') window.history.back(); else setOpen(null); };
+  // 2026-12-07(B3): 긴급 정지 확인은 한 번만 — App 의 '전체 긴급 정지' 창(웹과 같은 창). 체험 모드는 서버가 없으니 이 화면의 시트로.
+  const askStop = () => (p.demo ? setStopAsk(true) : p.onEmergencyStop());
 
   return (
     <div className="a2-root">
@@ -188,10 +193,10 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
             onBell={() => { setOpen(zone.id); setTab('alerts'); }} onMenu={() => setMenu(true)} />
           : (
             <>
-              <CubeHeader ctx={ctx} alertCount={alertCount} onBack={back} onAlerts={() => setTab('alerts')} onStop={() => setStopAsk(true)} />
+              <CubeHeader ctx={ctx} alertCount={alertCount} onBack={back} onAlerts={() => setTab('alerts')} onStop={askStop} />
               {tab === 'status' && <StatusScreen ctx={ctx} devMode={p.devMode} onGo={setTab} />}
               {tab === 'control' && <ControlScreen ctx={ctx} cropAssigned={Boolean(zone.cropId)} onSettings={() => setSettings(true)} presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null}
-                onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })} onStop={() => setStopAsk(true)} />}
+                onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })} onStop={askStop} />}
               {tab === 'records' && <RecordsScreen ctx={ctx} />}
               {tab === 'alerts' && <AlertsScreen ctx={ctx} logs={p.logs} devMode={p.devMode} />}
             </>
@@ -199,7 +204,7 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
       </div>
       {open && <TabBar tab={tab} onTab={setTab} alertCount={alertCount} />}
       {menu && <MenuSheet onClose={() => setMenu(false)} onSettings={() => { setMenu(false); setSettings(true); }}
-        onEmergencyStop={() => { setMenu(false); setStopAsk(true); }} canControl={p.canControl}
+        onEmergencyStop={() => { setMenu(false); askStop(); }} canControl={p.canControl}
         items={p.menu} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />}
       {settings && <SettingsSheet ctx={ctx} crops={p.crops} onClose={() => setSettings(false)} onSetCrop={(id) => p.onSetCrop(zone.id, id)} />}
       {waterAsk && (
@@ -209,8 +214,8 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
           onOk={() => { setWaterAsk(false); setPending((prev) => ({ ...prev, water: { target: true, at: Date.now() } })); p.onStartIrrigation(zone.id); }} />
       )}
       {stopAsk && (
-        <ConfirmSheet title="모두 멈출까요?" ok="긴급 정지" danger
-          body={<p>조명·순환팬·배기팬·급수를 한 번에 꺼요. 자동 돌보기도 멈춰요. 다시 켜려면 조절 화면에서 하나씩 켜 주세요.</p>}
+        <ConfirmSheet title="모두 멈출까요? (체험)" ok="모두 끄기" danger
+          body={<p>모든 큐브 {p.zones.length}대의 {TERMS.light}·{TERMS.inner}·{TERMS.outer}·{TERMS.water}·{TERMS.heat}·{TERMS.humid}을 끄고, {TERMS.auto}도 꺼요. 체험 모드라 실제 큐브는 움직이지 않아요.</p>}
           onCancel={() => setStopAsk(false)}
           onOk={() => { setStopAsk(false); p.onEmergencyStop(); }} />
       )}
@@ -318,9 +323,9 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
     pump: a.irrigationPump,
   };
   const stateText = !scene.live ? '연결 끊김 · 지금 큐브 모습을 알 수 없어요'
-    : `조명 ${scene.led > 0 ? `켜짐 ${scene.led}%` : '꺼짐'} · 순환팬 ${FAN_WORDS[scene.inner]} · 배기팬 ${FAN_WORDS[scene.outer]} · ${scene.pump ? '물 올리는 중' : '물 대기'}`;
+    : `조명 ${scene.led > 0 ? `켜짐 ${scene.led}%` : '꺼짐'} · 순환팬 ${FAN_WORDS[scene.inner]} · 환기팬 ${FAN_WORDS[scene.outer]} · ${scene.pump ? '물 올리는 중' : '물 대기'}${heatHumidParts(a).map((x) => ` · ${x}`).join('')}`;
   const sceneLabel = `${zone.code} 큐브 그림. ${stateText}`;
-  const NAMES: Record<DeviceKey, string> = { led: '조명', water: '물 주기', inner: '순환팬', outer: '환기', heat: '가열', humid: '가습' };
+  const NAMES: Record<DeviceKey, string> = { led: TERMS.light, water: TERMS.water, inner: TERMS.inner, outer: TERMS.outer, heat: TERMS.heat, humid: TERMS.humid };
   const waits = (Object.keys(NAMES) as DeviceKey[]).map((k) => ({ k, st: ctx.pend(k) })).filter((x) => x.st);
   const lit = scene.led > 0;
   const venting = scene.outer > 0;
@@ -335,7 +340,10 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
         icon: Fan, title: '환기하기', sub: (isOff(m.temp) ? `온도가 ${word(m.temp)}` : `공기가 ${word(m.air)}`) + (a.outerFan ? ' · 지금 환기 중이에요' : ''),
         action: a.outerFan ? null : { label: '환기 켜기', run: () => ctx.send('outer', 2, { outerFan: true, outerFanSpeed: 2 }) },
       }
-        : { icon: Droplets, title: '물 주기', sub: `흙이 ${m.soil.range.min}% 아래로 내려가면`, action: null };
+        // 2026-12-07: 추우면 가열(가열 모듈이 있는 큐브만) — 조작 탭으로 보낸다(세기와 한도 안내가 거기에 있다)
+        : levelOf(m.temp.value, m.temp.range) === 'low' && a.heaterSupported && (a.heaterPower ?? 0) === 0
+          ? { icon: Flame, title: '가열하기', sub: `온도가 ${word(m.temp)}`, action: { label: '가열 조절', run: () => onGo('control') } }
+          : { icon: Droplets, title: '물 주기', sub: `흙이 ${m.soil.range.min}% 아래로 내려가면`, action: null };
   // 콜아웃 5개: 실제 값만, 없으면 "—", 범위 밖이면 주황 + 쉬운 말
   const v = (mm: Metric, unit: string) => (mm.value === null ? '—' : `${val(mm)}${unit}`);
   // 좁은 폰에서 아래 줄 값이 두 줄로 내려갈 때 '24.9°C · 61%' 나 '조금 더워요' 가운데서 끊기지 않게(숫자와 상태어 사이에서만 줄바꿈)
@@ -350,7 +358,7 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
     { key: 'camera', name: '카메라', value: '실시간 보기', onPick: () => setCamera(true) },
     { key: 'soil', name: '흙 촉촉함', value: m.soil.value === null ? '—' : `${val(m.soil)}% ${nb(word(m.soil))}`, warn: isOff(m.soil), onPick: () => onGo('control') },
     { key: 'air', name: '온도 · 습도', value: isOff(m.temp) ? `${v(m.temp, '°C')} ${nb(word(m.temp))}` : isOff(m.air) ? `${v(m.air, '%')} ${nb(word(m.air))}` : m.temp.value === null && m.air.value === null ? '—' : nb(`${v(m.temp, '°C')} · ${v(m.air, '%')}`), warn: isOff(m.temp) || isOff(m.air), onPick: () => onGo('control') },
-    { key: 'water', name: '급수', value: !zone.live ? '—' : scene.pump ? '물 올리는 중' : '대기', onPick: () => onGo('control') },
+    { key: 'water', name: TERMS.water, value: !zone.live ? '—' : scene.pump ? '물 올리는 중' : '대기', onPick: () => onGo('control') },
   ];
   return (
     <section className="a2-overview" aria-label="지금 상태">
@@ -366,8 +374,12 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
             <Camera aria-hidden="true" strokeWidth={1.6} />그림 보기
           </button>
         )}
-        {!camera && a.autoMode && zone.live && (
-          <div className="sc-badges is-row" aria-hidden="true"><span className="sc-badge is-auto">자동 돌보기 중</span></div>
+        {/* 2026-12-07(A1): 가열·가습이 켜져 있으면 그림 위 배지로 바로 보인다 */}
+        {!camera && zone.live && (a.autoMode || heatHumidParts(a).length > 0) && (
+          <div className="sc-badges is-row" aria-hidden="true">
+            {a.autoMode && <span className="sc-badge is-auto">자동 돌보기 중</span>}
+            {heatHumidParts(a).map((x) => <span key={x} className="sc-badge is-heat">{x}</span>)}
+          </div>
         )}
       </div>
       {!camera && <p className="sr-only" aria-live="polite">{stateText}</p>}
@@ -380,10 +392,11 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
           label={scene.pump ? '물 멈추기' : '물 주기'} sub={qSub('water', scene.pump ? '물 올리는 중' : '트레이로')}
           onClick={() => (scene.pump ? ctx.send('water', false, { irrigationPump: false, nutrientValve: false }) : ctx.askWater())} />
         <QuickBtn icon={Wind} on={venting} pend={pendOf('outer')} locked={ctx.lockReason !== null}
-          label={venting ? '환기 끄기' : '환기 켜기'} sub={qSub('outer', venting ? `배기팬 ${FAN_WORDS[scene.outer]}` : '지금 꺼짐')}
+          label={venting ? '환기 끄기' : '환기 켜기'} sub={qSub('outer', venting ? `${TERMS.outer} ${FAN_WORDS[scene.outer]}` : '지금 꺼짐')}
           onClick={() => (venting ? ctx.send('outer', 0, { outerFan: false, outerFanSpeed: 0 }) : ctx.send('outer', 2, { outerFan: true, outerFanSpeed: 2 }))} />
       </div>
       {ctx.lockReason && <p className="sc-lock">{ctx.lockReason}</p>}
+      {(() => { const al = zone.live ? autoLine(ctx.auto, ctx.now, ctx.devMode) : null; return al && <p className="sc-autoline"><b>자동</b> {al.text}</p>; })()}
 
       {/* 전체 상태 + 다음 할 일 (한 카드) */}
       <div className={`a2-card sc-summary ${o.pct === null ? 'is-none' : offList.length ? 'is-warn' : 'is-good'}`}>
@@ -436,6 +449,9 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
   const outer = reportedOf(a, 'outer') as number;
   const heat = reportedOf(a, 'heat') as number;      // 2026-12-06
   const humid = reportedOf(a, 'humid') as boolean;
+  // 2026-12-07(A2·A3): 가열·가습은 장치가 보고할 때만. 설명(지금 온도 · 몇 분째 · 꺼진 이유 · 직접 조작 한도)을 함께
+  const hi = heaterInfo(a, ctx.auto, ctx.now, { value: m.temp.value, min: m.temp.range?.min ?? null }, ctx.devMode);
+  const ui = humidInfo(a, ctx.auto, { value: m.air.value, max: m.air.range?.max ?? null }, ctx.devMode);
   const st = (on: string) => (zone.live ? on : '—');
   return (
     <section className="a2-screen ctl2" aria-labelledby="a2-ctl-title">
@@ -457,14 +473,16 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
 
       {ctx.lockReason && <p className="a2-lock"><CircleAlert aria-hidden="true" strokeWidth={1.6} />{ctx.lockReason}</p>}
 
-      <Presets ctx={ctx} href={presetsHref} />
+      <Device icon={Lightbulb} title={TERMS.light} state={st(led > 0 ? `켜짐 ${led}%` : '꺼짐')} on={zone.live && led > 0} pend={ctx.pend('led')}><LightItem ctx={ctx} /></Device>
+      <Device icon={Droplets} title={TERMS.water} state={st(a.irrigationPump ? '물 올리는 중' : `흙 ${word(m.soil)}`)} on={zone.live && a.irrigationPump} pend={ctx.pend('water')}><WaterItem ctx={ctx} /></Device>
+      <Device icon={Wind} title={TERMS.inner} state={st(FAN_WORDS[inner])} on={zone.live && inner > 0} pend={ctx.pend('inner')}><FanItem ctx={ctx} which="inner" /></Device>
+      <Device icon={Fan} title={TERMS.outer} state={st(FAN_WORDS[outer])} on={zone.live && outer > 0} pend={ctx.pend('outer')}><FanItem ctx={ctx} which="outer" /></Device>
+      {hi.show && <Device icon={Flame} title={TERMS.heat} state={st(heat > 0 ? `켜짐 ${heat}%` : '꺼짐')} on={zone.live && heat > 0} pend={ctx.pend('heat')}><HeatItem ctx={ctx} info={hi} /></Device>}
+      {ui.show && <Device icon={CloudFog} title={TERMS.humid} state={st(humid ? '켜짐' : '꺼짐')} on={zone.live && humid} pend={ctx.pend('humid')}><HumidItem ctx={ctx} info={ui} /></Device>}
+      {!hi.show && !ui.show && zone.live && <p className="a2-note">이 큐브는 가열 · 가습 모듈이 없어요(제어기가 보고하지 않음).</p>}
 
-      <Device icon={Lightbulb} title="조명" state={st(led > 0 ? `켜짐 ${led}%` : '꺼짐')} on={zone.live && led > 0} pend={ctx.pend('led')}><LightItem ctx={ctx} /></Device>
-      <Device icon={Droplets} title="물" state={st(a.irrigationPump ? '물 올리는 중' : `흙 ${word(m.soil)}`)} on={zone.live && a.irrigationPump} pend={ctx.pend('water')}><WaterItem ctx={ctx} /></Device>
-      <Device icon={Wind} title="바람 · 순환팬" state={st(FAN_WORDS[inner])} on={zone.live && inner > 0} pend={ctx.pend('inner')}><FanItem ctx={ctx} which="inner" /></Device>
-      <Device icon={Fan} title="환기 · 배기팬" state={st(FAN_WORDS[outer])} on={zone.live && outer > 0} pend={ctx.pend('outer')}><FanItem ctx={ctx} which="outer" /></Device>
-      <Device icon={Flame} title="가열" state={st(heat > 0 ? `켜짐 ${heat}%` : '꺼짐')} on={zone.live && heat > 0} pend={ctx.pend('heat')}><HeatItem ctx={ctx} /></Device>
-      <Device icon={CloudFog} title="가습" state={st(humid ? '켜짐' : '꺼짐')} on={zone.live && humid} pend={ctx.pend('humid')}><HumidItem ctx={ctx} /></Device>
+      {/* 2026-12-07: 프리셋은 장치 조작 아래(웹 조작 화면과 같은 순서) */}
+      <Presets ctx={ctx} href={presetsHref} />
 
       <button type="button" className="a2-stop-wide" onClick={onStop} disabled={!ctx.canControl}>
         <OctagonAlert aria-hidden="true" strokeWidth={1.8} />긴급 정지 · 모두 끄기
@@ -473,7 +491,7 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
   );
 };
 
-// 2026-12-03 웹 조작 서랍과 같은 '프리셋으로 한 번에': 저장한 설정(이 기기) + 기본 프리셋 3개
+// 2026-12-03 웹 조작 화면과 같은 '프리셋으로 한 번에': 저장한 설정(이 기기) + 기본 프리셋 3개
 const Presets: React.FC<{ ctx: Ctx; href: string | null }> = ({ ctx, href }) => {
   const { zone, a } = ctx;
   const saved = (() => { try { return readPresets().filter((x) => x.zoneId === zone.id); } catch { return []; } })();
@@ -577,26 +595,40 @@ const LightItem: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
 };
 
 // 2026-12-06 가열 슬라이더(사용자). 표시는 장치가 보고한 값
-const HeatItem: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
+// 2026-12-07(A3) 가열·가습 설명 줄과 직접 조작 안내
+const InfoLines: React.FC<{ ctx: Ctx; info: DeviceInfo }> = ({ ctx, info }) => (
+  <>
+    {ctx.zone.live && info.lines.length > 0 && <ul className="a2-info">{info.lines.map((l) => <li key={l}>{l}</li>)}</ul>}
+    {info.note && <p className="a2-note">{info.note}</p>}
+  </>
+);
+
+const HeatItem: React.FC<{ ctx: Ctx; info: DeviceInfo }> = ({ ctx, info }) => {
   const shown = reportedOf(ctx.a, 'heat') as number;
   const [heat, setHeat] = useState(shown);
   const [drag, setDrag] = useState(false);
   useEffect(() => { if (!drag) setHeat(shown); }, [shown, drag]);
   return (
-    <fieldset className="a2-ctl" disabled={ctx.lockReason !== null}>
-      <label className="a2-slider"><span>세기 {heat}%</span>
-        <input type="range" min="0" max="100" step="5" value={heat} onPointerDown={() => setDrag(true)} onPointerUp={() => setDrag(false)}
-          onChange={(e) => { const v = Number(e.target.value); setHeat(v); ctx.send('heat', v, { heaterPower: v }); }} />
-      </label>
-      <Pend ctx={ctx} k="heat" />
-    </fieldset>
+    <>
+      <InfoLines ctx={ctx} info={info} />
+      <fieldset className="a2-ctl" disabled={ctx.lockReason !== null}>
+        <label className="a2-slider"><span>세기 {heat}%</span>
+          <input type="range" min="0" max="100" step="5" value={heat} onPointerDown={() => setDrag(true)} onPointerUp={() => setDrag(false)}
+            onPointerCancel={() => setDrag(false)} onBlur={() => setDrag(false)}
+            onChange={(e) => { const v = Number(e.target.value); setHeat(v); ctx.send('heat', v, { heaterPower: v }); }} />
+        </label>
+        <Pend ctx={ctx} k="heat" />
+      </fieldset>
+    </>
   );
 };
 
 // 2026-12-06 가습 켜기·끄기(사용자)
-const HumidItem: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
+const HumidItem: React.FC<{ ctx: Ctx; info: DeviceInfo }> = ({ ctx, info }) => {
   const on = reportedOf(ctx.a, 'humid') as boolean;
   return (
+    <>
+    <InfoLines ctx={ctx} info={info} />
     <fieldset className="a2-ctl" disabled={ctx.lockReason !== null}>
       <div className="a2-row-between">
         <span>가습 {ctx.zone.live ? (on ? '켜짐' : '꺼짐') : '—'}</span>
@@ -607,6 +639,7 @@ const HumidItem: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
       </div>
       <Pend ctx={ctx} k="humid" />
     </fieldset>
+    </>
   );
 };
 

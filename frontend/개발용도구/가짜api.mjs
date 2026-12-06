@@ -5,9 +5,11 @@
 //          node 개발용도구/개발서버실행.mjs      api + vite 개발 서버(3000) 한 번에
 //   vite 개발 서버는 SMARTCUBE_API=http://127.0.0.1:8001 로 /api, /i/<iid>/api 를 여기로 넘긴다(vite.config.ts 의 proxy).
 //
-//   시연 모드  http://127.0.0.1:8001/mock/mode/<ok|warn|critical|offline>
+//   시연 모드  http://127.0.0.1:8001/mock/mode/<ok|warn|critical|cold|offline>  (cold = 온도가 낮아 자동 돌보기가 히터를 켬)
 //              ok=전부 범위 안 · warn=조도만 부족 · critical=온도·습도·조도·수분 동시 이탈 · offline=통신 끊김
 //   환경변수   MOCK_PORT(8001) MOCK_IID(jetson-01) MOCK_CUBES(CUBE001[,CUBE002…]) MOCK_FW(펌웨어 표시 문자열)
+//              (2026-12-07 UI 점검) MOCK_HEATER_CUBES(가열·가습 모듈이 있는 큐브, 기본 = 모든 큐브. 'none' = 없음)
+//              MOCK_HEATER_LIMIT_S(펌웨어가 히터를 스스로 끄는 연속 시간, 기본 600초 · 화면 시험엔 60 처럼 짧게)
 //
 //   설정 보드 장치 등록(2026-11-16, 계획서 edgeserver-JS/2026-11-16_설정보드장치등록_계획서) — 아래 "설정 보드 장치 등록" 절
 //              MOCK_HOST(127.0.0.1, 설정 보드 실기 시험 때 0.0.0.0) MOCK_AP_ADDR(192.168.4.1)
@@ -32,6 +34,12 @@ const IID = process.env.MOCK_IID ?? 'jetson-01';
 const INSTANCE_NAME = '헬피아이 스마트큐브';
 const CUBE_SNS = (process.env.MOCK_CUBES ?? 'CUBE001').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
 const FW = process.env.MOCK_FW ?? 'esp32_devkit_node 1.7.1';
+// 2026-12-07: 가열·가습(api 0.9.22, 제어기 cube-devkit-1.8.6~). 모듈이 없는 큐브는 heater·humid 를 보고하지 않고 명령도 무시한다(예전 펌웨어처럼).
+const HEATER_CUBES = (process.env.MOCK_HEATER_CUBES ?? '*').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+const hasHeater = (sn) => HEATER_CUBES.includes('*') || HEATER_CUBES.includes(sn);
+const HEATER_LIMIT_S = Number(process.env.MOCK_HEATER_LIMIT_S ?? 600); // 펌웨어 한도(12-06 실측 10분, 미확인)
+const HEATER_REST_S = 120; // api autoctl: 장치가 스스로 끈 뒤 쉼
+
 const CAM_FW = 'cube-cam-0.7.1';
 const API_VERSION = '0.7.2';
 const PUMP_MAX_MS = 30_000;
@@ -61,6 +69,7 @@ const SHIFT = {
   ok: { temperature: 0, humidity: 0, lux: 0, moisture_pct: 0 },
   warn: { temperature: 0, humidity: 0, lux: -4200, moisture_pct: 0 },
   critical: { temperature: 7.5, humidity: -24, lux: -6500, moisture_pct: -22 },
+  cold: { temperature: -7, humidity: 0, lux: 0, moisture_pct: 0 },
   offline: { temperature: 0, humidity: 0, lux: 0, moisture_pct: 0 },
 };
 const offline = () => MODE === 'offline';
@@ -89,7 +98,8 @@ function makeCube(sn, index) {
     session: `sess-${sn.toLowerCase()}-1`,
     seq: 42,
     ip: `192.168.0.${42 + index * 2}`,
-    outputs: { fan1: 100, fan2: 100, led1: 70, led2: 70, pump: false },
+    outputs: { fan1: 100, fan2: 100, led1: 70, led2: 70, pump: false, ...(hasHeater(sn) ? { heater: 0, humid: false } : {}) },
+    heat: { onAt: null, timer: null, restUntil: 0, limit: null, runs: [], want: null }, // 가열 기억(api autoctl device_view 흉내)
     pumpTimer: null,
     pumpBoostAt: 0,
     pumpBoost: 0,
@@ -182,7 +192,10 @@ function model(tMs, c, live = false) {
     const dt = tMs - c.pumpBoostAt;
     moisture += c.pumpBoost * (1 - Math.exp(-dt / 60e3)) * Math.exp(-dt / 1.44e7);
   }
-  return { temperature: r1(temperature), humidity: r1(humidity), lux: Math.round(lux), moisture_pct: r1(clamp(moisture, 3, 95)) };
+  // 2026-12-07: 실시간 값에 가열·가습 효과(가열 100 % = +3 ℃, 가습 = +8 %p)
+  const heatUp = live && c.outputs.heater ? 3 * (c.outputs.heater / 100) : 0;
+  const humidUp = live && c.outputs.humid ? 8 : 0;
+  return { temperature: r1(temperature + heatUp), humidity: r1(clamp(humidity + humidUp, 25, 97)), lux: Math.round(lux), moisture_pct: r1(clamp(moisture, 3, 95)) };
 }
 
 const rpm = (pct, t) => (pct > 0 ? Math.round(600 + pct * 18 + 25 * Math.sin(t / 7e3)) : 0);
@@ -204,6 +217,8 @@ function telemetry(c) {
     chip_temp: r1(47.5 + 0.8 * Math.sin(t / 5e4) + (o.fan1 + o.fan2) / 200),
     // 2026-12-03: 실제 큐브처럼 흙 pH(soil_ph)도 보낸다 → 큐브 상태 카드의 흙 pH 칸이 미리보기에도 보인다
     soil_rs485_ok: true, soil_ph: r1(6.2 + 0.15 * Math.sin(t / 6e4)),
+    // 2026-12-07: 가열·가습 모듈이 있는 큐브만 보고(제어기 1.8.6~)
+    ...(hasHeater(c.sn) ? { heater: o.heater ?? 0, humid: Boolean(o.humid) } : {}),
   };
 }
 
@@ -232,6 +247,37 @@ function stopPump(c) {
   c.outputs.pump = false;
 }
 
+// 가열 켬·끔 기록 + 펌웨어 연속 한도(HEATER_LIMIT_S) 흉내 — 한도가 지나면 장치가 스스로 끈다.
+function setHeater(c, pct) {
+  const h = c.heat;
+  const t = nowS();
+  if (pct > 0 && h.onAt === null) {
+    h.onAt = t;
+    h.limit = null;
+    clearTimeout(h.timer);
+    h.timer = setTimeout(() => {
+      if (!c.outputs.heater) return;
+      c.outputs.heater = 0;
+      h.runs.push([h.onAt, nowS()]);
+      h.onAt = null;
+      h.restUntil = nowS() + HEATER_REST_S;
+      h.limit = '장치가 끔';
+      log(`${c.sn} 가열 ${HEATER_LIMIT_S}초 지나 장치가 스스로 끔(펌웨어 한도 흉내)`);
+    }, HEATER_LIMIT_S * 1000);
+  } else if (pct === 0 && h.onAt !== null) {
+    clearTimeout(h.timer);
+    h.runs.push([h.onAt, t]);
+    h.onAt = null;
+  }
+}
+
+function heaterHourOnMin(c) {
+  const t = nowS();
+  const runs = [...c.heat.runs, ...(c.heat.onAt !== null ? [[c.heat.onAt, t]] : [])];
+  const s = runs.reduce((acc, [a, b]) => acc + Math.max(0, Math.min(b, t) - Math.max(a, t - 3600)), 0);
+  return Math.round((s / 60) * 10) / 10;
+}
+
 function applyControl(c, body) {
   const sent = {};
   for (const k of ['fan1', 'fan2', 'led1', 'led2']) {
@@ -244,7 +290,20 @@ function applyControl(c, body) {
     if (typeof body.pump !== 'boolean') return { sn: c.sn, seq: c.seq, sent: {}, result: 'invalid_fields' };
     sent.pump = body.pump;
   }
+  // 2026-12-07: 가열(0~100 %)·가습(bool). 모듈이 없는 큐브는 예전 펌웨어처럼 모르는 키를 조용히 무시한다.
+  if (hasHeater(c.sn)) {
+    if (body.heater !== undefined) {
+      const v = Number(body.heater);
+      if (!Number.isFinite(v) || v < 0 || v > 100) return { sn: c.sn, seq: c.seq, sent: {}, result: 'invalid_fields' };
+      sent.heater = Math.round(v);
+    }
+    if (body.humid !== undefined) {
+      if (typeof body.humid !== 'boolean') return { sn: c.sn, seq: c.seq, sent: {}, result: 'invalid_fields' };
+      sent.humid = body.humid;
+    }
+  }
   Object.assign(c.outputs, sent);
+  if (sent.heater !== undefined) setHeater(c, sent.heater);
   c.seq += 1;
   if (sent.pump === true && !c.pumpTimer) startPump(c);
   else if (sent.pump === false) stopPump(c);
@@ -255,6 +314,55 @@ function applyControl(c, body) {
 }
 
 // ── 자동 제어 ──
+function heaterView(c) {
+  const h = c.heat;
+  const t = nowS();
+  return {
+    want: h.want ?? (c.outputs.heater > 0), reported: (c.outputs.heater ?? 0) > 0, on_at: h.onAt,
+    rest_until: h.restUntil > t ? h.restUntil : null, hour_on_min: heaterHourOnMin(c), cap: false, limit: h.limit,
+  };
+}
+
+// 2026-12-07: 자동 돌보기의 히터 규칙 흉내(api autoctl._heater 요약) — 꺼짐이고 온도 < 최저 → 100 %, 켜짐이고 온도 ≥ 최저 + 1 → 끔,
+// 28 ℃ 이상 → 끔, 장치가 스스로 끈 뒤 쉬는 동안은 다시 켜지 않음. 10초마다.
+setInterval(() => {
+  for (const c of Object.values(cubes)) {
+    if (!c.auto.enabled || !hasHeater(c.sn) || c.pending || offline()) continue;
+    const crop = cropOf(c.crop_id);
+    if (!crop) continue;
+    const day = lightOn(minuteOf(Date.now()), crop);
+    const rg = day ? crop.temp_day : crop.temp_night;
+    const temp = model(Date.now(), c, true).temperature;
+    const on = (c.outputs.heater ?? 0) > 0;
+    const h = c.heat;
+    let want = on;
+    let rule = null;
+    if (h.limit === '장치가 끔' && h.restUntil > nowS()) {
+      want = false;
+      rule = `히터: 장치가 스스로 끔(펌웨어 한도로 보임) — ${Math.round(HEATER_REST_S / 60)}분 쉼, 다시 켜라고 보내지 않음`;
+    } else if (temp >= 28) {
+      want = false;
+      rule = `히터: 온도 ${temp}°C ≥ 상한 28°C — 끔`;
+    } else if (!on && temp < rg.min) {
+      want = true;
+      rule = `히터: 온도 ${temp}°C < 최저 ${rg.min}°C → 켬`;
+    } else if (on && temp >= rg.min + 1) {
+      want = false;
+      rule = `히터: 온도 ${temp}°C ≥ 최저 ${rg.min}°C + 1 → 끔`;
+    }
+    h.want = want;
+    if (rule) c.auto.heaterRule = rule;
+    if (want !== on) {
+      const pct = want ? 100 : 0;
+      c.outputs.heater = pct;
+      setHeater(c, pct);
+      c.seq += 1;
+      c.auto.last_action = { t: nowS(), sent: { heater: pct }, result: 'ok', rules: [rule], source: { heater: 'rules' } };
+      log(`${c.sn} 자동 돌보기 → 가열 ${pct}% (${rule})`);
+    }
+  }
+}, 10_000);
+
 function autoRules(crop, phase) {
   const t = phase === 'night' ? crop.temp_night : crop.temp_day;
   const h = phase === 'night' ? crop.humidity_night : crop.humidity_day;
@@ -296,7 +404,13 @@ function autoView(c) {
       paused: c.auto.paused, fails: 0, last_eval: enabled ? nowS() - 12 : null,
       last_action: enabled ? (c.auto.last_action ?? { t: nowS() - 90, sent: { fan1: 66 }, result: 'ok', rules: ['온도 상한 접근: 배기팬 2단'] }) : null,
       pump_count: c.auto.pump_count, pump_last_at: c.auto.pump_last_at,
+      // 2026-12-07: api 0.9.23 autoctl.view 와 같은 꼴 — 가열·가습 장치 기억(장치가 보고하는 큐브만), 명령 출처, Laya 답
+      source: enabled ? (c.auto.source ?? { fan: 'rules', led: 'rules', pump: 'rules', ...(hasHeater(c.sn) ? { heater: 'rules', humid: 'rules' } : {}) }) : {},
+      laya: null,
+      heater: hasHeater(c.sn) ? heaterView(c) : null,
+      humid: hasHeater(c.sn) ? { want: Boolean(c.outputs.humid), reported: Boolean(c.outputs.humid), on_at: null, rest_until: null, hour_on_min: 0, cap: false, limit: null } : null,
     };
+    if (enabled && hasHeater(c.sn) && c.auto.heaterRule) state.rules = [...state.rules, c.auto.heaterRule];
   }
   return { sn: c.sn, crop_id: c.crop_id, crop, crop_invalid: null, enabled, available: true, interval_s: 60, state };
 }

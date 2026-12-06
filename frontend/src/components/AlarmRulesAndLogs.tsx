@@ -21,7 +21,7 @@ const KIND_LABEL: Record<AlertKind, string> = {
   sensor_check: '센서 점검',
   out_of_range: '범위 이탈',
   plant_state: '식물 상태',
-  auto_control: '자동 제어',
+  auto_control: '자동 돌보기',
 };
 const KIND_ORDER: AlertKind[] = ['offline', 'sensor_check', 'out_of_range', 'plant_state', 'auto_control'];
 
