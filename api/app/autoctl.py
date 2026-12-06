@@ -65,6 +65,11 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
     범위 밖이면 Laya 그대로. 배기팬은 온도 · 습도가 모두 범위 안일 때. 건너뛴 답은 laya.target_skip · laya.heater.skipped 에.
   · 상태 조회 /auto 의 target 에 목표값 · 켠 항목 · 허용폭.
 
+배기팬 습도 하한 (0.9.29, helpai-decision docs/17 §11, AUTO_FAN_HUMID_FLOOR 기본 1)
+  · 습도 > 그때 최대면 배기팬을 33 % 아래로 두지 않는다. '온도 낮음 → 0' · Laya '끔' · '내림' 보다 먼저(덮으면 출처 rules,
+    laya.fan_floor 에 남김). 데이터 이상(laya-hold) · 온습도 값 없음일 때는 그대로 출력 유지.
+  · 까닭: 습기를 빼는 장치는 배기팬뿐이고, 팬 0 이면 흙 · 식물의 수분으로 5 분에 습도 +5 ~ 8 %p(12-07 실측).
+
 자동 제어 기록 (0.9.26, 대시보드 개발자 메뉴 '자동 제어 기록')
   · 큐브마다 최근 AUTO_LOG_KEEP(기본 200)건을 메모리 고리 버퍼에: 보낸 명령(시각 · 보낸 값 sent · 출처 source ·
     규칙 문장 rules · 그때 읽은 값 readings · 결과 result)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 ·
@@ -88,6 +93,8 @@ KST = timezone(timedelta(hours=9))
 INTERVAL_S = float(os.environ.get("AUTO_INTERVAL_SECONDS", "10") or "10")
 FAN_STEPS = (0, 33, 66, 100)
 TEMP_BAND = 1.0          # °C
+FAN_HUMID_FLOOR = os.environ.get("AUTO_FAN_HUMID_FLOOR", "1").strip() != "0"   # 0.9.29 습도 > 최대면 팬 하한(0 이면 0.9.28)
+FAN_FLOOR_IDX = 1        # 하한 단계 = FAN_STEPS[1] = 33 %
 HUM_BAND = 5.0           # %p
 FAN_HOLD_S = 120.0
 PUMP_PULSE_S = 5.0
@@ -385,6 +392,16 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             want, why = min(idx + 1, len(FAN_STEPS) - 1), "습도 목표 위(목표 %g %%)" % tgt["humidity"]
         elif idx > 0 and t_down_ok and h_down_ok:
             want, why = idx - 1, "목표로 돌아옴" if fan_tgt else "범위 안으로 돌아옴"
+        # 0.9.29 습도 하한: 습도 > 최대면 배기팬을 33 % 아래로 두지 않는다 — Laya · '온도 낮음 → 0' 보다 먼저.
+        # (12-07 01:27 · 01:47 · 02:14: 히터 쉼 2 분에 온도 < 최저 → 팬 0 → 5 분에 습도 79 %. 습기를 빼는 장치는 배기팬뿐)
+        if FAN_HUMID_FLOOR and h > hrng["max"] and want < FAN_FLOOR_IDX:
+            if use_laya:
+                out["source"]["fan"] = "rules"
+                out["laya"]["fan_floor"] = "습도 최대 초과 — Laya '%s' 대신 하한 %d %%" % (fa, FAN_STEPS[FAN_FLOOR_IDX])
+                use_laya = False
+            why = "습도 %g %% > 최대 %g %% — %d %% 아래로 안 내림%s" % (
+                h, hrng["max"], FAN_STEPS[FAN_FLOOR_IDX], " (%s 대신)" % why if why else "")
+            want = FAN_FLOOR_IDX
         if why:
             out["rules"].append("배기팬: " + why)
         if want != idx and applied and not held:
