@@ -39,7 +39,7 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
     습도 ≥ 85 % · 60분 온도 상승 > 2.5 ℃ → 끔.
   · 코드가 늘 지키는 것(강제 한도): 온도 없음 · 불가능 → 히터 끔. 온도 ≥ 28 ℃ → 히터 끔, 25 ℃ 아래로 내려와야 다시.
     연속 켬 히터 10분 → 2분 쉼, 가습 10분 → 5분 쉼(펌웨어 한도와 같게). 히터 지난 60분 켬 45분까지.
-    Laya 데이터 이상(확신 0.8 이상) → 히터 · 가습 끔(팬 · LED 의 '출력 유지'와 다름). HEATER_NIGHT=0 이면 야간 히터 끔.
+    Laya 데이터 이상(확신 0.8 이상) → 히터 · 가습 끔(팬 · LED 의 '출력 유지'와 다름). HEATER_NIGHT=0 이면 야간 히터 끔(기본 1 = 밤에도 제어, 0.9.24).
     보고 30초 끊김 → 히터 · 가습 끔 명령 한 번(펌프 펄스 끄기처럼 예외).
   · 재전송 고리 막기(docs/13 §4-4): 켬을 원하는데 장치가 켜졌다가 스스로 꺼졌으면(펌웨어 한도) 켬을 다시 보내지 않고
     그때부터 쉼으로 본다 — 15초마다 켬을 다시 보내 펌웨어 한도 타이머를 되살리지 않게.
@@ -88,7 +88,8 @@ def _env_f(name: str, default: float) -> float:
 # ── 히터 · 가습 (0.9.23, docs/13 §4 · 정답 기준 docs/12 §2 = Laya r5 가 배운 규칙) ──
 AUTO_HEATER = os.environ.get("AUTO_HEATER", "1").strip() != "0"     # 0 이면 히터는 자동 제어가 건드리지 않음
 AUTO_HUMID = os.environ.get("AUTO_HUMID", "1").strip() != "0"
-HEATER_NIGHT = os.environ.get("HEATER_NIGHT", "0").strip() == "1"   # 0 이면 야간(광주기 밖)에 히터 켬 안 함 · 켜져 있으면 끔
+HEATER_NIGHT = os.environ.get("HEATER_NIGHT", "1").strip() != "0"   # 0 이면 야간(광주기 밖)에 히터 켬 안 함 · 켜져 있으면 끔.
+# 0.9.24: 기본 1 — LED 를 끄는 밤에도 온습도 제어는 한다(사용자 "led는 끄더라도 온습도 제어는 해야하지않나" → "바꿔서 push")
 HEATER_ON_PCT = int(_env_f("AUTO_HEATER_ON_PCT", 100))
 DEVICE_HOLD_S = 180.0              # 켬 · 끔 뒤 최소 유지 3 분 (features.DEVICE_MIN_HOLD_MIN)
 HEATER_OFF_ABOVE_MIN = 1.0         # 켬: 온도 < 그때 최저, 끔: 온도 ≥ 최저 + 1 ℃

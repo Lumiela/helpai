@@ -156,15 +156,17 @@ class HeaterLimitTests(unittest.TestCase):
         self.assertEqual(ev(hv(temperature=19.0), st, NOON + 700)["desired"]["heater"], 100)   # 일부가 60 분 밖으로
 
     def test_night_switch(self):
-        st = autoctl.new_state()
-        r = ev(hv(temperature=15.0), st, NIGHT)                               # 밤 최저 16
-        self.assertEqual(r["desired"]["heater"], 0)
-        self.assertEqual(st["heater"]["limit"], "야간 가동 꺼 둠(HEATER_NIGHT=0)")
-        st = autoctl.new_state()
-        ev(hv(temperature=19.0), st, NIGHT - 3600 * 2)                        # 21:30 켬
-        self.assertEqual(ev(hv(temperature=19.0, heater=100), st, NIGHT)["desired"]["heater"], 0)    # 밤이 되면 끔
-        with Patch(autoctl, HEATER_NIGHT=True):
-            self.assertEqual(ev(hv(temperature=15.0), autoctl.new_state(), NIGHT)["desired"]["heater"], 100)
+        self.assertTrue(autoctl.HEATER_NIGHT)                                 # 0.9.24 기본: 밤에도 제어
+        self.assertEqual(ev(hv(temperature=15.0), autoctl.new_state(), NIGHT)["desired"]["heater"], 100)   # 밤 최저 16
+        self.assertEqual(ev(hv(temperature=17.0), autoctl.new_state(), NIGHT)["desired"]["heater"], 0)     # 밤 범위 안
+        with Patch(autoctl, HEATER_NIGHT=False):
+            st = autoctl.new_state()
+            r = ev(hv(temperature=15.0), st, NIGHT)
+            self.assertEqual(r["desired"]["heater"], 0)
+            self.assertEqual(st["heater"]["limit"], "야간 가동 꺼 둠(HEATER_NIGHT=0)")
+            st = autoctl.new_state()
+            ev(hv(temperature=19.0), st, NIGHT - 3600 * 2)                    # 21:30 켬
+            self.assertEqual(ev(hv(temperature=19.0, heater=100), st, NIGHT)["desired"]["heater"], 0)    # 밤이 되면 끔
 
     def test_data_suspect_turns_devices_off_fan_led_hold(self):
         st = autoctl.new_state()
@@ -245,8 +247,9 @@ class HeaterLayaTests(unittest.TestCase):
             ev(hv(temperature=19.0), st)
             r = ev(hv(temperature=19.0, heater=100), st, NOON + 60, lay2(t=NOON + 50, heater="off", hc=0.99))
             self.assertEqual(r["desired"]["heater"], 100)                     # 최소 유지 3 분
-            self.assertEqual(ev(hv(temperature=15.0), autoctl.new_state(), NIGHT,
-                                lay2(t=NIGHT - 10, heater="on", hc=0.99))["desired"]["heater"], 0)   # 야간 꺼 둠
+            with Patch(autoctl, HEATER_NIGHT=False):
+                self.assertEqual(ev(hv(temperature=15.0), autoctl.new_state(), NIGHT,
+                                    lay2(t=NIGHT - 10, heater="on", hc=0.99))["desired"]["heater"], 0)   # 야간 꺼 둠
 
     def test_same_answer_changes_once(self):
         with Patch(laya, HEATER_ENABLED=True):
