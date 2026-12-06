@@ -51,10 +51,19 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
     문턱, 아래면 규칙. 우선순위 = 강제 한도 > 데이터 이상 끔 > 최소 유지 > Laya > 규칙. 같은 답으로는 한 번만 바꾼다.
     꺼 두면 답을 상태 조회(laya.heater · laya.humid)에 보여 주기만.
   · 기록: 명령의 source 에 heater · humid("rules" · "laya" · "limit"), rules 에 "히터: ..." 문장. /auto 의 last_action 에도.
+
+자동 제어 기록 (0.9.26, 대시보드 개발자 메뉴 '자동 제어 기록')
+  · 큐브마다 최근 AUTO_LOG_KEEP(기본 200)건을 메모리 고리 버퍼에: 보낸 명령(시각 · 보낸 값 sent · 출처 source ·
+    규칙 문장 rules · 그때 읽은 값 readings · 결과 result)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 ·
+    작물 바꿈 · 판정 시작 · 설정에서 꺼짐). GET /i/{iid}/cubes/{sn}/auto/log 가 최신 먼저 돌려준다.
+  · 판정 기억(_states)과 따로 둔다 — 끄기 · 사람 조작 · 다시 켜기가 기억을 버려도 기록은 남는다. 서버를 다시 시작하면
+    비므로 그 앞 이력은 Supabase audit(계정 칸 "auto")에서 본다.
 """
 import asyncio
 import os
+import threading
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional
 
@@ -87,6 +96,9 @@ def _env_f(name: str, default: float) -> float:
         return float(os.environ.get(name, "") or default)
     except ValueError:
         return default
+
+
+LOG_KEEP = max(1, int(_env_f("AUTO_LOG_KEEP", 200)))   # 0.9.26 큐브마다 남기는 자동 제어 기록 건수
 
 
 # ── 히터 · 가습 (0.9.23, docs/13 §4 · 정답 기준 docs/12 §2 = Laya r5 가 배운 규칙) ──
@@ -685,6 +697,52 @@ def set_logger(fn):
     _log = fn
 
 
+# ── 자동 제어 기록 (0.9.26) — 판정 기억과 따로(끄기 · 사람 조작 · 다시 켜기에도 남게) ──
+_records: Dict[str, deque] = {}
+_records_lock = threading.Lock()      # 송신은 이벤트 루프, 조회 라우트는 스레드 풀에서 돈다
+LOG_SINCE = time.time()               # 이 프로세스가 기록을 모으기 시작한 시각(서버 시작)
+
+EVENTS = {   # 사건 이름 → 기본 문장
+    "on": "자동 제어 켬",
+    "off": "자동 제어 끔",
+    "manual_off": "사람이 직접 조작해 자동 제어가 꺼짐",
+    "pause": "일시 정지",
+    "resume": "일시 정지 풀림(자동 제어 다시 켬)",
+    "crop": "작물 바꿈",
+    "start": "판정 시작",
+    "gone": "설정에서 자동 제어가 꺼진 것을 확인 — 판정 멈춤",
+}
+
+
+def _record(sn: str, entry: dict):
+    with _records_lock:
+        q = _records.get(sn)
+        if q is None or q.maxlen != LOG_KEEP:
+            q = _records[sn] = deque(q or (), maxlen=LOG_KEEP)
+        q.append(entry)
+
+
+def record_command(sn: str, now: float, sent: dict, result: str, rules: List[str], source: Optional[dict] = None,
+                   readings: Optional[dict] = None, kind: str = "command"):
+    """보낸 명령 한 건. kind = command(판정) · pulse_off(급수 펄스 끝) · stale_off(보고 끊김 끔)."""
+    _record(sn, {"t": now, "kind": kind, "sent": dict(sent), "result": result, "rules": list(rules or []),
+                 "source": dict(source) if source else None,
+                 "readings": {k: v for k, v in (readings or {}).items() if v is not None} or None})
+
+
+def note_event(sn: str, event: str, text: Optional[str] = None, now: Optional[float] = None):
+    """사건 한 건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 · 작물 바꿈 · 판정 시작 · 설정에서 꺼짐)."""
+    _record(sn, {"t": now or time.time(), "kind": "event", "event": event, "text": text or EVENTS.get(event, event)})
+
+
+def records(sn: str, limit: int = LOG_KEEP) -> List[dict]:
+    """최신 먼저 limit 건."""
+    with _records_lock:
+        items = list(_records.get(sn) or ())
+    items.reverse()
+    return items[:max(0, int(limit))]
+
+
 def bind(*, enabled: Callable, snapshot: Callable, send: Callable):
     """enabled() -> [(iid, sn, settings)], snapshot(sn) -> (values, status, values_at), send(iid, sn, body, extra) -> result."""
     _deps.update(enabled=enabled, snapshot=snapshot, send=send)
@@ -716,6 +774,8 @@ def view(sn: str) -> Optional[dict]:
     now = time.time()
     v["heater"] = device_view(st["heater"], now) if st["heater"]["reported"] is not None else None   # 0.9.23
     v["humid"] = device_view(st["humid"], now) if st["humid"]["reported"] is not None else None
+    v["desired"] = st.get("desired")      # 0.9.26 마지막 판정이 원한 출력(판단 안 했으면 None)
+    v["readings"] = st.get("readings")    # 0.9.26 그 판정이 읽은 값(장치 보고값 포함)
     return v
 
 
@@ -739,6 +799,8 @@ async def _send(iid: str, sn: str, st: dict, body: dict, res: dict, pump_start: 
         st["last_sent"], st["last_sent_at"], st["last_result"] = dict(body), now, result
         st["last_action"] = {"t": now, "sent": dict(body), "result": result, "rules": list(res["rules"]),
                              "source": res.get("source")}
+        record_command(sn, now, body, result, res["rules"], res.get("source"), res.get("readings"),
+                       kind=res.get("kind", "command"))
         if result == "ok":
             st["fails"] = 0
             st["next_try_at"] = 0.0
@@ -755,6 +817,7 @@ async def _send(iid: str, sn: str, st: dict, body: dict, res: dict, pump_start: 
             if st["fails"] >= FAIL_PAUSE_AFTER:
                 st["paused"] = "연속 %d회 실패(마지막: %s) — 자동 제어를 다시 켜면 재개" % (st["fails"], result)
                 _log("[auto] %s 일시 정지: %s" % (sn, st["paused"]))
+                note_event(sn, "pause", "일시 정지: " + st["paused"], now)
 
 
 async def _pulse_off(iid: str, sn: str, started_at: float):
@@ -778,6 +841,7 @@ async def _pulse_off(iid: str, sn: str, started_at: float):
             except Exception as e:   # noqa: BLE001
                 result = "error: %s" % (getattr(e, "detail", None) or str(e))[:100]
         st["last_action"] = {"t": time.time(), "sent": body, "result": result, "rules": res["rules"]}
+        record_command(sn, st["last_action"]["t"], body, result, res["rules"], {"pump": "rules"}, kind="pulse_off")
         if result == "ok":
             st["pump_until"] = 0.0
             return
@@ -812,7 +876,10 @@ def tick(now: Optional[float] = None) -> List[asyncio.Task]:
     for sn in list(_states):
         if sn not in enabled:
             _states.pop(sn, None)                     # 꺼진 큐브는 기억을 버린다(다시 켜면 처음부터)
+            note_event(sn, "gone", now=now)           # 라우트가 끈 큐브는 기억이 이미 없어 여기 오지 않는다
     for sn, (iid, s) in enabled.items():
+        if sn not in _states:                         # 서버 시작 · 켬 · 작물 바꿈 · 사람 조작 뒤 다시 켬 → 처음부터
+            note_event(sn, "start", "판정 시작(작물 %s, %g초마다)" % (s.get("crop_id"), INTERVAL_S), now)
         st = state(sn)
         prof = crops.profile(s.get("crop_id"))
         if prof is None:
@@ -829,7 +896,8 @@ def tick(now: Optional[float] = None) -> List[asyncio.Task]:
         res = evaluate(prof, values, status, age, st, now, True, lay, lay_why)   # 급수는 자동 제어에 포함
         res["crop"] = prof["id"]
         st.update(last_eval=now, rules=res["rules"], alerts=res["alerts"], phase=res["phase"],
-                  laya=res["laya"], source=res["source"])
+                  laya=res["laya"], source=res["source"],
+                  desired=res["desired"], readings=res["readings"])     # 0.9.26 화면의 원하는 값 ↔ 보고값
         stale = values is None or age is None or age > STALE_S
         if not stale:
             st["stale_off_at"] = None
@@ -839,7 +907,7 @@ def tick(now: Optional[float] = None) -> List[asyncio.Task]:
                 st["stale_off_at"] = now
                 off = {"phase": res["phase"], "rules": ["히터·가습: 보고가 %d초 넘게 없음 — 끔" % int(STALE_S)],
                        "readings": {}, "ranges": {}, "source": {k: "limit" for k in body}, "laya": res["laya"],
-                       "crop": prof["id"]}
+                       "crop": prof["id"], "kind": "stale_off"}
                 tasks.append(asyncio.get_running_loop().create_task(_send(iid, sn, st, body, off, False, now)))
             continue
         if res["desired"] is None or _lock(sn).locked():

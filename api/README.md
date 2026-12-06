@@ -521,3 +521,14 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거�
 - 상태 조회 `heater.dry`.
 - 시험: `tests/test_autoctl_heater.py` 에 10개(켬 · 끔 지점 · 이력 · 제습 끝 · 스위치 0 · 최대 − 1 상한 · 한도가 먼저 · Laya 끔 건너뜀 · 상태 조회). 전체 205개 통과.
 - 되돌리기: `HEATER_DRY=0`(compose 환경 변수) 또는 이미지 `smartcube-api:0.9.24-bak-auto-*`.
+
+## 0.9.26 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 자동 제어 기록 조회
+
+- 사용자: "지금 제어가 어떻게 돌아가는지, 제어 중인지 끝났는지 확인할 방법이 없다" → 개발자 메뉴에서 서버가 실행한 명령 기록을 웹으로. 지금까지 `/auto` 는 `last_action` 하나뿐이었다.
+- `app/autoctl.py`: 큐브마다 최근 `AUTO_LOG_KEEP`(기본 200)건 고리 버퍼(메모리). 판정 기억(`_states`)과 따로 두어 끄기 · 사람 조작 · 다시 켜기에도 남는다.
+  - 명령(`kind` = `command` 판정 · `pulse_off` 급수 펄스 끝 · `stale_off` 보고 끊김 끔): `t` · `sent`(보낸 값) · `source`(장치별 `rules` · `laya` · `laya-hold` · `limit`) · `rules`(규칙 문장) · `readings`(그때 읽은 값) · `result`(`ok` · `skipped` · `error: …` 등).
+  - 사건(`kind` = `event`, `event` · `text`): `on` 켬 · `off` 끔 · `manual_off` 사람 조작으로 꺼짐 · `pause` 연속 실패 일시 정지 · `resume` 일시 정지 뒤 다시 켬 · `crop` 작물 바꿈 · `start` 판정 시작(서버 시작 · 켬 뒤 첫 판정) · `gone` 라우트를 거치지 않고 꺼진 것을 판정 루프가 확인.
+- `GET /i/{iid}/cubes/{sn}/auto/log?limit=`(읽기 권한, 기본 100, 1~1000 · 버퍼 크기로 자름) → `{sn, keep, since, items}`(최신 먼저). `since` = 서버가 기록을 모으기 시작한 시각 — 그 앞은 Supabase `audit`(계정 칸 `auto`)에서 본다.
+- `/auto` 의 `state` 에 `desired`(마지막 판정이 원한 출력) · `readings`(그 판정이 읽은 값 · 장치 보고값)를 더함 — 화면의 '원하는 값 ↔ 보고값'.
+- 서버 원본 로그 파일(수집기 · plug-agent)은 내보내지 않는다(플러그 MAC 등).
+- 판정 규칙 · 송신은 바꾸지 않음. 시험 `tests/test_autoctl_log.py` 8개.

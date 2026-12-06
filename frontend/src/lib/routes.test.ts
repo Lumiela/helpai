@@ -44,6 +44,8 @@ test('탭 → 주소', () => {
 test('엣지 서버 주소 (2026-12-02)', () => {
   assert.deepEqual(parseInstanceRoute('/i/jetson-01/edge'), { iid: 'jetson-01', tab: 'edge', sn: null, known: true });
   assert.equal(pathForTab('jetson-01', 'edge'), '/i/jetson-01/edge');
+  assert.deepEqual(parseInstanceRoute('/i/jetson-01/auto-log'), { iid: 'jetson-01', tab: 'auto-log', sn: null, known: true }); // 2026-12-07
+  assert.equal(pathForTab('jetson-01', 'auto-log'), '/i/jetson-01/auto-log');
 });
 
 test('큐브 화면 종류 주소 (2026-12-07: 기록 · 조작 페이지)', () => {

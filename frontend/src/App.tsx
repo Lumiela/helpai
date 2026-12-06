@@ -4,6 +4,7 @@ import { DeskPageFrame } from './desk/DeskPageFrame';
 import { ActuatorControl } from './components/ActuatorControl';
 import { NotificationConsole } from './components/NotificationConsole';
 import { EdgeServerPanel } from './components/EdgeServerPanel';
+import { AutoControlLog } from './components/AutoControlLog';
 import { EdgeDevicesList } from './components/EdgeDevicesList';
 import { AlarmRulesAndLogs } from './components/AlarmRulesAndLogs';
 import { ActuatorState, EdgeDevice, NotificationLogItem, ZoneConfig } from './types/smartfarm';
@@ -243,7 +244,7 @@ export default function App() {
     }
     if (!devMode && (activeTab === 'notification-lab' || activeTab === 'reports' || activeTab === 'cells')) setActiveTab('overview');
     // 알림 API 테스트도 개발자 도구일 때만(꺼져 있으면 주소로 들어와도 Home 으로)
-    if ((activeTab === 'notify-lab' || activeTab === 'edge') && !devMode) setActiveTab('overview');
+    if ((activeTab === 'notify-lab' || activeTab === 'edge' || activeTab === 'auto-log') && !devMode) setActiveTab('overview');
   }, [devMode, activeTab, setActiveTab]);
 
   // 모르는 주소 조각(/i/x/nope)은 Home 으로 고쳐 쓴다
@@ -939,6 +940,9 @@ export default function App() {
 
         {/* 젯슨 엣지 서버(2026-12-02 사용자 결정: 대시보드 버튼으로도 켜고 끈다) */}
         {activeTab === 'edge' && devMode && authed && <EdgeServerPanel />}
+
+        {/* 자동 돌보기 기록(2026-12-07: 서버가 지금 어떻게 판단하고 무엇을 보냈는지, 개발자 도구) */}
+        {activeTab === 'auto-log' && devMode && authed && <AutoControlLog cubes={cubes} />}
       </div>
       {askDev && <DevUnlockDialog gate={DEV_GATE} hash={DEV_HASH} onUnlock={unlockDev} onClose={() => setAskDev(false)} />}
     </DeskPageFrame>

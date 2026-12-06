@@ -268,6 +268,51 @@ export interface AutoDeviceView {
   hour_on_min: number; // 지난 60분 동안 켜져 있던 분
   cap: boolean; // 온도 상한으로 꺼진 상태(내려올 때까지 다시 켜지 않음)
   limit: string | null; // 마지막으로 끈 한도 이유(예: '장치가 끔')
+  dry?: boolean; // 2026-12-07 api 0.9.25~ 히터 '제습 데움' 중(습도가 최대를 넘어 문턱을 올림). 예전 api 에는 없다
+}
+
+// 2026-12-07 api 0.9.26 마지막 판정이 원한 출력 · 그 판정이 읽은 값(장치 보고값 포함)
+export interface AutoDesired {
+  fan1: number;
+  led1: number;
+  pump: boolean;
+  heater?: number;
+  humid?: boolean;
+}
+
+export interface AutoReadings {
+  temperature?: number | null;
+  humidity?: number | null;
+  moisture_pct?: number | null;
+  lux?: number | null;
+  fan1?: number | null;
+  led1?: number | null;
+  pump?: boolean | null;
+  heater?: number | null;
+  humid?: boolean | null;
+}
+
+// 2026-12-07 api 0.9.26 GET /cubes/{sn}/auto/log — 서버 메모리 고리 버퍼(서버를 다시 시작하면 since 부터)
+export type AutoLogKind = 'command' | 'pulse_off' | 'stale_off' | 'event';
+export interface AutoLogItem {
+  t: number; // epoch 초
+  kind: AutoLogKind;
+  // 명령(kind ≠ event)
+  sent?: AutoAction['sent'];
+  result?: string;
+  rules?: string[];
+  source?: Record<string, string> | null;
+  readings?: AutoReadings | null;
+  // 사건(kind = event): on · off · manual_off · pause · resume · crop · start · gone
+  event?: string;
+  text?: string;
+}
+
+export interface AutoLog {
+  sn: string;
+  keep: number; // 큐브마다 남기는 건수
+  since: number; // 서버가 기록을 모으기 시작한 시각(epoch 초)
+  items: AutoLogItem[]; // 최신 먼저
 }
 
 export interface AutoState {
@@ -286,6 +331,9 @@ export interface AutoState {
   source?: Record<string, string> | null;
   heater?: AutoDeviceView | null;
   humid?: AutoDeviceView | null;
+  desired?: AutoDesired | null; // api 0.9.26~
+  readings?: AutoReadings | null; // api 0.9.26~
+  laya?: { connected: boolean; reason?: string | null; revision?: string; age?: number; suspect?: boolean } | null;
 }
 
 export interface AutoView {
@@ -901,6 +949,11 @@ export function getCrops() {
 
 export function getAuto(sn: string) {
   return request<AutoView>(`/cubes/${encodeURIComponent(sn)}/auto`);
+}
+
+// 2026-12-07 api 0.9.26 최근 자동 제어 기록(최신 먼저). 예전 api 는 404
+export function getAutoLog(sn: string, limit = 200) {
+  return request<AutoLog>(`/cubes/${encodeURIComponent(sn)}/auto/log?limit=${limit}`);
 }
 
 // 작물 배정. null 이면 해제(자동 제어도 꺼진다).
