@@ -58,8 +58,9 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
   · AUTO_TARGET_HUMID   가습: 습도 < 목표 − 3 %p(AUTO_TARGET_HUM_BAND) → 켬, ≥ 목표 → 끔.
                         배기팬: 습도 > 목표 + 3 %p 이고 온도 ≥ 최저 + 1 ℃ → 한 칸 올림, 습도 ≤ 목표면 내림 조건 충족.
   · AUTO_TARGET_TEMP    히터: 온도 < 목표 − 1 ℃(AUTO_TARGET_TEMP_BAND) → 켬, ≥ 목표(온도 상한 − 1 ℃ 넘지 않게) → 끔.
-                        기본 · 제습 기준보다 높을 때만. 배기팬: 온도 > 목표 + 1 ℃ → 올림, < 목표 − 1 ℃ → 내림(온도 우선),
-                        온도 ≤ 목표면 내림 조건 충족.
+                        기본 · 제습 기준보다 높을 때만. 배기팬: 온도 > 목표 + 1 ℃ → 올림, < 목표 − 1 ℃ → 내림,
+                        온도 ≤ 목표면 내림 조건 충족. 단 습도 > 목표 + 3 %p(습도 스위치 끔이면 최대 − 5 %p)면 온도 때문에
+                        내리지 않음(0.9.27b — 범위를 지키는 것이 목표보다 먼저).
   · 켠 항목은 값이 범위 안이면 Laya 답 대신 이 규칙(r3 · r5 는 범위 끝 규칙을 배움 — 다시 학습 없이 쓰려고, docs/17 §3).
     범위 밖이면 Laya 그대로. 배기팬은 온도 · 습도가 모두 범위 안일 때. 건너뛴 답은 laya.target_skip · laya.heater.skipped 에.
   · 상태 조회 /auto 의 target 에 목표값 · 켠 항목 · 허용폭.
@@ -352,6 +353,7 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             out["laya"].setdefault("target_skip", {})["fan"] = "범위 안 — 목표 추종 규칙"
         t_down_ok = t <= tgt["temp"] if tt_on else t <= trng["max"] - TEMP_BAND
         h_down_ok = h <= tgt["humidity"] if ht_on else h <= hrng["max"] - HUM_BAND
+        h_keep = tgt["humidity"] + TARGET_HUM_BAND if ht_on else hrng["max"] - HUM_BAND   # 이 위면 온도 때문에 팬을 내리지 않음
         if use_laya:
             out["source"]["fan"] = "laya"
             if fa == "off":
@@ -372,9 +374,11 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             want, why = min(idx + 1, len(FAN_STEPS) - 1), "습도 높음"
         elif h < hrng["min"]:
             want, why = 0, "습도 낮음"
-        elif tt_on and t < tgt["temp"] - TARGET_TEMP_BAND:      # 온도 우선: 목표보다 차면 습도가 높아도 내림
-            if idx > 0:
-                want, why = idx - 1, "온도 목표 아래(목표 %g ℃)" % tgt["temp"]
+        elif tt_on and t < tgt["temp"] - TARGET_TEMP_BAND:      # 온도 목표 아래 → 내림. 단 습도가 위쪽 끝 근처면 유지
+            if idx > 0 and h <= h_keep:                         # (0.9.27b: 범위를 지키는 것이 목표보다 먼저 — 12-07 01:55
+                want, why = idx - 1, "온도 목표 아래(목표 %g ℃)" % tgt["temp"]   #  운영에서 내림 → 습도 범위 밖 → 올림 반복)
+            elif idx > 0:
+                why = "온도 목표 아래지만 습도 %g %% > %g %% — 유지" % (h, h_keep)
         elif tt_on and t > tgt["temp"] + TARGET_TEMP_BAND:
             want, why = min(idx + 1, len(FAN_STEPS) - 1), "온도 목표 위(목표 %g ℃)" % tgt["temp"]
         elif ht_on and h > tgt["humidity"] + TARGET_HUM_BAND and t >= trng["min"] + TEMP_BAND:

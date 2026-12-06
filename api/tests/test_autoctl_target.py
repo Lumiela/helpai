@@ -123,12 +123,18 @@ class FanTargetTests(unittest.TestCase):
             self.assertEqual(r["desired"]["fan1"], 0)
             self.assertIn("배기팬: 목표로 돌아옴", r["rules"])
 
-    def test_temp_priority_over_humidity(self):
+    def test_temp_below_target_steps_down_unless_humid_near_top(self):
         with Patch(autoctl, TARGET_TEMP=True, TARGET_HUMID=True):
             st = autoctl.new_state()
-            r = ev(tele(fan1=33, temperature=21.5, humidity=78.0), st)          # 차고 습함 → 온도 우선 내림
+            r = ev(tele(fan1=33, temperature=21.5, humidity=72.0), st)          # 차고 습도 ≤ 목표 + 3 → 내림
             self.assertEqual(r["desired"]["fan1"], 0)
             self.assertIn("배기팬: 온도 목표 아래(목표 23 ℃)", r["rules"])
+            r = ev(tele(fan1=33, temperature=21.5, humidity=78.0), autoctl.new_state())   # 습도 위쪽 끝 근처 → 유지
+            self.assertEqual(r["desired"]["fan1"], 33)
+            self.assertTrue(any(x.startswith("배기팬: 온도 목표 아래지만 습도 78") for x in r["rules"]))
+        with Patch(autoctl, TARGET_TEMP=True):                                  # 습도 스위치 끔: 최대 − 5 = 75 기준
+            self.assertEqual(ev(tele(fan1=33, temperature=21.5, humidity=76.0), autoctl.new_state())["desired"]["fan1"], 33)
+            self.assertEqual(ev(tele(fan1=33, temperature=21.5, humidity=74.0), autoctl.new_state())["desired"]["fan1"], 0)
 
     def test_humidity_above_target_raises(self):
         with Patch(autoctl, TARGET_HUMID=True):
