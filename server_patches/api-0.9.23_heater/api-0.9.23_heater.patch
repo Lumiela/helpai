@@ -1,0 +1,886 @@
+diff --git a/api/README.md b/api/README.md
+index e3d0be4..1931a8a 100644
+--- a/api/README.md
++++ b/api/README.md
+@@ -491,3 +491,18 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거
+ - 사용자 "kind=data로 기록": 장치 대시보드 '자동 추가 필드' 행이 kind=data 만 보므로. 위 0.9.11 의 `kind=plug`·필드 이름은 이것으로 바뀜 → `kind=data`, `plug_output`·`plug_apower`·`plug_voltage`·`plug_current`·`plug_freq`·`plug_temperature`·`plug_aenergy`·`plug_online`·`plug_estop`·`plug_estop_enforced`·`plug_ap_reset`. 네이버 작업일지 §74.
+ - 조회 예: `… r.cube == "CUBE001" and r.kind == "data" and r._field == "plug_apower"`.
+ - 네이버 빌드는 `~/api-build-0.9.12` 에서.
++
++## 0.9.23 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 히터·가습 자동 제어
++
++- 설계서: helpai-decision `docs/13_히터가습_자율제어_화요일계획.md` §4 (정답 기준 docs/12 §2 = Laya r5 가 배운 규칙). 사용자 결정 12-06 "추천안으로" · "화요일까지".
++- `app/autoctl.py`: 자동 제어가 켜진 큐브 중 텔레메트리에 `heater` · `humid` 를 보고하는 큐브(제어기 1.8.6~)만 히터·가습을 판단한다. 옛 펌웨어는 키를 넣지 않는다(0.9.22 원칙 그대로).
++  - 히터: 꺼짐이고 온도 < 그때 최저 → 켬(`AUTO_HEATER_ON_PCT` 100), 켜짐이고 온도 ≥ 최저 + 1 °C → 끔, 켬·끔 뒤 3분 유지.
++  - 가습: 꺼짐이고 습도 < 최저 → 켬, 켜짐이고 습도 ≥ 최저 + 5 %p → 끔, 3분 유지. 습도 ≥ 85 % · 60분 온도 상승 > 2.5 °C → 끔.
++  - 강제 한도: 온도 없음·불가능 → 히터 끔 / 온도 ≥ `HEATER_TEMP_CAP`(28) → 히터 끔, `HEATER_TEMP_RESUME`(25) 아래로 와야 다시 / 연속 켬 히터 10분 → 2분 쉼, 가습 10분 → 5분 쉼(`*_RUN_MAX_SECONDS` · `*_REST_SECONDS`, 펌웨어와 같게) / 히터 지난 60분 켬 45분(`HEATER_HOUR_MAX_SECONDS`) / Laya 데이터 이상(0.8) → 히터·가습 끔 / `HEATER_NIGHT=0`(기본) 이면 야간 히터 끔 / 보고 30초 끊김 → 끔 명령 한 번.
++  - 재전송 고리 막기: 켬을 원하는데 장치가 켜졌다가 스스로 꺼지면(펌웨어 한도) 켬을 다시 보내지 않고 쉼으로 본다.
++  - 급수 펄스 끄기 프레임에 히터·가습은 자동 제어가 원하는 값을 넣는다(보고값으로 채우면 방금 보낸 끔을 되돌릴 수 있어서).
++  - 스위치: `AUTO_HEATER=0` · `AUTO_HUMID=0` 이면 그 장치는 자동 제어가 건드리지 않음(기본 1).
++- `app/laya.py`: 질문에 `heater_action` · `humidifier_action`. `LAYA_HEATER` · `LAYA_HUMID`(기본 0 = 꺼 둠, 답은 상태 조회 `laya.heater` · `laya.humid` 에 보여 주기만). 켜면 켬 0.9 · 끔/유지 0.75 문턱, 아래면 규칙. 우선순위 강제 한도 > 데이터 이상 > 최소 유지 > Laya > 규칙.
++- 기록: audit `extra.source` 와 `/auto` 의 `last_action.source` 에 `heater` · `humid`(`rules` · `laya` · `limit`), `rules` 에 "히터: …" 문장. 상태 조회에 `heater` · `humid`(원하는 값·보고값·켬 시각·쉼 끝·지난 60분 켬 분·상한·막힌 까닭), `stale_off_at`.
++- `app/alerts.py`: `auto_control` 종류에 `heater_cap`(히터 강제 끔, 온도 상한) · `stale_off`(보고 끊김 중 히터·가습 끔) 두 가지.
++- 시험: `tests/test_autoctl_heater.py` 28개(규칙 줄마다 · 최소 유지 · 10분 켬 → 쉼 · 재전송 없음 · 온도 상한 · 시간당 · 야간 · 데이터 이상 · 보고 끊김 한 번 · Laya 스위치 · 문턱 · 한 번만 · 펄스 끄기 · 알림). 전체 195개 통과(Python 3.11, numpy·opencv 판 고정만 풀어서).
+diff --git a/api/app/alerts.py b/api/app/alerts.py
+index 013b0e1..2f939a6 100644
+--- a/api/app/alerts.py
++++ b/api/app/alerts.py
+@@ -9,7 +9,7 @@
+       sensor_check  센서 점검 — 자동 제어의 "센서 점검 필요"(값 없음) + 센서·배선 이상(플러그 에이전트 경보)
+       out_of_range  목표 범위 이탈 — 10분 이어지면. 작물이 배정된 큐브 전부(자동 제어가 꺼져 있어도)
+       plant_state   식물 상태 — 플러그 에이전트의 식물 스트레스 경보
+-      auto_control  자동 제어 — 일시 정지(연속 실패)
++      auto_control  자동 제어 — 일시 정지(연속 실패) · (0.9.23) 히터 강제 끔(온도 상한) · 보고 끊김 중 히터·가습 끔
+   · 화면에는 규칙인지 모델인지 보이지 않는다("룰베이스인지 모델인지 사용자가 알 필요는 없어").
+     판단 근거(확신 등)는 detail 칸에만 두고 목록 응답에서는 뺀다.
+     예외(2026-12-04, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"): 목록에 sender=1 이면 발신자(만든 곳 +
+@@ -301,6 +301,18 @@ def _check_auto(iid: str, sn: str, now: float):
+     paused = st.get("paused") if st else None
+     fails = int(st.get("fails") or 0) if st else 0
+     last = (st.get("last_action") or {}).get("result") if st else None
++    # 0.9.23 히터 · 가습 강제 끔 두 가지만 알림(docs/13 §4-7). 같은 알림은 REPEAT_S(30분)에 한 번
++    heater = (st.get("heater") or {}) if st else {}
++    _condition(iid, sn, "auto_control", "heater_cap", bool(heater.get("cap")), now,
++               lambda: ("danger", "%s 히터 강제 끔 (온도 상한)" % sn,
++                        "온도가 %g°C 이상이라 히터를 껐습니다. %g°C 아래로 내려오면 다시 자동으로 판단합니다."
++                        % (autoctl.HEATER_TEMP_CAP, autoctl.HEATER_TEMP_RESUME), {"limit": heater.get("limit")}))
++    stale_off = st.get("stale_off_at") if st else None
++    _condition(iid, sn, "auto_control", "stale_off", bool(stale_off), now,
++               lambda: ("warning", "%s 보고 끊김 — 히터·가습 끔" % sn,
++                        "큐브 값이 %d초 넘게 오지 않아 히터·가습을 끄라고 보냈습니다. 값이 다시 오면 이어서 판단합니다."
++                        % int(autoctl.STALE_S), {"sent_at": stale_off}))
++
+     _condition(iid, sn, "auto_control", "paused", bool(paused), now,
+                lambda: ("danger", "%s 자동 제어 일시 정지" % sn,
+                         "명령이 연속 %d번 실패해 자동 제어를 잠시 멈췄습니다. 자동 제어를 다시 켜면 이어서 합니다." % fails,
+diff --git a/api/app/autoctl.py b/api/app/autoctl.py
+index 3163705..4adcae9 100644
+--- a/api/app/autoctl.py
++++ b/api/app/autoctl.py
+@@ -31,6 +31,22 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
+   · 코드가 늘 지키는 것: 야간 LED 0, 급수 하루 4회·60분 대기·보정 안 된 토양 센서면 급수 안 함·펌프 도는 중 새 급수 없음,
+     펄스 끄기, 실행 조건(앞 단계 적용 확인·팬 2분 유지·같은 값 재전송 방지), 센서 보고 30초 끊김이면 판단 안 함.
+   · Laya 답 하나(기록 한 줄)로는 팬·LED 를 한 칸만 바꾼다(같은 답을 10초마다 되풀이 적용하지 않음).
++
++히터 · 가습 (0.9.23, 설계서 helpai-decision docs/13 §4, 정답 기준 docs/12 §2 = Laya r5 가 배운 규칙)
++  · 텔레메트리에 heater · humid 를 보고하는 큐브(제어기 cube-devkit-1.8.6~)에만. 보고하지 않으면 그 장치는 판단 · 송신 안 함.
++  · 히터(켬 = AUTO_HEATER_ON_PCT 100 %, 끔 = 0): 꺼짐이고 온도 < 그때 최저 → 켬, 켜짐이고 온도 ≥ 최저 + 1 ℃ → 끔,
++    켬 · 끔 뒤 3분 유지. 가습(켬 = true): 꺼짐이고 습도 < 최저 → 켬, 켜짐이고 습도 ≥ 최저 + 5 %p → 끔, 3분 유지,
++    습도 ≥ 85 % · 60분 온도 상승 > 2.5 ℃ → 끔.
++  · 코드가 늘 지키는 것(강제 한도): 온도 없음 · 불가능 → 히터 끔. 온도 ≥ 28 ℃ → 히터 끔, 25 ℃ 아래로 내려와야 다시.
++    연속 켬 히터 10분 → 2분 쉼, 가습 10분 → 5분 쉼(펌웨어 한도와 같게). 히터 지난 60분 켬 45분까지.
++    Laya 데이터 이상(확신 0.8 이상) → 히터 · 가습 끔(팬 · LED 의 '출력 유지'와 다름). HEATER_NIGHT=0 이면 야간 히터 끔.
++    보고 30초 끊김 → 히터 · 가습 끔 명령 한 번(펌프 펄스 끄기처럼 예외).
++  · 재전송 고리 막기(docs/13 §4-4): 켬을 원하는데 장치가 켜졌다가 스스로 꺼졌으면(펌웨어 한도) 켬을 다시 보내지 않고
++    그때부터 쉼으로 본다 — 15초마다 켬을 다시 보내 펌웨어 한도 타이머를 되살리지 않게.
++  · Laya(LAYA_HEATER · LAYA_HUMID, 기본 0 = 꺼 둠): 켜면 heater_action · humidifier_action 답을 쓴다 — 켬 0.9 · 끔/유지 0.75
++    문턱, 아래면 규칙. 우선순위 = 강제 한도 > 데이터 이상 끔 > 최소 유지 > Laya > 규칙. 같은 답으로는 한 번만 바꾼다.
++    꺼 두면 답을 상태 조회(laya.heater · laya.humid)에 보여 주기만.
++  · 기록: 명령의 source 에 heater · humid("rules" · "laya" · "limit"), rules 에 "히터: ..." 문장. /auto 의 last_action 에도.
+ """
+ import asyncio
+ import os
+@@ -62,6 +78,35 @@ SOIL_DEFAULT_WATER = 11100
+ EVENTS_KEEP = 20
+ 
+ 
++def _env_f(name: str, default: float) -> float:
++    try:
++        return float(os.environ.get(name, "") or default)
++    except ValueError:
++        return default
++
++
++# ── 히터 · 가습 (0.9.23, docs/13 §4 · 정답 기준 docs/12 §2 = Laya r5 가 배운 규칙) ──
++AUTO_HEATER = os.environ.get("AUTO_HEATER", "1").strip() != "0"     # 0 이면 히터는 자동 제어가 건드리지 않음
++AUTO_HUMID = os.environ.get("AUTO_HUMID", "1").strip() != "0"
++HEATER_NIGHT = os.environ.get("HEATER_NIGHT", "0").strip() == "1"   # 0 이면 야간(광주기 밖)에 히터 켬 안 함 · 켜져 있으면 끔
++HEATER_ON_PCT = int(_env_f("AUTO_HEATER_ON_PCT", 100))
++DEVICE_HOLD_S = 180.0              # 켬 · 끔 뒤 최소 유지 3 분 (features.DEVICE_MIN_HOLD_MIN)
++HEATER_OFF_ABOVE_MIN = 1.0         # 켬: 온도 < 그때 최저, 끔: 온도 ≥ 최저 + 1 ℃
++HUMID_OFF_ABOVE_MIN = 5.0          # 켬: 습도 < 최저, 끔: 습도 ≥ 최저 + 5 %p
++HUMID_TOO_WET = 85.0               # 습도 ≥ 85 % 면 가습 끔 (펌웨어도 끈다)
++HUMID_STOP_TEMP_RISE = 2.5         # 60 분 온도 상승 > 2.5 ℃ 면 가습 끔
++TEMP_IMPOSSIBLE = (-10.0, 60.0)    # 물리적으로 불가능한 온도 (SHT45 오류값 −45 · 130 ℃)
++HEATER_TEMP_CAP = _env_f("HEATER_TEMP_CAP", 28.0)        # 이 온도 이상이면 히터 끔
++HEATER_TEMP_RESUME = _env_f("HEATER_TEMP_RESUME", 25.0)  # 상한으로 끈 뒤 이 온도 아래로 내려와야 다시 켬
++HEATER_RUN_MAX_S = _env_f("HEATER_RUN_MAX_SECONDS", 600)  # 연속 켬 10 분 → 쉼 (펌웨어 한도와 같게, docs/13 §4-4)
++HEATER_REST_S = _env_f("HEATER_REST_SECONDS", 120)
++HUMID_RUN_MAX_S = _env_f("HUMID_RUN_MAX_SECONDS", 600)
++HUMID_REST_S = _env_f("HUMID_REST_SECONDS", 300)
++HEATER_HOUR_MAX_S = _env_f("HEATER_HOUR_MAX_SECONDS", 2700)   # 지난 60 분 동안 켜진 시간 상한 45 분
++TEMP_HIST_STEP_S = 50.0            # 60 분 온도 변화용 기록 간격
++DEVICE_ACTIONS = ("off", "hold", "on")
++
++
+ class _AutoActor:
+     """audit 기록 주체. 이메일 칸 "auto", 사용자 ID 없음(AC-14)."""
+     email = "auto"
+@@ -115,7 +160,14 @@ def new_state() -> dict:
+             "last_sent": None, "last_sent_at": 0.0, "last_result": None, "last_action": None,
+             "last_eval": None, "rules": [], "alerts": [], "phase": None, "excursions": {}, "events": [],
+             "manual_at": 0.0,
+-            "laya_fan_t": None, "laya_led_t": None, "laya_pump_t": None, "laya": None, "source": None}
++            "laya_fan_t": None, "laya_led_t": None, "laya_pump_t": None, "laya": None, "source": None,
++            "heater": new_device(), "humid": new_device(), "temp_hist": [], "stale_off_at": None}
++
++
++def new_device() -> dict:
++    """히터 · 가습 한 장치의 기억. want = 자동 제어가 원하는 켬(True)/끔(False), None = 아직 모름(첫 판정에서 보고값)."""
++    return {"want": None, "changed_at": 0.0, "on_at": None, "seen_on": False, "rest_until": 0.0,
++            "runs": [], "cap": False, "laya_t": None, "reported": None, "limit": None}
+ 
+ 
+ def _excursion(st: dict, item: str, value, rng: Optional[dict], now: float):
+@@ -161,10 +213,10 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
+     """한 번 판정. st(큐브별 기억)를 갱신하고 원하는 출력과 근거를 돌려준다.
+ 
+     laya_ans = app/laya.latest() 의 쓸 수 있는 답(없으면 None → 규칙만), laya_why = 없을 때의 까닭.
+-    돌려주는 값: {"desired": {"fan1","led1","pump"} 또는 None(판단 안 함), "rules": [...], "alerts": [...],
+-                 "pump_start": bool, "phase": "day"|"night", "readings": {...}, "ranges": {...},
+-                 "source": {"fan","led","pump"}("rules"|"laya"|"laya-hold"), "laya": {...}}
+-    """
++    돌려주는 값: {"desired": {"fan1","led1","pump"(,"heater","humid")} 또는 None(판단 안 함), "rules": [...],
++                 "alerts": [...], "pump_start": bool, "phase": "day"|"night", "readings": {...}, "ranges": {...},
++                 "source": {"fan","led","pump"(,"heater","humid")}("rules"|"laya"|"laya-hold"|"limit"), "laya": {...}}
++    heater · humid 는 장치가 그 칸을 보고할 때만(0.9.23)."""
+     minute = kst_minutes(now)
+     day = is_day(profile, minute)
+     phase = "day" if day else "night"
+@@ -337,9 +389,231 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
+                         st["laya_pump_t"] = lay["t"]
+ 
+     out["desired"] = {"fan1": fan_out, "led1": int(st["led"]), "pump": pump}
++
++    # ── 히터 · 가습 (0.9.23) — 텔레메트리에 heater · humid 를 보고하는 큐브(제어기 1.8.6~)에만 ──
++    _remember_temp(st, t, now)
++    rep_heater, rep_humid = _reported_on(values, "heater"), _reported_on(values, "humid")
++    out["readings"]["heater"] = _num(values.get("heater")) if rep_heater is not None else None
++    out["readings"]["humid"] = rep_humid
++    if AUTO_HEATER and rep_heater is not None:
++        on = _heater(st, st["heater"], rep_heater, t, trng, day, suspect, lay, now, out)
++        out["desired"]["heater"] = HEATER_ON_PCT if on else 0
++    if AUTO_HUMID and rep_humid is not None:
++        on = _humid(st, st["humid"], rep_humid, t, h, hrng, suspect, lay, now, out)
++        out["desired"]["humid"] = on
+     return out
+ 
+ 
++# ══════════════════════════════════════════════ 히터 · 가습 (0.9.23, docs/13 §4)
++#
++# 판단 순서(히터, 위에서부터 먼저 맞는 줄. 정답 기준 docs/12 §2-1 = Laya r5 가 배운 것):
++#   1 온도 없음 · 불가능 → 끔                                 (보고 끊김은 tick() 이 예외로 끔 명령, §4-3)
++#   2 강제 한도(Laya 데이터 이상 · 온도 상한 · 야간 꺼 둠 · 연속 켬 · 시간당 가동) → 끔
++#   3 마지막 켬 · 끔 뒤 3 분 → 유지
++#   (Laya — LAYA_HEATER=1 이고 문턱을 넘은 답이면 4 ~ 6 대신 그 답)
++#   4 켜짐이고 온도 ≥ 최저 + 1 ℃ → 끔   5 꺼짐이고 온도 < 최저 → 켬   6 그 밖 → 유지
++# 가습: 1 습도 없음 → 끔, 습도 ≥ 85 % · 60 분 온도 상승 > 2.5 ℃ → 끔, 2 강제 한도(데이터 이상 · 연속 켬), 3 최소 유지,
++#   켜짐이고 습도 ≥ 최저 + 5 %p → 끔, 꺼짐이고 습도 < 최저 → 켬.
++# 재전송 고리(docs/13 §4-4): 자동 제어가 켬을 원하는데 장치가 켜졌다가 스스로 꺼졌으면(펌웨어 한도) 켬을 다시 보내지 않고
++#   그때부터 쉼으로 본다. 자동 제어도 같은 한도(연속 켬 → 쉼)를 스스로 세므로 보통은 먼저 끈다.
++
++def _reported_on(values: dict, key: str) -> Optional[bool]:
++    """장치가 보고한 켬 여부. 보고 칸이 없으면(옛 펌웨어) None → 그 장치는 판단하지 않는다."""
++    if key not in values:
++        return None
++    v = values.get(key)
++    if isinstance(v, bool):
++        return v
++    x = _num(v)
++    return None if x is None else x > 0
++
++
++def _remember_temp(st: dict, t, now: float):
++    if t is None:
++        return
++    h = st["temp_hist"]
++    if not h or now - h[-1][0] >= TEMP_HIST_STEP_S:
++        h.append((now, t))
++    while h and now - h[0][0] > 3900:
++        h.pop(0)
++
++
++def temp_change_60m(st: dict, t, now: float) -> Optional[float]:
++    """지금 − 60 분 전 온도. 60 분 전(± 5 분) 기록이 없으면 None(자동 제어를 막 켰을 때 등)."""
++    if t is None:
++        return None
++    old = [x for ts, x in st["temp_hist"] if now - 3900 <= ts <= now - 3300]
++    return None if not old else round(t - old[0], 2)
++
++
++def _on_seconds_last_hour(d: dict, now: float) -> float:
++    total = sum(max(0.0, b - max(a, now - 3600)) for a, b in d["runs"])
++    if d["want"] and d["on_at"] is not None:
++        total += now - max(d["on_at"], now - 3600)
++    return total
++
++
++def _switch(d: dict, on: bool, now: float):
++    if d["want"] == on:
++        return
++    if d["want"] and d["on_at"] is not None:
++        d["runs"].append((d["on_at"], now))
++    d["runs"] = [r for r in d["runs"] if r[1] > now - 3600]
++    d["want"], d["changed_at"] = on, now
++    d["on_at"] = now if on else None
++    d["seen_on"] = False
++
++
++def _start(d: dict, rep: bool, now: float):
++    d["reported"] = rep
++    if d["want"] is None:                              # 첫 판정 · 자동 제어를 막 켬 → 장치 보고값에서 시작
++        d["want"], d["changed_at"], d["seen_on"] = rep, 0.0, rep
++        d["on_at"] = now if rep else None
++    if d["want"] and rep:
++        d["seen_on"] = True
++
++
++def _device_laya(lay, q: str, enabled: bool, out: dict, name: str):
++    """(쓸 답 또는 None, 확신). 스위치가 꺼져 있으면 보여 주기만(out["laya"][name])."""
++    if lay is None:
++        return None, 0.0
++    ans, c = (lay["top"] or {}).get(q), _conf(lay, q)
++    if ans is None:
++        return None, 0.0                               # 판 4 기록(r3)에는 이 질문이 없다
++    usable = ans in DEVICE_ACTIONS and c >= (laya.DEVICE_ON_MIN if ans == "on" else laya.DEVICE_OFF_MIN)
++    out["laya"][name] = {"answer": ans, "confidence": c, "enabled": enabled, "used": bool(enabled and usable)}
++    return (ans if enabled and usable else None), c
++
++
++def _decide(d: dict, rule_on: Optional[bool], rule_why: Optional[str], lay, lans, lconf,
++            blocked_on: Optional[str], now: float, out: dict, name: str, label: str) -> bool:
++    """최소 유지 · Laya · 규칙 · 켬 막힘(쉼 · 시간당)을 합쳐 상태를 바꾼다. 돌려주는 값 = 켬 여부."""
++    if d["changed_at"] and now - d["changed_at"] < DEVICE_HOLD_S:
++        return bool(d["want"])
++    want, why = d["want"], None
++    if lans is not None:
++        out["source"][name] = "laya"
++        target = {"on": True, "off": False}.get(lans, d["want"])
++        if target != d["want"] and d["laya_t"] == lay["t"]:
++            target = d["want"]                         # 이 답으로 이미 한 번 바꿈
++        if target != d["want"]:
++            want, why = target, "Laya %s (확신 %.2f)" % ("켬" if target else "끔", lconf)
++    elif rule_on is not None and rule_on != d["want"]:
++        want, why = rule_on, rule_why
++    if want and not d["want"] and blocked_on:
++        out["rules"].append("%s: 켤 조건이지만 %s" % (label, blocked_on))
++        return False
++    if why:
++        out["rules"].append("%s: %s" % (label, why))
++    if want != d["want"]:
++        _switch(d, bool(want), now)
++        if lans is not None:
++            d["laya_t"] = lay["t"]
++    return bool(d["want"])
++
++
++def _device_off_itself(d: dict, rep: bool, rest_s: float, now: float, out: dict, name: str, label: str) -> bool:
++    if d["want"] and d["seen_on"] and rep is False:
++        _switch(d, False, now)
++        d["rest_until"] = now + rest_s
++        d["limit"] = "장치가 끔"
++        out["source"][name] = "limit"
++        out["rules"].append("%s: 장치가 스스로 끔(펌웨어 한도로 보임) — %d분 쉼, 다시 켜라고 보내지 않음"
++                            % (label, int(rest_s // 60)))
++        return True
++    return False
++
++
++def _force_off(d: dict, why: str, src: str, now: float, out: dict, name: str, label: str, rest_s: float = 0.0):
++    d["limit"] = why
++    if d["want"]:                                      # 이번 판정에서 끈 때만 출처를 남긴다(꺼져 있으면 규칙 그대로)
++        out["source"][name] = src
++        _switch(d, False, now)
++        if rest_s:
++            d["rest_until"] = now + rest_s
++        out["rules"].append("%s: %s — 끔" % (label, why))
++    return False
++
++
++def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: bool, lay, now: float, out: dict) -> bool:
++    _start(d, rep, now)
++    out["source"]["heater"] = "rules"
++    lans, lconf = _device_laya(lay, "heater_action", laya.HEATER_ENABLED, out, "heater")
++    d["limit"] = None
++    if _device_off_itself(d, rep, HEATER_REST_S, now, out, "heater", "히터"):
++        return False
++    if t is not None and t >= HEATER_TEMP_CAP:
++        d["cap"] = True
++    elif d["cap"] and t is not None and t < HEATER_TEMP_RESUME:
++        d["cap"] = False
++    if t is None or not (TEMP_IMPOSSIBLE[0] < t < TEMP_IMPOSSIBLE[1]):
++        return _force_off(d, "온도를 믿을 수 없음", "rules", now, out, "heater", "히터")
++    if suspect:
++        return _force_off(d, "Laya 데이터 이상", "limit", now, out, "heater", "히터")
++    if d["cap"]:
++        return _force_off(d, "온도 상한 %g ℃ (%g ℃ 아래로 내려오면 다시)" % (HEATER_TEMP_CAP, HEATER_TEMP_RESUME),
++                          "limit", now, out, "heater", "히터")
++    if not day and not HEATER_NIGHT:
++        return _force_off(d, "야간 가동 꺼 둠(HEATER_NIGHT=0)", "limit", now, out, "heater", "히터")
++    if d["want"] and d["on_at"] is not None and now - d["on_at"] >= HEATER_RUN_MAX_S:
++        return _force_off(d, "연속 켬 %d분 → %d분 쉼" % (HEATER_RUN_MAX_S // 60, HEATER_REST_S // 60), "limit",
++                          now, out, "heater", "히터", HEATER_REST_S)
++    hour = _on_seconds_last_hour(d, now)
++    if d["want"] and hour >= HEATER_HOUR_MAX_S:
++        return _force_off(d, "지난 60분 켬 %d분" % (HEATER_HOUR_MAX_S // 60), "limit", now, out, "heater", "히터")
++    blocked = None
++    if now < d["rest_until"]:
++        blocked = "쉼 중(%d초 남음)" % int(d["rest_until"] - now)
++    elif hour >= HEATER_HOUR_MAX_S:
++        blocked = "지난 60분 켬 %d분" % (HEATER_HOUR_MAX_S // 60)
++    lo = trng["min"]
++    if d["want"]:
++        rule_on, why = (False, "온도 ≥ 최저 + %g ℃" % HEATER_OFF_ABOVE_MIN) if t >= lo + HEATER_OFF_ABOVE_MIN else (None, None)
++    else:
++        rule_on, why = (True, "온도 낮음(최저 %g ℃)" % lo) if t < lo else (None, None)
++    on = _decide(d, rule_on, why, lay, lans, lconf, blocked, now, out, "heater", "히터")
++    if blocked and not on:
++        d["limit"] = blocked
++    return on
++
++
++def _humid(st: dict, d: dict, rep: bool, t, h, hrng: dict, suspect: bool, lay, now: float, out: dict) -> bool:
++    _start(d, rep, now)
++    out["source"]["humid"] = "rules"
++    lans, lconf = _device_laya(lay, "humidifier_action", laya.HUMID_ENABLED, out, "humid")
++    d["limit"] = None
++    if _device_off_itself(d, rep, HUMID_REST_S, now, out, "humid", "가습"):
++        return False
++    rise = temp_change_60m(st, t, now)
++    if h is None:
++        return _force_off(d, "습도 값 없음", "rules", now, out, "humid", "가습")
++    if h >= HUMID_TOO_WET:
++        return _force_off(d, "습도 %g %% 이상" % HUMID_TOO_WET, "rules", now, out, "humid", "가습")
++    if rise is not None and rise > HUMID_STOP_TEMP_RISE:
++        return _force_off(d, "60분 온도 상승 %.1f ℃" % rise, "rules", now, out, "humid", "가습")
++    if suspect:
++        return _force_off(d, "Laya 데이터 이상", "limit", now, out, "humid", "가습")
++    if d["want"] and d["on_at"] is not None and now - d["on_at"] >= HUMID_RUN_MAX_S:
++        return _force_off(d, "연속 켬 %d분 → %d분 쉼" % (HUMID_RUN_MAX_S // 60, HUMID_REST_S // 60), "limit",
++                          now, out, "humid", "가습", HUMID_REST_S)
++    blocked = "쉼 중(%d초 남음)" % int(d["rest_until"] - now) if now < d["rest_until"] else None
++    lo = hrng["min"]
++    if d["want"]:
++        rule_on, why = (False, "습도 ≥ 최저 + %g %%p" % HUMID_OFF_ABOVE_MIN) if h >= lo + HUMID_OFF_ABOVE_MIN else (None, None)
++    else:
++        rule_on, why = (True, "습도 낮음(최저 %g %%)" % lo) if h < lo else (None, None)
++    on = _decide(d, rule_on, why, lay, lans, lconf, blocked, now, out, "humid", "가습")
++    if blocked and not on:
++        d["limit"] = blocked
++    return on
++
++
++def device_view(d: dict, now: float) -> dict:
++    return {"want": d["want"], "reported": d["reported"], "on_at": d["on_at"],
++            "rest_until": d["rest_until"] if d["rest_until"] > now else None,
++            "hour_on_min": round(_on_seconds_last_hour(d, now) / 60.0, 1), "cap": d["cap"], "limit": d["limit"]}
++
++
+ def diff(desired: dict, readings: dict) -> dict:
+     """장치 보고와 다른 출력만."""
+     d = {}
+@@ -348,6 +622,10 @@ def diff(desired: dict, readings: dict) -> dict:
+             d[k] = desired[k]
+     if bool(readings.get("pump")) != desired["pump"]:
+         d["pump"] = desired["pump"]
++    if "heater" in desired and (readings.get("heater") is None or int(readings["heater"]) != desired["heater"]):
++        d["heater"] = desired["heater"]
++    if "humid" in desired and bool(readings.get("humid")) != desired["humid"]:
++        d["humid"] = desired["humid"]
+     return d
+ 
+ 
+@@ -392,8 +670,12 @@ def view(sn: str) -> Optional[dict]:
+     st = _states.get(sn)
+     if st is None:
+         return None
+-    return {k: st[k] for k in ("phase", "rules", "alerts", "excursions", "events", "paused", "fails",
+-                               "last_eval", "last_action", "pump_count", "pump_last_at", "laya", "source")}
++    v = {k: st[k] for k in ("phase", "rules", "alerts", "excursions", "events", "paused", "fails",
++                            "last_eval", "last_action", "pump_count", "pump_last_at", "laya", "source", "stale_off_at")}
++    now = time.time()
++    v["heater"] = device_view(st["heater"], now) if st["heater"]["reported"] is not None else None   # 0.9.23
++    v["humid"] = device_view(st["humid"], now) if st["humid"]["reported"] is not None else None
++    return v
+ 
+ 
+ def _lock(sn: str) -> asyncio.Lock:
+@@ -442,6 +724,12 @@ async def _pulse_off(iid: str, sn: str, started_at: float):
+         if st is None or st["pump_started_at"] != started_at or st["manual_at"] > started_at:
+             return
+         body = {"pump": False, "fan1": FAN_STEPS[st["fan_idx"] or 0], "led1": int(st["led"] or 0)}
++        # 0.9.23: 히터 · 가습은 자동 제어가 원하는 값으로(빠지면 _send_control 이 마지막 보고값을 채워, 방금 보낸 끔을
++        # 아직 보고가 따라오지 않은 사이에 되돌릴 수 있다)
++        if st["heater"]["want"] is not None and st["heater"]["reported"] is not None:
++            body["heater"] = HEATER_ON_PCT if st["heater"]["want"] else 0
++        if st["humid"]["want"] is not None and st["humid"]["reported"] is not None:
++            body["humid"] = bool(st["humid"]["want"])
+         res = {"phase": st.get("phase"), "rules": ["급수: 펄스 끝"], "readings": {}, "ranges": {}}
+         async with _lock(sn):
+             try:
+@@ -459,6 +747,20 @@ async def _pulse_off(iid: str, sn: str, started_at: float):
+         st["pump_until"] = 0.0
+ 
+ 
++def _stale_off_body(st: dict, values: Optional[dict], now: float) -> dict:
++    """보고가 끊겼을 때 보낼 끔 프레임. 켜져 있을 수 있는 장치(마지막 보고 · 자동 제어가 원한 값)만."""
++    body = {}
++    for key, name, on in (("heater", "heater", AUTO_HEATER), ("humid", "humid", AUTO_HUMID)):
++        d = st[name]
++        rep = _reported_on(values, key) if values else None
++        if on and (rep or d["reported"] or d["want"]):
++            body[key] = 0 if key == "heater" else False
++            if d["want"]:
++                _switch(d, False, now)
++            d["limit"] = "보고 끊김"
++    return body
++
++
+ def tick(now: Optional[float] = None) -> List[asyncio.Task]:
+     """한 번 판정하고 필요한 명령을 작업으로 띄운다. 돌려주는 값 = 띄운 송신 작업(시험용)."""
+     now = now or time.time()
+@@ -487,6 +789,18 @@ def tick(now: Optional[float] = None) -> List[asyncio.Task]:
+         res["crop"] = prof["id"]
+         st.update(last_eval=now, rules=res["rules"], alerts=res["alerts"], phase=res["phase"],
+                   laya=res["laya"], source=res["source"])
++        stale = values is None or age is None or age > STALE_S
++        if not stale:
++            st["stale_off_at"] = None
++        elif st["stale_off_at"] is None and not _lock(sn).locked():
++            body = _stale_off_body(st, values, now)
++            if body:                                   # 보고 끊김 → 히터 · 가습 끔 한 번(docs/13 §4-3, 펌프 펄스 끄기처럼 예외)
++                st["stale_off_at"] = now
++                off = {"phase": res["phase"], "rules": ["히터·가습: 보고가 %d초 넘게 없음 — 끔" % int(STALE_S)],
++                       "readings": {}, "ranges": {}, "source": {k: "limit" for k in body}, "laya": res["laya"],
++                       "crop": prof["id"]}
++                tasks.append(asyncio.get_running_loop().create_task(_send(iid, sn, st, body, off, False, now)))
++            continue
+         if res["desired"] is None or _lock(sn).locked():
+             continue
+         body = diff(res["desired"], res["readings"])
+diff --git a/api/app/laya.py b/api/app/laya.py
+index 545a624..2617c14 100644
+--- a/api/app/laya.py
++++ b/api/app/laya.py
+@@ -25,7 +25,13 @@ CHOICE_MIN = 0.75
+ NOUL_MIN = 0.9
+ SUSPECT_MIN = 0.8
+ TAIL_BYTES = 64 * 1024        # 처음 열 때 파일 끝에서 이만큼만 읽는다(한 줄 약 3 KB)
+-QUESTIONS = ("fan_action", "light_action", "irrigate_now", "plant_stress", "data_suspect")
++QUESTIONS = ("fan_action", "light_action", "irrigate_now", "plant_stress", "data_suspect",
++             "heater_action", "humidifier_action")   # 0.9.23: r5(질문 판 5) 두 질문. r3 기록에는 없어 None
++# 0.9.23 히터·가습 Laya 연결(docs/13 §4-5) — 기본 꺼 둠. 0 이면 규칙만 쓰고 Laya 답은 상태 조회에 보여 주기만
++HEATER_ENABLED = os.environ.get("LAYA_HEATER", "0").strip() == "1"
++HUMID_ENABLED = os.environ.get("LAYA_HUMID", "0").strip() == "1"
++DEVICE_ON_MIN = 0.9           # 켬(on) 답의 문턱
++DEVICE_OFF_MIN = 0.75         # 끔(off) · 유지(hold) 답의 문턱
+ 
+ 
+ def _kst_day(now: float) -> str:
+@@ -141,4 +147,6 @@ def latest(sn: str, now: Optional[float] = None):
+ def status():
+     return {"log_dir": _reader.stats["dir"], "max_age_s": MAX_AGE_S, "lines": _reader.stats["lines"],
+             "bad_lines": _reader.stats["bad_lines"], "last_read_error": _reader.stats["last_read_error"],
+-            "thresholds": {"choice": CHOICE_MIN, "noul": NOUL_MIN, "suspect": SUSPECT_MIN}}
++            "thresholds": {"choice": CHOICE_MIN, "noul": NOUL_MIN, "suspect": SUSPECT_MIN,
++                           "device_on": DEVICE_ON_MIN, "device_off": DEVICE_OFF_MIN},
++            "devices": {"heater": HEATER_ENABLED, "humid": HUMID_ENABLED}}
+diff --git a/api/app/main.py b/api/app/main.py
+index 862c00f..65dbd32 100644
+--- a/api/app/main.py
++++ b/api/app/main.py
+@@ -77,7 +77,7 @@ from fastapi.responses import FileResponse
+ 
+ from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, croplab, crops, edge, leafdx, provision, registry, report, supa, writer
+ 
+-VERSION = "0.9.22"  # 2026-12-06: 가습·가열 조작 — /control 에 humid(가습 모듈 켜기·끄기)·heater(가열기 0~100 %) 선택 키. 요청에 있거나 장치가 텔레메트리로 보고하는 큐브(제어기 cube-devkit-1.8.6~)에만 제어 프레임에 넣는다(예전 펌웨어는 모르는 키를 무시하므로 그대로 동작). 사용자 "서버에 기능 추가해줘. 가열/가습 스위치. 가열은 슬라이드로 조절되게 하고 가습은 on/off로". 이전 0.9.21 2026-12-04: 정기 촬영(SNAPSHOT_TIMES)을 카메라 두 대 큐브는 동시 촬영(쌍 번호, 파일 _pair)으로(사용자 "정기 촬영을 동시 촬영으로 변경" · "동시 촬영으로 저장"). AI 리포트에 작물 분석 파이프라인 결과 — 매일 21:10 에 그날 21시 동시 촬영 쌍으로 실행 서비스(crop-lab)에 이미지 처리를 맡기고(Gemini 켬, app/croplab.py run_daily), 리포트 재료에 그 기간의 자동 실행 결과를 [작물 분석](칸별 생장 단계 · 잎 정상/이상/보류 · 판정)으로 넣음(report.py · report_material.py, 사용자 "리포트에도 이미지 처리 결과가 반영되도록" · 넣을 결과 = 파이프라인 결과 · 하루 한 번 21시 · Gemini 켜기). 이전 0.9.20 2026-12-04: 카메라 점검 '이미지 처리' — 동시 촬영 쌍을 골라 작물 분석 파이프라인을 네이버 호스트 실행 서비스(crop-lab)로 돌리고 카메라별 생장 · 잎 판정 그림과 칸별 판정 표를 돌려줌(app/croplab.py: GET …/snapshot-pairs, POST …/lab/runs, GET …/lab/runs/{job}, GET …/lab/runs/{job}/images/{name}, 사용자 "카메라 점검 페이지에서 사진을 선택하고 이미지 처리를 돌려서 결과 이미지를 돌려주도록" · 고르는 단위 = 동시 촬영 쌍 · Gemini 는 돌릴 때 고름). 이전 0.9.19 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
++VERSION = "0.9.23"  # 2026-12-07: 히터·가습 자동 제어 — 자동 제어가 켜진 큐브에서 heater·humid 를 보고하는 큐브(제어기 1.8.6~)만 규칙으로 켜고 끔(app/autoctl.py, 설계서 helpai-decision docs/13 §4). 강제 한도(온도 상한 28 °C · 연속 켬 10분 → 쉼 · 시간당 45분 · Laya 데이터 이상 끔 · 야간 HEATER_NIGHT · 보고 끊김 끔), 펌웨어 한도로 꺼진 뒤 켬 재전송 안 함, Laya 히터·가습 답 연결(LAYA_HEATER · LAYA_HUMID, 기본 0 = 꺼 둠), 알림 두 가지(히터 온도 상한 · 보고 끊김 끔). 이전 0.9.22 2026-12-06: 가습·가열 조작 — /control 에 humid(가습 모듈 켜기·끄기)·heater(가열기 0~100 %) 선택 키. 요청에 있거나 장치가 텔레메트리로 보고하는 큐브(제어기 cube-devkit-1.8.6~)에만 제어 프레임에 넣는다(예전 펌웨어는 모르는 키를 무시하므로 그대로 동작). 사용자 "서버에 기능 추가해줘. 가열/가습 스위치. 가열은 슬라이드로 조절되게 하고 가습은 on/off로". 이전 0.9.21 2026-12-04: 정기 촬영(SNAPSHOT_TIMES)을 카메라 두 대 큐브는 동시 촬영(쌍 번호, 파일 _pair)으로(사용자 "정기 촬영을 동시 촬영으로 변경" · "동시 촬영으로 저장"). AI 리포트에 작물 분석 파이프라인 결과 — 매일 21:10 에 그날 21시 동시 촬영 쌍으로 실행 서비스(crop-lab)에 이미지 처리를 맡기고(Gemini 켬, app/croplab.py run_daily), 리포트 재료에 그 기간의 자동 실행 결과를 [작물 분석](칸별 생장 단계 · 잎 정상/이상/보류 · 판정)으로 넣음(report.py · report_material.py, 사용자 "리포트에도 이미지 처리 결과가 반영되도록" · 넣을 결과 = 파이프라인 결과 · 하루 한 번 21시 · Gemini 켜기). 이전 0.9.20 2026-12-04: 카메라 점검 '이미지 처리' — 동시 촬영 쌍을 골라 작물 분석 파이프라인을 네이버 호스트 실행 서비스(crop-lab)로 돌리고 카메라별 생장 · 잎 판정 그림과 칸별 판정 표를 돌려줌(app/croplab.py: GET …/snapshot-pairs, POST …/lab/runs, GET …/lab/runs/{job}, GET …/lab/runs/{job}/images/{name}, 사용자 "카메라 점검 페이지에서 사진을 선택하고 이미지 처리를 돌려서 결과 이미지를 돌려주도록" · 고르는 단위 = 동시 촬영 쌍 · Gemini 는 돌릴 때 고름). 이전 0.9.19 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
+ # 0.9.14 = 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
+ # 0.9.13 = 2026-12-01: Laya 제어 — 자동 제어가 켜진 큐브에서 쓸 수 있는 Laya 답(수집기 기록, 90초 안)이 있으면 배기팬·LED·급수를 Laya 가 판단(확신 낮은 항목은 규칙, 데이터 이상이면 출력 유지, 안전 한도는 코드), 답이 없으면 규칙(app/laya.py·autoctl.py). 0.9.12 2026-11-30: 플러그 값을 kind=data · 필드 plug_<이름> 으로(그라파나 '자동 추가 필드' 행에 저절로). 0.9.11 2026-11-30: 큐브 전원 플러그 값(전력·전압·전류·켜짐·누적 전력량·온도·긴급 정지·버튼 이벤트·접속)을 InfluxDB 에(kind=plug). 0.9.10 2026-11-30: 플러그 첫 설정 — 설정 보드에 notify/plug_setup 보내기(대시보드 '플러그 추가'), 설정 보드 결과(<큐브>-AP/plug_setup) 보관·조회
+ # 0.9.9 = 2026-11-28: 다른 값에서 나오는 칸 빼기(SQL v9 — 리포트 회차 날짜·간격·시작 시각·진행 단계·재료 크기·덮어쓴 횟수, 재료 크기, 잎 판정 촬영 계기·원본, 높이 꼭대기·중앙, 큐브 자동 관수, InfluxDB topic·host 태그)
+diff --git a/api/tests/test_autoctl_heater.py b/api/tests/test_autoctl_heater.py
+new file mode 100644
+index 0000000..7fc255c
+--- /dev/null
++++ b/api/tests/test_autoctl_heater.py
+@@ -0,0 +1,380 @@
++# -*- coding: utf-8 -*-
++"""
++히터 · 가습 자동 제어 시험 (0.9.23, 설계서 helpai-decision docs/13 §4-8).
++
++    cd api && python -m unittest -v tests.test_autoctl_heater
++
++  · 작물 값은 test_autoctl 의 가짜 값(FAKE: 낮 온도 20 ~ 26 · 밤 16 ~ 22, 낮 습도 60 ~ 80 · 밤 65 ~ 85, 광주기 06 ~ 22 시).
++  · 정답 기준은 docs/12 §2 (Laya r5 가 배운 규칙)와 docs/13 §4-3 강제 한도.
++"""
++import asyncio
++import time
++import unittest
++
++from app import alerts, autoctl, laya
++from tests.test_autoctl import CAL_OK, NIGHT, NOON, PROF, LoopTests, tele
++
++
++def hv(**kw):
++    """히터 · 가습을 보고하는 큐브(제어기 1.8.6~)의 텔레메트리. 기본: 둘 다 꺼짐 · 팬 0, 온도 · 습도 범위 안."""
++    v = {"heater": 0, "humid": False, "fan1": 0}
++    v.update(kw)
++    return tele(**v)
++
++
++def lay2(t=NOON - 10, heater="hold", humid="hold", hc=0.98, mc=0.98, suspect="false", sc=0.98):
++    q = ("fan_action", "light_action", "irrigate_now", "plant_stress", "data_suspect", "heater_action",
++         "humidifier_action")
++    c = {k: 0.98 for k in q}
++    c.update(heater_action=hc, humidifier_action=mc, data_suspect=sc)
++    return {"t": t, "age": 10.0, "revision": "2026-12-04_r5", "confidence": c,
++            "top": {"fan_action": "hold", "light_action": "hold", "irrigate_now": "false", "plant_stress": "none",
++                    "data_suspect": suspect, "heater_action": heater, "humidifier_action": humid}}
++
++
++def ev(values, st, now=NOON, ans=None):
++    return autoctl.evaluate(PROF, values, CAL_OK, 1.0, st, now, False, ans, None if ans else "없음")
++
++
++class Patch:
++    """모듈 상수를 잠시 바꾼다."""
++
++    def __init__(self, mod, **kw):
++        self.mod, self.kw, self.old = mod, kw, {}
++
++    def __enter__(self):
++        for k, v in self.kw.items():
++            self.old[k] = getattr(self.mod, k)
++            setattr(self.mod, k, v)
++
++    def __exit__(self, *a):
++        for k, v in self.old.items():
++            setattr(self.mod, k, v)
++
++
++class HeaterRuleTests(unittest.TestCase):
++    """§4-2 히터 규칙 줄마다."""
++
++    def test_old_firmware_not_touched(self):
++        r = ev(tele(temperature=15.0), autoctl.new_state())
++        self.assertNotIn("heater", r["desired"])
++        self.assertNotIn("humid", r["desired"])
++        self.assertNotIn("heater", r["source"])
++        self.assertEqual(set(autoctl.diff(r["desired"], r["readings"])) - {"fan1", "led1", "pump"}, set())
++
++    def test_low_turns_on_and_band_turns_off(self):
++        st = autoctl.new_state()
++        r = ev(hv(temperature=19.5), st)                                      # 5: 온도 < 최저 20 → 켬
++        self.assertEqual(r["desired"]["heater"], 100)
++        self.assertEqual(r["source"]["heater"], "rules")
++        self.assertIn("히터: 온도 낮음(최저 20 ℃)", r["rules"])
++        self.assertEqual(autoctl.diff(r["desired"], r["readings"])["heater"], 100)
++        later = NOON + 200
++        self.assertEqual(ev(hv(temperature=20.5, heater=100), st, later)["desired"]["heater"], 100)   # 6: 유지
++        r = ev(hv(temperature=21.0, heater=100), st, later + 10)              # 4: 최저 + 1 → 끔
++        self.assertEqual(r["desired"]["heater"], 0)
++        self.assertTrue(any(x.startswith("히터: 온도 ≥ 최저 + 1") for x in r["rules"]))
++        self.assertEqual(ev(hv(temperature=20.5), autoctl.new_state())["desired"]["heater"], 0)       # 꺼짐 · 범위 안
++
++    def test_unusable_temperature_turns_off(self):
++        for t in (None, 130.0, -45.0):
++            st = autoctl.new_state()
++            ev(hv(temperature=19.0), st)                                      # 켬
++            r = ev(hv(temperature=t, heater=100), st, NOON + 10)              # 1: 최소 유지 안이어도 끔
++            self.assertEqual(r["desired"]["heater"], 0, t)
++            self.assertEqual(st["heater"]["limit"], "온도를 믿을 수 없음")
++
++    def test_min_hold_three_minutes(self):
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0), st)
++        self.assertEqual(ev(hv(temperature=22.0, heater=100), st, NOON + 170)["desired"]["heater"], 100)
++        self.assertEqual(ev(hv(temperature=22.0, heater=100), st, NOON + 190)["desired"]["heater"], 0)
++        self.assertEqual(ev(hv(temperature=19.0), st, NOON + 300)["desired"]["heater"], 0)            # 끈 뒤 3 분
++        self.assertEqual(ev(hv(temperature=19.0), st, NOON + 380)["desired"]["heater"], 100)
++
++    def test_starts_from_reported_state(self):
++        st = autoctl.new_state()
++        r = ev(hv(temperature=20.5, heater=100), st)                          # 자동 제어를 켰을 때 이미 켜져 있음
++        self.assertEqual(r["desired"]["heater"], 100)
++        self.assertEqual(autoctl.diff(r["desired"], r["readings"]), {})
++        self.assertTrue(st["heater"]["want"])
++
++
++class HeaterLimitTests(unittest.TestCase):
++    """§4-3 강제 한도 · §4-4 재전송 고리."""
++
++    def test_run_ten_minutes_then_rest_without_resend(self):
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0), st)                                          # NOON 켬
++        ev(hv(temperature=19.0, heater=100), st, NOON + 10)
++        r = ev(hv(temperature=19.2, heater=100), st, NOON + 600)              # 10 분 → 끔
++        self.assertEqual(r["desired"]["heater"], 0)
++        self.assertEqual(r["source"]["heater"], "limit")
++        self.assertTrue(any("연속 켬 10분" in x for x in r["rules"]))
++        r = ev(hv(temperature=19.2), st, NOON + 700)                          # 쉼 중(2 분): 낮아도 켜지 않음
++        self.assertEqual(r["desired"]["heater"], 0)
++        self.assertNotIn("heater", autoctl.diff(r["desired"], r["readings"]))   # 재전송 없음
++        self.assertTrue(st["heater"]["limit"].startswith("쉼 중"))
++        self.assertEqual(ev(hv(temperature=19.2), st, NOON + 790)["desired"]["heater"], 100)          # 쉼 + 최소 유지 뒤
++
++    def test_device_turned_itself_off_is_not_resent(self):
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0), st)
++        ev(hv(temperature=19.0, heater=100), st, NOON + 10)                   # 켜진 것을 봄
++        r = ev(hv(temperature=19.3, heater=0), st, NOON + 595)                # 펌웨어가 먼저 끔
++        self.assertEqual(r["desired"]["heater"], 0)
++        self.assertEqual(autoctl.diff(r["desired"], r["readings"]), {})       # 켬을 다시 보내지 않는다
++        self.assertEqual(r["source"]["heater"], "limit")
++        self.assertTrue(any("장치가 스스로 끔" in x for x in r["rules"]))
++        self.assertEqual(ev(hv(temperature=19.3), st, NOON + 700)["desired"]["heater"], 0)            # 쉼 2 분
++
++    def test_not_yet_applied_on_is_not_device_off(self):
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0), st)                                          # 켬을 보냈지만 아직 보고는 0
++        r = ev(hv(temperature=19.0), st, NOON + 20)
++        self.assertEqual(r["desired"]["heater"], 100)                         # 그대로 켬(tick 이 15 초 뒤 재전송)
++
++    def test_temperature_cap_and_resume(self):
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0), st)
++        r = ev(hv(temperature=28.0, heater=100), st, NOON + 30)               # 최소 유지 안이어도 끔
++        self.assertEqual(r["desired"]["heater"], 0)
++        self.assertEqual(r["source"]["heater"], "limit")
++        self.assertTrue(st["heater"]["cap"])
++        ev(hv(temperature=26.0), st, NOON + 300)
++        self.assertTrue(st["heater"]["cap"])
++        ev(hv(temperature=24.9), st, NOON + 310)
++        self.assertFalse(st["heater"]["cap"])
++        self.assertEqual(ev(hv(temperature=19.0), st, NOON + 400)["desired"]["heater"], 100)
++
++    def test_hourly_cap(self):
++        st = autoctl.new_state()
++        st["heater"].update(want=False, reported=False, runs=[(NOON - 3000, NOON - 300)])   # 지난 60 분 45 분 켬
++        r = ev(hv(temperature=19.0), st)
++        self.assertEqual(r["desired"]["heater"], 0)
++        self.assertTrue(any("지난 60분 켬 45분" in x for x in r["rules"]))
++        self.assertEqual(ev(hv(temperature=19.0), st, NOON + 700)["desired"]["heater"], 100)   # 일부가 60 분 밖으로
++
++    def test_night_switch(self):
++        st = autoctl.new_state()
++        r = ev(hv(temperature=15.0), st, NIGHT)                               # 밤 최저 16
++        self.assertEqual(r["desired"]["heater"], 0)
++        self.assertEqual(st["heater"]["limit"], "야간 가동 꺼 둠(HEATER_NIGHT=0)")
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0), st, NIGHT - 3600 * 2)                        # 21:30 켬
++        self.assertEqual(ev(hv(temperature=19.0, heater=100), st, NIGHT)["desired"]["heater"], 0)    # 밤이 되면 끔
++        with Patch(autoctl, HEATER_NIGHT=True):
++            self.assertEqual(ev(hv(temperature=15.0), autoctl.new_state(), NIGHT)["desired"]["heater"], 100)
++
++    def test_data_suspect_turns_devices_off_fan_led_hold(self):
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0, humidity=50.0), st)                           # 둘 다 켬
++        a = lay2(t=NOON + 20, suspect="true")
++        r = ev(hv(temperature=19.0, humidity=50.0, heater=100, humid=True, fan1=33, led1=50), st, NOON + 30, a)
++        self.assertEqual((r["desired"]["heater"], r["desired"]["humid"]), (0, False))
++        self.assertEqual((r["source"]["heater"], r["source"]["humid"]), ("limit", "limit"))
++        self.assertEqual((r["desired"]["fan1"], r["source"]["fan"]), (33, "laya-hold"))   # 팬 · LED 는 출력 유지
++        r = ev(hv(temperature=19.0, humidity=50.0), autoctl.new_state(), NOON, lay2(suspect="true", sc=0.7))
++        self.assertEqual(r["desired"]["heater"], 100)                         # 확신 0.8 미만이면 규칙
++
++
++class HumidRuleTests(unittest.TestCase):
++    """§4-2 가습 규칙 줄마다."""
++
++    def test_rows(self):
++        st = autoctl.new_state()
++        r = ev(hv(humidity=55.0), st)                                         # 습도 < 최저 60 → 켬
++        self.assertIs(r["desired"]["humid"], True)
++        self.assertIn("가습: 습도 낮음(최저 60 %)", r["rules"])
++        self.assertIs(ev(hv(humidity=64.0, humid=True), st, NOON + 200)["desired"]["humid"], True)   # 유지
++        self.assertIs(ev(hv(humidity=65.0, humid=True), st, NOON + 210)["desired"]["humid"], False)  # 최저 + 5 → 끔
++        self.assertIs(ev(hv(humidity=62.0), autoctl.new_state())["desired"]["humid"], False)
++
++    def test_wet_missing_and_temp_rise_turn_off(self):
++        for kw in ({"humidity": 85.0}, {"humidity": None}):
++            st = autoctl.new_state()
++            ev(hv(humidity=55.0), st)
++            self.assertIs(ev(hv(humid=True, **kw), st, NOON + 10)["desired"]["humid"], False, kw)
++        st = autoctl.new_state()
++        for i in range(0, 3601, 60):                                          # 60 분 동안 20 → 22.6 ℃
++            ev(hv(temperature=20.0 + 2.6 * i / 3600, humidity=62.0), st, NOON + i)
++        self.assertAlmostEqual(autoctl.temp_change_60m(st, 22.6, NOON + 3600), 2.6, places=1)
++        st["humid"]["changed_at"] = 0.0
++        r = ev(hv(temperature=22.6, humidity=55.0), st, NOON + 3660)          # 습도는 낮아도 켜지 않음
++        self.assertIs(r["desired"]["humid"], False)
++
++    def test_run_ten_minutes_rest_five(self):
++        st = autoctl.new_state()
++        ev(hv(humidity=50.0), st)
++        ev(hv(humidity=52.0, humid=True), st, NOON + 10)
++        r = ev(hv(humidity=58.0, humid=True), st, NOON + 600)
++        self.assertIs(r["desired"]["humid"], False)
++        self.assertTrue(any("연속 켬 10분 → 5분 쉼" in x for x in r["rules"]))
++        self.assertIs(ev(hv(humidity=55.0), st, NOON + 850)["desired"]["humid"], False)    # 쉼 5 분
++        self.assertIs(ev(hv(humidity=55.0), st, NOON + 910)["desired"]["humid"], True)
++
++
++class HeaterLayaTests(unittest.TestCase):
++    """§4-5 Laya 연결 — 스위치 · 문턱 · 한 번만."""
++
++    def test_switch_off_shows_only(self):
++        r = ev(hv(temperature=20.5), autoctl.new_state(), NOON, lay2(heater="on", hc=0.95))
++        self.assertEqual(r["desired"]["heater"], 0)                           # 규칙: 범위 안 → 꺼짐 유지
++        self.assertEqual(r["source"]["heater"], "rules")
++        self.assertEqual(r["laya"]["heater"], {"answer": "on", "confidence": 0.95, "enabled": False, "used": False})
++
++    def test_switch_on_thresholds(self):
++        with Patch(laya, HEATER_ENABLED=True):
++            r = ev(hv(temperature=20.5), autoctl.new_state(), NOON, lay2(heater="on", hc=0.95))
++            self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (100, "laya"))
++            self.assertIn("히터: Laya 켬 (확신 0.95)", r["rules"])
++            r = ev(hv(temperature=20.5), autoctl.new_state(), NOON, lay2(heater="on", hc=0.85))
++            self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (0, "rules"))   # 0.9 미만 → 규칙
++            r = ev(hv(temperature=19.5), autoctl.new_state(), NOON, lay2(heater="hold", hc=0.8))
++            self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (0, "laya"))    # 유지 0.75 이상
++            st = autoctl.new_state()
++            ev(hv(temperature=19.0), st)
++            r = ev(hv(temperature=20.3, heater=100), st, NOON + 200, lay2(t=NOON + 190, heater="off", hc=0.8))
++            self.assertEqual(r["desired"]["heater"], 0)                       # 끔 0.75 이상
++
++    def test_laya_cannot_break_limits(self):
++        with Patch(laya, HEATER_ENABLED=True):
++            r = ev(hv(temperature=28.5), autoctl.new_state(), NOON, lay2(heater="on", hc=0.99))
++            self.assertEqual(r["desired"]["heater"], 0)                       # 온도 상한
++            st = autoctl.new_state()
++            ev(hv(temperature=19.0), st)
++            r = ev(hv(temperature=19.0, heater=100), st, NOON + 60, lay2(t=NOON + 50, heater="off", hc=0.99))
++            self.assertEqual(r["desired"]["heater"], 100)                     # 최소 유지 3 분
++            self.assertEqual(ev(hv(temperature=15.0), autoctl.new_state(), NIGHT,
++                                lay2(t=NIGHT - 10, heater="on", hc=0.99))["desired"]["heater"], 0)   # 야간 꺼 둠
++
++    def test_same_answer_changes_once(self):
++        with Patch(laya, HEATER_ENABLED=True):
++            st = autoctl.new_state()
++            a = lay2(heater="on", hc=0.95)
++            ev(hv(temperature=20.5), st, NOON, a)
++            ev(hv(temperature=20.5, heater=100), st, NOON + 20, a)
++            ev(hv(temperature=20.5, heater=0), st, NOON + 40, a)              # 장치가 끔 → 쉼
++            st["heater"]["rest_until"] = 0.0
++            st["heater"]["changed_at"] = 0.0
++            self.assertEqual(ev(hv(temperature=20.5), st, NOON + 60, a)["desired"]["heater"], 0)   # 같은 답으로 다시 안 켬
++            self.assertEqual(ev(hv(temperature=20.5), st, NOON + 70, lay2(t=NOON + 65, heater="on", hc=0.95))
++                             ["desired"]["heater"], 100)
++
++    def test_r3_record_without_question_is_rules(self):
++        a = lay2()
++        del a["top"]["heater_action"]
++        with Patch(laya, HEATER_ENABLED=True):
++            r = ev(hv(temperature=19.0), autoctl.new_state(), NOON, a)
++        self.assertEqual((r["desired"]["heater"], r["source"]["heater"]), (100, "rules"))
++        self.assertNotIn("heater", r["laya"])
++
++
++class HeaterLoopTests(LoopTests):
++    """tick(): 송신 본문 · 보고 끊김 끔 · 펄스 끄기 · 상태 조회 · 알림."""
++
++    def setUp(self):
++        super().setUp()
++        self.extras = []
++        self.values_at = None
++        self._orig_latest = autoctl.laya.latest
++        autoctl.laya.latest = lambda sn, now=None: (None, "없음")
++        autoctl.bind(enabled=lambda: [("jetson-01", "CUBE001", {"crop_id": "fake", "auto_mode": True})],
++                     snapshot=lambda sn: (self.values, self.status, self.values_at or time.time()),
++                     send=self._send)
++
++    def tearDown(self):
++        autoctl.laya.latest = self._orig_latest
++        super().tearDown()
++
++    async def _send(self, iid, sn, body, extra):
++        self.extras.append(extra)
++        return await super()._send(iid, sn, body, extra)
++
++    def test_tick_sends_heater_and_records_source(self):
++        self.values = hv(temperature=19.0, fan1=0, led1=50)
++        self.values_at = NOON
++
++        async def go():
++            await asyncio.gather(*autoctl.tick(NOON))
++        self._run(go())
++        self.assertEqual(self.sent[-1]["heater"], 100)
++        self.assertIs(self.sent[-1]["humid"], False)
++        self.assertEqual(self.extras[-1]["source"]["heater"], "rules")
++        la = autoctl.view("CUBE001")["last_action"]
++        self.assertEqual((la["sent"]["heater"], la["source"]["heater"]), (100, "rules"))
++        self.assertIn("히터: 온도 낮음(최저 20 ℃)", la["rules"])
++        v = autoctl.view("CUBE001")
++        self.assertTrue(v["heater"]["want"])
++        self.assertIsNone(v["heater"]["limit"])
++
++    def test_stale_sends_off_once(self):
++        self.values = hv(temperature=19.0, heater=100, humid=True, fan1=0, led1=50)
++        self.values_at = NOON
++
++        async def go():
++            await asyncio.gather(*autoctl.tick(NOON))                         # 값 받음(켜짐 보고)
++            n = len(self.sent)
++            await asyncio.gather(*autoctl.tick(NOON + 40))                    # 40 초 끊김 → 끔 한 번
++            await asyncio.gather(*autoctl.tick(NOON + 50))
++            await asyncio.gather(*autoctl.tick(NOON + 60))
++            return n
++        n = self._run(go())
++        off = self.sent[n:]
++        self.assertEqual(off, [{"heater": 0, "humid": False}])
++        self.assertEqual(self.extras[-1]["source"], {"heater": "limit", "humid": "limit"})
++        self.assertIsNotNone(autoctl.view("CUBE001")["stale_off_at"])
++        self.values_at = NOON + 70                                            # 다시 옴 → 끝
++        self._run(self._tick_async(NOON + 70))
++        self.assertIsNone(autoctl.view("CUBE001")["stale_off_at"])
++
++    async def _tick_async(self, now):
++        await asyncio.gather(*autoctl.tick(now))
++
++    def test_stale_without_devices_sends_nothing(self):
++        self.values = tele(temperature=19.0)
++        self.values_at = NOON
++        self._run(self._tick_async(NOON))
++        n = len(self.sent)
++        self._run(self._tick_async(NOON + 40))
++        self.assertEqual(len(self.sent), n)
++
++    def test_pulse_off_keeps_heater_want(self):
++        self.values = hv(temperature=19.0, moisture_pct=30, fan1=0, led1=50)
++        self.values_at = NOON
++        old = autoctl.PUMP_PULSE_S
++        autoctl.PUMP_PULSE_S = 0.05
++
++        async def go():
++            await asyncio.gather(*autoctl.tick(NOON))
++            await asyncio.sleep(0.2)
++        try:
++            self._run(go())
++        finally:
++            autoctl.PUMP_PULSE_S = old
++        self.assertTrue(self.sent[0]["pump"])
++        self.assertEqual(self.sent[0]["heater"], 100)
++        self.assertIs(self.sent[-1]["pump"], False)
++        self.assertEqual(self.sent[-1]["heater"], 100)                        # 보고값(0)이 아니라 원하는 값
++
++    def test_alerts_for_cap_and_stale_off(self):
++        alerts.reset_for_tests()
++        st = autoctl.state("CUBE001")
++        ev(hv(temperature=19.0), st)
++        ev(hv(temperature=28.5, heater=100), st, NOON + 30)
++        alerts._check_auto("jetson-01", "CUBE001", NOON + 40)
++        st["stale_off_at"] = NOON + 50
++        alerts._check_auto("jetson-01", "CUBE001", NOON + 60)
++        keys = sorted(r["key"] for r in alerts._items.values() if r["kind"] == "auto_control")
++        self.assertEqual(keys, ["heater_cap", "stale_off"])
++        alerts._check_auto("jetson-01", "CUBE001", NOON + 70)                 # 이어지는 동안 다시 만들지 않음
++        self.assertEqual(len([r for r in alerts._items.values() if r["kind"] == "auto_control"]), 2)
++        alerts.reset_for_tests()
++
++    test_tick_sends_full_body_with_explicit_pump = None
++    test_five_failures_pause_until_reenabled = None
++    test_pump_pulse_turns_off = None
++
++
++if __name__ == "__main__":
++    unittest.main()
