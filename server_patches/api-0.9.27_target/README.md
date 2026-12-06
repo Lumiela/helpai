@@ -7,6 +7,7 @@
 | 설계 | [docs/17](../../docs/17_범위안_목표추종_설계와_적용계획.md) |
 | 사용자 결정 | "추천안대로 … 서버 패치 초안"(12-07) → "지금 올려 줘" → "온도까지 전부 제어하는걸로 진행해 습도도 마찬가지" → 0.9.28 "지금 올려 줘" |
 | 상태 | **✅ 운영 반영** — 0.9.27 main 91d6056 (01:53), 0.9.28 main 5ee6e69 (02:01). 세 스위치 기본 1. 시험 232. 운영 기록 docs/17 §10 |
+| 0.9.29 | 배기팬 습도 하한 — `api-0.9.29_fanfloor.patch` (`git diff 5ee6e69 fd2992d -- api`, sha256 `09d09609…3b37`), main fd2992d 12-07 02:27 반영, 시험 238. 되돌리기 `smartcube-api:0.9.28-bak-auto-20261207-022701` 또는 `AUTO_FAN_HUMID_FLOOR=0`. 설계 docs/17 §11 |
 | 되돌리기 | 0.9.27: `docker tag smartcube-api:0.9.27-bak-auto-20261207-020040 smartcube-api:2 && cd /data && docker compose up -d --no-build --force-recreate api` · 0.9.26: `smartcube-api:0.9.26-bak-auto-20261207-015246` · 항목만: `AUTO_TARGET_*=0` |
 
 > 아래 §1 ~ §4 는 초안(기본 꺼짐) 때 글. 바뀐 것: 기본 1, 기존 시험은 `tests/__init__.py` 가 스위치 0 으로 시작, 코드 기본값 시험 1 개 추가, 0.9.28 팬 내림 조건(습도 > 목표 + 3 %p 면 유지). |
