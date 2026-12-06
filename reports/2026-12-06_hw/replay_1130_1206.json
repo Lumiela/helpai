@@ -1,0 +1,1037 @@
+{
+ "model_dir": "bundles/2026-12-04_r5",
+ "providers": [
+  "CUDAExecutionProvider",
+  "CPUExecutionProvider"
+ ],
+ "minutes": 8963,
+ "days": {
+  "11-30": 858,
+  "12-01": 1432,
+  "12-02": 1431,
+  "12-03": 1256,
+  "12-04": 1434,
+  "12-05": 1433,
+  "12-06": 1119
+ },
+ "calls": 44815,
+ "seconds": 1822.9,
+ "pure_db": false,
+ "device_fields": {
+  "humidifier": "humid"
+ },
+ "variants": [
+  [
+   "off30",
+   false,
+   30.0
+  ],
+  [
+   "off2",
+   false,
+   2.0
+  ],
+  [
+   "on1",
+   true,
+   1.0
+  ],
+  [
+   "on12",
+   true,
+   12.0
+  ]
+ ],
+ "cf_every": 1,
+ "five": {
+  "r5_vs_r3": {
+   "fan_action": 0.9871,
+   "light_action": 0.9993,
+   "irrigate_now": 0.9014,
+   "plant_stress": 0.8877,
+   "data_suspect": 1.0
+  },
+  "r3_vs_logged_rule": {
+   "fan_action": 1.0,
+   "light_action": 1.0,
+   "irrigate_now": 1.0,
+   "plant_stress": 0.9886,
+   "data_suspect": 1.0
+  },
+  "r5_vs_rule": {
+   "fan_action": 1.0,
+   "light_action": 1.0,
+   "irrigate_now": 1.0,
+   "plant_stress": 1.0,
+   "data_suspect": 1.0
+  },
+  "rebuilt_rule_vs_logged_rule": {
+   "fan_action": 0.9876,
+   "light_action": 0.9993,
+   "irrigate_now": 0.9057,
+   "plant_stress": 0.9035,
+   "data_suspect": 1.0
+  },
+  "n": {
+   "fan_action": 8963,
+   "light_action": 8963,
+   "irrigate_now": 8963,
+   "plant_stress": 8963,
+   "data_suspect": 8963
+  },
+  "n_r3": {
+   "fan_action": 8573,
+   "light_action": 8573,
+   "irrigate_now": 8573,
+   "plant_stress": 8573,
+   "data_suspect": 8573
+  },
+  "r5_r3_differ_examples": {
+   "light_action": [
+    {
+     "t": "12-01 09:18",
+     "r5": [
+      "hold",
+      0.9908
+     ],
+     "r3": "increase",
+     "rule": "hold",
+     "logged_rule": "increase",
+     "state": {
+      "crop": "rose",
+      "time": "09:18, daytime (light period 01:00 to 23:00)",
+      "temperature": "19.7 C; below min 22.0 by 2.3; falling (-0.8 C in 30 min)",
+      "humidity": "65.7 %; within 60.0 to 70.0, close to max (within 5.0 %); rising (+4.0 % in 30 min)",
+      "light": "LED 90 %; 7398 lux, within 6000 to 12000; lux sensor 1 error value ignored, using the other sensor",
+      "soil": "97.0 %; above max 80.0 by 17.0; sensor NOT calibrated (factory default)",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 4 s ago)"
+     }
+    },
+    {
+     "t": "12-03 03:49",
+     "r5": [
+      "increase",
+      0.9918
+     ],
+     "r3": "hold",
+     "rule": "increase",
+     "logged_rule": "hold",
+     "state": {
+      "crop": "rose",
+      "time": "03:49, daytime (light period 01:00 to 23:00)",
+      "temperature": "22.3 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "63.7 %; within 60.0 to 70.0, comfortably below max; flat over 30 min",
+      "light": "LED 90 %; 5639 lux, below min 6000; lux sensor 1 error value ignored, using the other sensor",
+      "soil": "sensor error (no valid reading)",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 3 s ago)"
+     }
+    },
+    {
+     "t": "12-03 07:49",
+     "r5": [
+      "hold",
+      0.9933
+     ],
+     "r3": "decrease",
+     "rule": "hold",
+     "logged_rule": "decrease",
+     "state": {
+      "crop": "rose",
+      "time": "07:49, daytime (light period 01:00 to 23:00)",
+      "temperature": "22.2 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "66.9 %; within 60.0 to 70.0, close to max (within 5.0 %); flat over 30 min",
+      "light": "LED 100 % (already at max); 5787 lux, below min 6000; lux sensor 1 error value ignored, using the other sensor",
+      "soil": "66.0 %; below min 70.0 by 4.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 3 s ago)"
+     }
+    },
+    {
+     "t": "12-03 07:50",
+     "r5": [
+      "increase",
+      0.9918
+     ],
+     "r3": "decrease",
+     "rule": "increase",
+     "logged_rule": "decrease",
+     "state": {
+      "crop": "rose",
+      "time": "07:50, daytime (light period 01:00 to 23:00)",
+      "temperature": "22.1 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "66.5 %; within 60.0 to 70.0, close to max (within 5.0 %); flat over 30 min",
+      "light": "LED 90 %; 4618 lux, below min 6000; lux sensor 1 error value ignored, using the other sensor",
+      "soil": "66.0 %; below min 70.0 by 4.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 3 s ago)"
+     }
+    },
+    {
+     "t": "12-03 07:52",
+     "r5": [
+      "increase",
+      0.9915
+     ],
+     "r3": "decrease",
+     "rule": "increase",
+     "logged_rule": "decrease",
+     "state": {
+      "crop": "rose",
+      "time": "07:52, daytime (light period 01:00 to 23:00)",
+      "temperature": "21.7 C; below min 22.0 by 0.3; falling (-0.5 C in 30 min)",
+      "humidity": "67.1 %; within 60.0 to 70.0, close to max (within 5.0 %); flat over 30 min",
+      "light": "LED 60 %; 1872 lux, below min 6000; lux sensor 1 error value ignored, using the other sensor",
+      "soil": "66.0 %; below min 70.0 by 4.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 4 s ago)"
+     }
+    },
+    {
+     "t": "12-03 07:54",
+     "r5": [
+      "increase",
+      0.9914
+     ],
+     "r3": "decrease",
+     "rule": "increase",
+     "logged_rule": "decrease",
+     "state": {
+      "crop": "rose",
+      "time": "07:54, daytime (light period 01:00 to 23:00)",
+      "temperature": "21.3 C; below min 22.0 by 0.7; falling (-0.8 C in 30 min)",
+      "humidity": "68.0 %; within 60.0 to 70.0, close to max (within 5.0 %); rising (+2.0 % in 30 min)",
+      "light": "LED 60 %; 1884 lux, below min 6000; lux sensor 1 error value ignored, using the other sensor",
+      "soil": "66.0 %; below min 70.0 by 4.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 5 s ago)"
+     }
+    }
+   ],
+   "plant_stress": [
+    {
+     "t": "12-01 23:03",
+     "r5": [
+      "mild",
+      0.9994
+     ],
+     "r3": "moderate",
+     "rule": "mild",
+     "logged_rule": "moderate",
+     "state": {
+      "crop": "rose",
+      "time": "23:03, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.7 C; within 20.0 to 30.0, comfortably below max; falling (-1.1 C in 30 min)",
+      "humidity": "59.6 %; below min 60.0 by 0.4; rising (+1.8 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "99.0 %; above max 80.0 by 19.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 3 s ago)"
+     }
+    },
+    {
+     "t": "12-01 23:04",
+     "r5": [
+      "mild",
+      0.9994
+     ],
+     "r3": "moderate",
+     "rule": "mild",
+     "logged_rule": "moderate",
+     "state": {
+      "crop": "rose",
+      "time": "23:04, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.5 C; within 20.0 to 30.0, comfortably below max; falling (-1.3 C in 30 min)",
+      "humidity": "60.5 %; within 60.0 to 70.0, comfortably below max; rising (+2.6 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "99.0 %; above max 80.0 by 19.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 3 s ago)"
+     }
+    },
+    {
+     "t": "12-01 23:05",
+     "r5": [
+      "mild",
+      0.9995
+     ],
+     "r3": "moderate",
+     "rule": "mild",
+     "logged_rule": "moderate",
+     "state": {
+      "crop": "rose",
+      "time": "23:05, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.3 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.5 C in 30 min)",
+      "humidity": "61.3 %; within 60.0 to 70.0, comfortably below max; rising (+3.5 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "99.0 %; above max 80.0 by 19.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 4 s ago)"
+     }
+    },
+    {
+     "t": "12-01 23:06",
+     "r5": [
+      "mild",
+      0.9994
+     ],
+     "r3": "moderate",
+     "rule": "mild",
+     "logged_rule": "moderate",
+     "state": {
+      "crop": "rose",
+      "time": "23:06, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.1 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.7 C in 30 min)",
+      "humidity": "62.2 %; within 60.0 to 70.0, comfortably below max; rising (+4.4 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "99.0 %; above max 80.0 by 19.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 4 s ago)"
+     }
+    },
+    {
+     "t": "12-01 23:07",
+     "r5": [
+      "mild",
+      0.9994
+     ],
+     "r3": "moderate",
+     "rule": "mild",
+     "logged_rule": "moderate",
+     "state": {
+      "crop": "rose",
+      "time": "23:07, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.0 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.9 C in 30 min)",
+      "humidity": "62.6 %; within 60.0 to 70.0, comfortably below max; rising (+4.9 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "100.0 %; above max 80.0 by 20.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 5 s ago)"
+     }
+    },
+    {
+     "t": "12-01 23:08",
+     "r5": [
+      "mild",
+      0.9994
+     ],
+     "r3": "moderate",
+     "rule": "mild",
+     "logged_rule": "moderate",
+     "state": {
+      "crop": "rose",
+      "time": "23:08, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "20.9 C; within 20.0 to 30.0, comfortably below max; falling fast (-2.0 C in 30 min)",
+      "humidity": "63.4 %; within 60.0 to 70.0, comfortably below max; rising (+5.5 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "99.0 %; above max 80.0 by 19.0; sensor calibrated",
+      "irrigation": "0 of 4 pulses used today; none yet today",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 0 s ago)"
+     }
+    }
+   ],
+   "irrigate_now": [
+    {
+     "t": "12-02 19:33",
+     "r5": [
+      "true",
+      1.0
+     ],
+     "r3": "false",
+     "rule": "true",
+     "logged_rule": "false",
+     "state": {
+      "crop": "rose",
+      "time": "19:33, daytime (light period 01:00 to 23:00)",
+      "temperature": "23.5 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "61.4 %; within 60.0 to 70.0, comfortably below max; flat over 30 min",
+      "light": "LED 100 % (already at max); 7036 lux, within 6000 to 12000",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 60 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 0 s ago)"
+     }
+    },
+    {
+     "t": "12-02 19:34",
+     "r5": [
+      "true",
+      1.0
+     ],
+     "r3": "false",
+     "rule": "true",
+     "logged_rule": "false",
+     "state": {
+      "crop": "rose",
+      "time": "19:34, daytime (light period 01:00 to 23:00)",
+      "temperature": "23.5 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "61.1 %; within 60.0 to 70.0, comfortably below max; flat over 30 min",
+      "light": "LED 100 % (already at max); 7027 lux, within 6000 to 12000",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 61 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 1 s ago)"
+     }
+    },
+    {
+     "t": "12-02 19:35",
+     "r5": [
+      "true",
+      1.0
+     ],
+     "r3": "false",
+     "rule": "true",
+     "logged_rule": "false",
+     "state": {
+      "crop": "rose",
+      "time": "19:35, daytime (light period 01:00 to 23:00)",
+      "temperature": "23.5 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "61.2 %; within 60.0 to 70.0, comfortably below max; flat over 30 min",
+      "light": "LED 100 % (already at max); 7034 lux, within 6000 to 12000",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 62 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 1 s ago)"
+     }
+    },
+    {
+     "t": "12-02 19:36",
+     "r5": [
+      "true",
+      1.0
+     ],
+     "r3": "false",
+     "rule": "true",
+     "logged_rule": "false",
+     "state": {
+      "crop": "rose",
+      "time": "19:36, daytime (light period 01:00 to 23:00)",
+      "temperature": "23.5 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "61.6 %; within 60.0 to 70.0, comfortably below max; flat over 30 min",
+      "light": "LED 100 % (already at max); 7037 lux, within 6000 to 12000",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 63 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 2 s ago)"
+     }
+    },
+    {
+     "t": "12-02 19:37",
+     "r5": [
+      "true",
+      1.0
+     ],
+     "r3": "false",
+     "rule": "true",
+     "logged_rule": "false",
+     "state": {
+      "crop": "rose",
+      "time": "19:37, daytime (light period 01:00 to 23:00)",
+      "temperature": "23.5 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "61.6 %; within 60.0 to 70.0, comfortably below max; flat over 30 min",
+      "light": "LED 100 % (already at max); 7030 lux, within 6000 to 12000",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 64 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 2 s ago)"
+     }
+    },
+    {
+     "t": "12-02 19:38",
+     "r5": [
+      "true",
+      1.0
+     ],
+     "r3": "false",
+     "rule": "true",
+     "logged_rule": "false",
+     "state": {
+      "crop": "rose",
+      "time": "19:38, daytime (light period 01:00 to 23:00)",
+      "temperature": "23.5 C; within 22.0 to 30.0, comfortably below max; flat over 30 min",
+      "humidity": "61.2 %; within 60.0 to 70.0, comfortably below max; flat over 30 min",
+      "light": "LED 100 % (already at max); 7033 lux, within 6000 to 12000",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 65 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 2 s ago)"
+     }
+    }
+   ],
+   "fan_action": [
+    {
+     "t": "12-02 23:06",
+     "r5": [
+      "up",
+      0.5521
+     ],
+     "r3": "hold",
+     "rule": "up",
+     "logged_rule": "hold",
+     "state": {
+      "crop": "rose",
+      "time": "23:06, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.5 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.5 C in 30 min)",
+      "humidity": "70.6 %; above max 70.0 by 0.6; rising fast (+8.3 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 273 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 0 s ago)"
+     }
+    },
+    {
+     "t": "12-02 23:07",
+     "r5": [
+      "up",
+      0.9863
+     ],
+     "r3": "hold",
+     "rule": "up",
+     "logged_rule": "hold",
+     "state": {
+      "crop": "rose",
+      "time": "23:07, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.4 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.6 C in 30 min)",
+      "humidity": "71.2 %; above max 70.0 by 1.2; rising fast (+9.0 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 274 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 1 s ago)"
+     }
+    },
+    {
+     "t": "12-02 23:08",
+     "r5": [
+      "up",
+      0.9864
+     ],
+     "r3": "hold",
+     "rule": "up",
+     "logged_rule": "hold",
+     "state": {
+      "crop": "rose",
+      "time": "23:08, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.3 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.7 C in 30 min)",
+      "humidity": "71.7 %; above max 70.0 by 1.7; rising fast (+9.6 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 275 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 1 s ago)"
+     }
+    },
+    {
+     "t": "12-02 23:09",
+     "r5": [
+      "up",
+      0.9866
+     ],
+     "r3": "hold",
+     "rule": "up",
+     "logged_rule": "hold",
+     "state": {
+      "crop": "rose",
+      "time": "23:09, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.2 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.8 C in 30 min)",
+      "humidity": "72.3 %; above max 70.0 by 2.3; rising fast (+10.5 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 276 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 1 s ago)"
+     }
+    },
+    {
+     "t": "12-02 23:10",
+     "r5": [
+      "up",
+      0.9866
+     ],
+     "r3": "hold",
+     "rule": "up",
+     "logged_rule": "hold",
+     "state": {
+      "crop": "rose",
+      "time": "23:10, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.1 C; within 20.0 to 30.0, comfortably below max; falling fast (-1.9 C in 30 min)",
+      "humidity": "72.3 %; above max 70.0 by 2.3; rising fast (+10.6 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 277 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 1 s ago)"
+     }
+    },
+    {
+     "t": "12-02 23:11",
+     "r5": [
+      "up",
+      0.9864
+     ],
+     "r3": "hold",
+     "rule": "up",
+     "logged_rule": "hold",
+     "state": {
+      "crop": "rose",
+      "time": "23:11, night (light period 01:00 to 23:00): lights must be off",
+      "temperature": "21.0 C; within 20.0 to 30.0, comfortably below max; falling fast (-2.0 C in 30 min)",
+      "humidity": "73.2 %; above max 70.0 by 3.2; rising fast (+11.0 % in 30 min)",
+      "light": "LED 0 % (off); lux target not used at night",
+      "soil": "67.0 %; below min 70.0 by 3.0; sensor calibrated",
+      "irrigation": "1 of 4 pulses used today; last 278 min ago, wait passed",
+      "fan": "0 % (level off) (already off)",
+      "heater": "not reported",
+      "humidifier": "not reported",
+      "door": "no door sensor",
+      "data": "fresh (last report 2 s ago)"
+     }
+    }
+   ]
+  }
+ },
+ "base": {
+  "heater_action": {
+   "total": {
+    "n": 8963,
+    "agree": 8963,
+    "rate": 1.0
+   },
+   "rows": {
+    "1 모름 · 모름": {
+     "n": 8846,
+     "agree": 8846,
+     "rate": 1.0,
+     "agree_over_threshold": 8846,
+     "examples": []
+    },
+    "4 최소 유지 3 분 · 꺼짐": {
+     "n": 5,
+     "agree": 5,
+     "rate": 1.0,
+     "agree_over_threshold": 5,
+     "examples": []
+    },
+    "4 최소 유지 3 분 · 켜짐": {
+     "n": 4,
+     "agree": 4,
+     "rate": 1.0,
+     "agree_over_threshold": 4,
+     "examples": []
+    },
+    "6 온도 < 최저 · 꺼짐": {
+     "n": 69,
+     "agree": 69,
+     "rate": 1.0,
+     "agree_over_threshold": 5,
+     "examples": []
+    },
+    "7 그 밖 · 꺼짐": {
+     "n": 33,
+     "agree": 33,
+     "rate": 1.0,
+     "agree_over_threshold": 33,
+     "examples": []
+    },
+    "7 그 밖 · 켜짐": {
+     "n": 6,
+     "agree": 6,
+     "rate": 1.0,
+     "agree_over_threshold": 6,
+     "examples": []
+    }
+   }
+  },
+  "humidifier_action": {
+   "total": {
+    "n": 8963,
+    "agree": 8963,
+    "rate": 1.0
+   },
+   "rows": {
+    "1 모름 · 모름": {
+     "n": 8846,
+     "agree": 8846,
+     "rate": 1.0,
+     "agree_over_threshold": 8846,
+     "examples": []
+    },
+    "4 습도 ≥ 85 % · 꺼짐": {
+     "n": 2,
+     "agree": 2,
+     "rate": 1.0,
+     "agree_over_threshold": 2,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 꺼짐": {
+     "n": 4,
+     "agree": 4,
+     "rate": 1.0,
+     "agree_over_threshold": 4,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 켜짐": {
+     "n": 2,
+     "agree": 2,
+     "rate": 1.0,
+     "agree_over_threshold": 2,
+     "examples": []
+    },
+    "9 그 밖 · 꺼짐": {
+     "n": 109,
+     "agree": 109,
+     "rate": 1.0,
+     "agree_over_threshold": 109,
+     "examples": []
+    }
+   }
+  }
+ },
+ "counterfactual": {
+  "heater_action": {
+   "total": {
+    "n": 35852,
+    "agree": 35852,
+    "rate": 1.0
+   },
+   "rows": {
+    "3 온도 못 믿음 · 꺼짐": {
+     "n": 1656,
+     "agree": 1656,
+     "rate": 1.0,
+     "agree_over_threshold": 1656,
+     "examples": []
+    },
+    "3 온도 못 믿음 · 켜짐": {
+     "n": 1656,
+     "agree": 1656,
+     "rate": 1.0,
+     "agree_over_threshold": 1656,
+     "examples": []
+    },
+    "4 최소 유지 3 분 · 꺼짐": {
+     "n": 8135,
+     "agree": 8135,
+     "rate": 1.0,
+     "agree_over_threshold": 8135,
+     "examples": []
+    },
+    "4 최소 유지 3 분 · 켜짐": {
+     "n": 8135,
+     "agree": 8135,
+     "rate": 1.0,
+     "agree_over_threshold": 8135,
+     "examples": []
+    },
+    "5 온도 ≥ 최저 + 1 · 켜짐": {
+     "n": 2155,
+     "agree": 2155,
+     "rate": 1.0,
+     "agree_over_threshold": 2146,
+     "examples": []
+    },
+    "6 온도 < 최저 · 꺼짐": {
+     "n": 4055,
+     "agree": 4055,
+     "rate": 1.0,
+     "agree_over_threshold": 3224,
+     "examples": []
+    },
+    "7 그 밖 · 꺼짐": {
+     "n": 4080,
+     "agree": 4080,
+     "rate": 1.0,
+     "agree_over_threshold": 4080,
+     "examples": []
+    },
+    "7 그 밖 · 켜짐": {
+     "n": 5980,
+     "agree": 5980,
+     "rate": 1.0,
+     "agree_over_threshold": 5980,
+     "examples": []
+    }
+   },
+   "by_variant": {
+    "off30": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    },
+    "off2": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    },
+    "on1": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    },
+    "on12": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    }
+   },
+   "margin": {
+    "off · 경계 0.25 ℃ 밖": {
+     "n": 3117,
+     "agree": 3117,
+     "rate": 1.0,
+     "agree_over_threshold": 3117,
+     "examples": []
+    },
+    "off · 경계 0.25 ℃ 안": {
+     "n": 602,
+     "agree": 602,
+     "rate": 1.0,
+     "agree_over_threshold": 593,
+     "examples": []
+    },
+    "on · 경계 0.25 ℃ 밖": {
+     "n": 3244,
+     "agree": 3244,
+     "rate": 1.0,
+     "agree_over_threshold": 3224,
+     "examples": []
+    },
+    "on · 경계 0.25 ℃ 안": {
+     "n": 811,
+     "agree": 811,
+     "rate": 1.0,
+     "agree_over_threshold": 0,
+     "examples": []
+    }
+   }
+  },
+  "humidifier_action": {
+   "total": {
+    "n": 35852,
+    "agree": 35852,
+    "rate": 1.0
+   },
+   "rows": {
+    "3 습도 못 믿음 · 꺼짐": {
+     "n": 1470,
+     "agree": 1470,
+     "rate": 1.0,
+     "agree_over_threshold": 1470,
+     "examples": []
+    },
+    "3 습도 못 믿음 · 켜짐": {
+     "n": 1470,
+     "agree": 1470,
+     "rate": 1.0,
+     "agree_over_threshold": 1470,
+     "examples": []
+    },
+    "4 습도 ≥ 85 % · 꺼짐": {
+     "n": 50,
+     "agree": 50,
+     "rate": 1.0,
+     "agree_over_threshold": 50,
+     "examples": []
+    },
+    "4 습도 ≥ 85 % · 켜짐": {
+     "n": 50,
+     "agree": 50,
+     "rate": 1.0,
+     "agree_over_threshold": 50,
+     "examples": []
+    },
+    "5 60 분 상승 > 2.5 ℃ · 꺼짐": {
+     "n": 254,
+     "agree": 254,
+     "rate": 1.0,
+     "agree_over_threshold": 254,
+     "examples": []
+    },
+    "5 60 분 상승 > 2.5 ℃ · 켜짐": {
+     "n": 254,
+     "agree": 254,
+     "rate": 1.0,
+     "agree_over_threshold": 254,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 꺼짐": {
+     "n": 8076,
+     "agree": 8076,
+     "rate": 1.0,
+     "agree_over_threshold": 8076,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 켜짐": {
+     "n": 8076,
+     "agree": 8076,
+     "rate": 1.0,
+     "agree_over_threshold": 8076,
+     "examples": []
+    },
+    "7 습도 ≥ 최저 + 5 · 켜짐": {
+     "n": 3899,
+     "agree": 3899,
+     "rate": 1.0,
+     "agree_over_threshold": 3449,
+     "examples": []
+    },
+    "8 습도 < 최저 · 꺼짐": {
+     "n": 2309,
+     "agree": 2309,
+     "rate": 1.0,
+     "agree_over_threshold": 2130,
+     "examples": []
+    },
+    "9 그 밖 · 꺼짐": {
+     "n": 5767,
+     "agree": 5767,
+     "rate": 1.0,
+     "agree_over_threshold": 5767,
+     "examples": []
+    },
+    "9 그 밖 · 켜짐": {
+     "n": 4177,
+     "agree": 4177,
+     "rate": 1.0,
+     "agree_over_threshold": 4177,
+     "examples": []
+    }
+   },
+   "by_variant": {
+    "off30": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    },
+    "off2": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    },
+    "on1": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    },
+    "on12": {
+     "n": 8963,
+     "agree": 8963,
+     "rate": 1.0
+    }
+   },
+   "margin": {
+    "off · 경계 1 %p 밖": {
+     "n": 5122,
+     "agree": 5122,
+     "rate": 1.0,
+     "agree_over_threshold": 5097,
+     "examples": []
+    },
+    "off · 경계 1 %p 안": {
+     "n": 459,
+     "agree": 459,
+     "rate": 1.0,
+     "agree_over_threshold": 34,
+     "examples": []
+    },
+    "on · 경계 1 %p 밖": {
+     "n": 2130,
+     "agree": 2130,
+     "rate": 1.0,
+     "agree_over_threshold": 2130,
+     "examples": []
+    },
+    "on · 경계 1 %p 안": {
+     "n": 179,
+     "agree": 179,
+     "rate": 1.0,
+     "agree_over_threshold": 0,
+     "examples": []
+    }
+   }
+  }
+ }
+}

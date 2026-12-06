@@ -10,7 +10,7 @@ git log --oneline -10
 ```
 
 ## 꼭 지킬 것
-- **서버(backend 브랜치)·Hardware·main 은 고치지 않는다.** 읽기만: `git show origin/backend:<경로>`.
+- **서버(main · backend 브랜치)·Hardware 는 고치지 않는다.** 읽기만. 이 checkout 의 fetch 는 `decision_model` 만 받으므로 `git fetch origin '+refs/heads/*:refs/remotes/all/*'` 뒤 `git show all/main:api/app/autoctl.py` 처럼 읽는다 — 운영 api 원본은 12-04 부터 `main`(0.9.21), `backend` 는 11-13 에 멈춤, 펌웨어는 `Hardware`(12-04 · cube-devkit-1.8.3).
 - **큐브에 명령을 보내는 코드(서버 제어 라우트·MQTT)를 만들지 않는다** — docs/06 §5 의 단계 6 전까지. autoctl 이 켜진 큐브에 명령을 보내면 autoctl 이 꺼진다(docs/05 §7).
 - **교사 라벨 기준은 서버 api 의 autoctl** (docs/05). 규칙을 바꾸면 시험 → 코드 → docs/04·05 순서.
 - `features.py` 를 바꾸면 `FEATURE_VERSION` + 1, `configs/questions.yaml` 을 바꾸면 `version` + 1. 둘 다 데이터셋부터 다시.
@@ -27,7 +27,7 @@ git log --oneline -10
 - `scripts/pipeline.sh` 집 PC 학습 전 과정 · `scripts/jetson_check_kit.py` 젯슨 실측 꾸러미 · `scripts/jetson_quicktest.sh` 젯슨 실측 한 번에(manual/07)
 - `scripts/export_r4.py` 서버 InfluxDB 를 SSH 로 읽기만 해서 r4 실데이터 CSV(조도계 오류값 분리) · `scripts/r4_probe.py` r4 관문 점검(범위 6 가지·센서 고장·극단값·실제 조도 튐·12-03 고장 실례·제어 뒤 결과 지표 `helpai_decide/outcome.py`)
 - `scripts/laya_ctl_report.py` 수집기 기록으로 서버 Laya 자율제어(api 0.9.13+) 정리 — 명령 출처·Laya 답 없음·팬 왕복·plug-agent 차단 직전(data_suspect 연속) · 결과 `reports/<rev>/control/` · `scripts/laya_ops_report.py` 여러 날 시간대별 운영 정리(범위 밖 시간·plug 전력량·그림 `--fig`)
-- `docs/00~12`(08 = 젯슨 onnxruntime 판 호환, 09 = 서버·젯슨·데이터 보완 방향, 10 = 히터·가습 계획과 이상 감지, **11 = 지금 작업 체크리스트 — 작업할 때 따라가고 끝나면 기록**, 12 = r5 히터·가습 사전 학습 계획·흐름), `manual/01~09`(09 = 담당자 젯슨 최적화), 회차 기록 `reports/<rev>/README.md`
+- `docs/00~13`(08 = 젯슨 onnxruntime 판 호환, 09 = 서버·젯슨·데이터 보완 방향, 10 = 히터·가습 계획과 이상 감지, **11 = 지금 작업 체크리스트 — 작업할 때 따라가고 끝나면 기록**, 12 = r5 히터·가습 사전 학습 계획·흐름, 13 = 히터·가습 자율제어 화요일 계획·서버 설계서), `manual/01~10`(09 = 담당자 젯슨 최적화, 10 = 담당자 r5 배포), 회차 기록 `reports/<rev>/README.md`
 
 ## 환경
 - 서버: 네이버 클라우드 `smartcubens.duckdns.org` (api·InfluxDB, 조회 창구 `/influx`)

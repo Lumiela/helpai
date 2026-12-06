@@ -1,0 +1,330 @@
+{
+ "model_dir": "bundles/2026-12-04_r5",
+ "providers": [
+  "CUDAExecutionProvider",
+  "CPUExecutionProvider"
+ ],
+ "minutes": 28,
+ "days": {
+  "12-06": 28
+ },
+ "calls": 140,
+ "seconds": 5.9,
+ "pure_db": false,
+ "device_fields": {
+  "humidifier": "humid"
+ },
+ "variants": [
+  [
+   "off30",
+   false,
+   30.0
+  ],
+  [
+   "off2",
+   false,
+   2.0
+  ],
+  [
+   "on1",
+   true,
+   1.0
+  ],
+  [
+   "on12",
+   true,
+   12.0
+  ]
+ ],
+ "cf_every": 1,
+ "five": {
+  "r5_vs_r3": {
+   "fan_action": 1.0,
+   "light_action": 1.0,
+   "irrigate_now": 1.0,
+   "plant_stress": 1.0,
+   "data_suspect": 1.0
+  },
+  "r3_vs_logged_rule": {
+   "fan_action": 1.0,
+   "light_action": 1.0,
+   "irrigate_now": 1.0,
+   "plant_stress": 1.0,
+   "data_suspect": 1.0
+  },
+  "r5_vs_rule": {
+   "fan_action": 1.0,
+   "light_action": 1.0,
+   "irrigate_now": 1.0,
+   "plant_stress": 1.0,
+   "data_suspect": 1.0
+  },
+  "rebuilt_rule_vs_logged_rule": {
+   "fan_action": 1.0,
+   "light_action": 1.0,
+   "irrigate_now": 1.0,
+   "plant_stress": 1.0,
+   "data_suspect": 1.0
+  },
+  "n": {
+   "fan_action": 28,
+   "light_action": 28,
+   "irrigate_now": 28,
+   "plant_stress": 28,
+   "data_suspect": 28
+  },
+  "n_r3": {
+   "fan_action": 28,
+   "light_action": 28,
+   "irrigate_now": 28,
+   "plant_stress": 28,
+   "data_suspect": 28
+  },
+  "r5_r3_differ_examples": {}
+ },
+ "base": {
+  "heater_action": {
+   "total": {
+    "n": 28,
+    "agree": 28,
+    "rate": 1.0
+   },
+   "rows": {
+    "1 모름 · 모름": {
+     "n": 3,
+     "agree": 3,
+     "rate": 1.0,
+     "agree_over_threshold": 3,
+     "examples": []
+    },
+    "4 최소 유지 3 분 · 꺼짐": {
+     "n": 5,
+     "agree": 5,
+     "rate": 1.0,
+     "agree_over_threshold": 5,
+     "examples": []
+    },
+    "4 최소 유지 3 분 · 켜짐": {
+     "n": 4,
+     "agree": 4,
+     "rate": 1.0,
+     "agree_over_threshold": 4,
+     "examples": []
+    },
+    "6 온도 < 최저 · 꺼짐": {
+     "n": 6,
+     "agree": 6,
+     "rate": 1.0,
+     "agree_over_threshold": 1,
+     "examples": []
+    },
+    "7 그 밖 · 꺼짐": {
+     "n": 4,
+     "agree": 4,
+     "rate": 1.0,
+     "agree_over_threshold": 4,
+     "examples": []
+    },
+    "7 그 밖 · 켜짐": {
+     "n": 6,
+     "agree": 6,
+     "rate": 1.0,
+     "agree_over_threshold": 6,
+     "examples": []
+    }
+   }
+  },
+  "humidifier_action": {
+   "total": {
+    "n": 28,
+    "agree": 28,
+    "rate": 1.0
+   },
+   "rows": {
+    "1 모름 · 모름": {
+     "n": 3,
+     "agree": 3,
+     "rate": 1.0,
+     "agree_over_threshold": 3,
+     "examples": []
+    },
+    "4 습도 ≥ 85 % · 꺼짐": {
+     "n": 2,
+     "agree": 2,
+     "rate": 1.0,
+     "agree_over_threshold": 2,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 꺼짐": {
+     "n": 4,
+     "agree": 4,
+     "rate": 1.0,
+     "agree_over_threshold": 4,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 켜짐": {
+     "n": 2,
+     "agree": 2,
+     "rate": 1.0,
+     "agree_over_threshold": 2,
+     "examples": []
+    },
+    "9 그 밖 · 꺼짐": {
+     "n": 17,
+     "agree": 17,
+     "rate": 1.0,
+     "agree_over_threshold": 17,
+     "examples": []
+    }
+   }
+  }
+ },
+ "counterfactual": {
+  "heater_action": {
+   "total": {
+    "n": 112,
+    "agree": 112,
+    "rate": 1.0
+   },
+   "rows": {
+    "4 최소 유지 3 분 · 꺼짐": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0,
+     "agree_over_threshold": 28,
+     "examples": []
+    },
+    "4 최소 유지 3 분 · 켜짐": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0,
+     "agree_over_threshold": 28,
+     "examples": []
+    },
+    "5 온도 ≥ 최저 + 1 · 켜짐": {
+     "n": 2,
+     "agree": 2,
+     "rate": 1.0,
+     "agree_over_threshold": 2,
+     "examples": []
+    },
+    "6 온도 < 최저 · 꺼짐": {
+     "n": 8,
+     "agree": 8,
+     "rate": 1.0,
+     "agree_over_threshold": 1,
+     "examples": []
+    },
+    "7 그 밖 · 꺼짐": {
+     "n": 20,
+     "agree": 20,
+     "rate": 1.0,
+     "agree_over_threshold": 20,
+     "examples": []
+    },
+    "7 그 밖 · 켜짐": {
+     "n": 26,
+     "agree": 26,
+     "rate": 1.0,
+     "agree_over_threshold": 26,
+     "examples": []
+    }
+   },
+   "by_variant": {
+    "off30": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    },
+    "off2": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    },
+    "on1": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    },
+    "on12": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    }
+   }
+  },
+  "humidifier_action": {
+   "total": {
+    "n": 112,
+    "agree": 112,
+    "rate": 1.0
+   },
+   "rows": {
+    "4 습도 ≥ 85 % · 꺼짐": {
+     "n": 4,
+     "agree": 4,
+     "rate": 1.0,
+     "agree_over_threshold": 4,
+     "examples": []
+    },
+    "4 습도 ≥ 85 % · 켜짐": {
+     "n": 4,
+     "agree": 4,
+     "rate": 1.0,
+     "agree_over_threshold": 4,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 꺼짐": {
+     "n": 26,
+     "agree": 26,
+     "rate": 1.0,
+     "agree_over_threshold": 26,
+     "examples": []
+    },
+    "6 최소 유지 3 분 · 켜짐": {
+     "n": 26,
+     "agree": 26,
+     "rate": 1.0,
+     "agree_over_threshold": 26,
+     "examples": []
+    },
+    "7 습도 ≥ 최저 + 5 · 켜짐": {
+     "n": 26,
+     "agree": 26,
+     "rate": 1.0,
+     "agree_over_threshold": 26,
+     "examples": []
+    },
+    "9 그 밖 · 꺼짐": {
+     "n": 26,
+     "agree": 26,
+     "rate": 1.0,
+     "agree_over_threshold": 26,
+     "examples": []
+    }
+   },
+   "by_variant": {
+    "off30": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    },
+    "off2": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    },
+    "on1": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    },
+    "on12": {
+     "n": 28,
+     "agree": 28,
+     "rate": 1.0
+    }
+   }
+  }
+ }
+}
