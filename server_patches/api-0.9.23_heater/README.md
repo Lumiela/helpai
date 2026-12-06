@@ -7,7 +7,8 @@
 > **✅ 운영 반영됨 — 2026-12-06 23:59:30 KST.** 이 패치를 `main` 에 커밋 **ec90b2b** 로 push(845eef2 → ec90b2b) → 서버 자동 반영(`naver-deploy`)이 빌드 · 이미지 안 시험 · 교체 → `/health` 0.9.23, 결과 `success`. 이미지 `smartcube-api:0.9.23-auto-ec90b2b`.
 > 되돌리기: `docker tag smartcube-api:0.9.22-bak-auto-20261206-235913 smartcube-api:2 && cd /data && docker compose up -d --no-build --force-recreate api` (또는 main 에 되돌림 커밋 push).
 > 첫날 설정은 모두 기본값 — `HEATER_NIGHT=0`, `LAYA_HEATER=0`, `LAYA_HUMID=0`. 장미 광주기 01:00 ~ 23:00 이 '낮'이라 **01:00 부터 무인으로 히터 규칙 제어가 돈다** (사용자 결정, 펌웨어 원본 확인 전).
-> 서버 담당은 아래 §5 · §6 을 사후 검토해 주세요.
+> **0.9.24 (12-07 00:06:12) — `HEATER_NIGHT` 기본 1** (main **8c9dc2b**, 자동 반영 success, 이미지 안 시험 195 통과). 사용자 "led는 끄더라도 온습도 제어는 해야하지않나" → "바꿔서 push". 밤(23 ~ 01 시)에도 히터 규칙 · 강제 한도 그대로. 반영 직후 00:06:16 '히터: 온도 낮음(최저 20 ℃)' 켬 명령 ok, 플러그 2.7 → 78 W. 되돌리기 태그 `smartcube-api:0.9.23-bak-auto-20261207-000551`.
+> 서버 담당은 아래 §5 · §6 을 사후 검토해 주세요. (아래 표의 `HEATER_NIGHT` 기본 0 · §5-1 은 0.9.23 기준이다.)
 
 ## 1. 파일
 
