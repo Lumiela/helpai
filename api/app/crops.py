@@ -12,6 +12,7 @@
 형식
   {"version": 1, "crops": {"<작물 ID>": {"name", "source", "temp_day":{"min","max"}, "temp_night", "humidity_day",
    "humidity_night", "soil_moisture", "photoperiod":{"on":"HH:MM","off":"HH:MM"}, "lux_day"}}}
+  범위마다 "target"(선택, 0.9.27 목표 추종): min ~ max 사이. 없으면 자동 제어가 중간값을 쓴다.
 """
 import json
 import os
@@ -59,6 +60,11 @@ def validate(cid: str, d) -> dict:
         if not lo < hi:
             raise ValueError("%s: min(%s) < max(%s) 이어야 함" % (key, lo, hi))
         out[key] = {"min": float(lo), "max": float(hi)}
+        tg = r.get("target")                   # 0.9.27 목표 추종 목표값(선택). 없으면 자동 제어가 중간값을 쓴다
+        if tg is not None:
+            if not isinstance(tg, (int, float)) or isinstance(tg, bool) or not lo <= tg <= hi:
+                raise ValueError("%s 의 target 은 min ~ max 사이 숫자" % key)
+            out[key]["target"] = float(tg)
     for key in ("humidity_day", "humidity_night", "soil_moisture"):
         if out[key]["min"] < 0 or out[key]["max"] > 100:
             raise ValueError("%s 는 0~100 %%" % key)
@@ -106,6 +112,8 @@ def row_to_item(r: dict) -> dict:
             "photoperiod": {"on": r.get("photoperiod_on"), "off": r.get("photoperiod_off")}}
     for key in RANGES:
         item[key] = {"min": r.get(key + "_min"), "max": r.get(key + "_max")}
+        if r.get(key + "_target") is not None:      # 0.9.27 선택 칸(표에 칸이 없으면 중간값)
+            item[key]["target"] = r[key + "_target"]
     return item
 
 
@@ -117,6 +125,8 @@ def item_to_row(cid: str, d: dict) -> dict:
     for key in RANGES:
         row[key + "_min"] = (d.get(key) or {}).get("min")
         row[key + "_max"] = (d.get(key) or {}).get("max")
+        if (d.get(key) or {}).get("target") is not None:
+            row[key + "_target"] = d[key]["target"]
     return row
 
 

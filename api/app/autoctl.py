@@ -52,6 +52,18 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
     꺼 두면 답을 상태 조회(laya.heater · laya.humid)에 보여 주기만.
   · 기록: 명령의 source 에 heater · humid("rules" · "laya" · "limit"), rules 에 "히터: ..." 문장. /auto 의 last_action 에도.
 
+목표 추종 (0.9.27, helpai-decision docs/17, 항목마다 스위치 — 기본 모두 1, 0 이면 그 항목은 0.9.26 과 같음)
+  · 목표값 = 작물표 범위의 target(있으면, 범위 안이어야 함) 아니면 중간값. 범위 밖 규칙 · 강제 한도 · 최소 유지는 그대로 먼저.
+  · AUTO_TARGET_LUX     LED: 조도가 범위 안인데 목표 ±15 %(AUTO_TARGET_LUX_BAND) 밖이면 5 %씩, 바꾼 뒤 60초 기다림.
+  · AUTO_TARGET_HUMID   가습: 습도 < 목표 − 3 %p(AUTO_TARGET_HUM_BAND) → 켬, ≥ 목표 → 끔.
+                        배기팬: 습도 > 목표 + 3 %p 이고 온도 ≥ 최저 + 1 ℃ → 한 칸 올림, 습도 ≤ 목표면 내림 조건 충족.
+  · AUTO_TARGET_TEMP    히터: 온도 < 목표 − 1 ℃(AUTO_TARGET_TEMP_BAND) → 켬, ≥ 목표(온도 상한 − 1 ℃ 넘지 않게) → 끔.
+                        기본 · 제습 기준보다 높을 때만. 배기팬: 온도 > 목표 + 1 ℃ → 올림, < 목표 − 1 ℃ → 내림(온도 우선),
+                        온도 ≤ 목표면 내림 조건 충족.
+  · 켠 항목은 값이 범위 안이면 Laya 답 대신 이 규칙(r3 · r5 는 범위 끝 규칙을 배움 — 다시 학습 없이 쓰려고, docs/17 §3).
+    범위 밖이면 Laya 그대로. 배기팬은 온도 · 습도가 모두 범위 안일 때. 건너뛴 답은 laya.target_skip · laya.heater.skipped 에.
+  · 상태 조회 /auto 의 target 에 목표값 · 켠 항목 · 허용폭.
+
 자동 제어 기록 (0.9.26, 대시보드 개발자 메뉴 '자동 제어 기록')
   · 큐브마다 최근 AUTO_LOG_KEEP(기본 200)건을 메모리 고리 버퍼에: 보낸 명령(시각 · 보낸 값 sent · 출처 source ·
     규칙 문장 rules · 그때 읽은 값 readings · 결과 result)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 ·
@@ -128,6 +140,19 @@ HEATER_HOUR_MAX_S = _env_f("HEATER_HOUR_MAX_SECONDS", 2700)   # 지난 60 분 �
 TEMP_HIST_STEP_S = 50.0            # 60 분 온도 변화용 기록 간격
 DEVICE_ACTIONS = ("off", "hold", "on")
 
+# ── 목표 추종 (0.9.27, helpai-decision docs/17) — 범위 안에서 목표값(작물표 target, 없으면 중간값) ± 허용폭으로 끌어옴 ──
+#    항목마다 따로 끈다(기본 모두 1 — 사용자 "온도까지 전부 제어", 0 이면 그 항목은 0.9.26 과 같음).
+#    범위 밖 · 강제 한도 · 최소 유지는 그대로 먼저.
+#    켠 항목은 범위 안에서 Laya 답 대신 규칙이 판단한다(r3 · r5 는 범위 끝 규칙을 배움 — 다시 학습 없이 쓰려고).
+TARGET_LUX = os.environ.get("AUTO_TARGET_LUX", "1").strip() != "0"       # LED: 조도 목표 ± 허용폭
+TARGET_HUMID = os.environ.get("AUTO_TARGET_HUMID", "1").strip() != "0"   # 가습 · 배기팬: 습도 목표 ± 허용폭
+TARGET_TEMP = os.environ.get("AUTO_TARGET_TEMP", "1").strip() != "0"     # 히터 · 배기팬: 온도 목표 ± 허용폭
+TARGET_TEMP_BAND = _env_f("AUTO_TARGET_TEMP_BAND", 1.0)      # ℃
+TARGET_HUM_BAND = _env_f("AUTO_TARGET_HUM_BAND", 3.0)        # %p
+TARGET_LUX_BAND = _env_f("AUTO_TARGET_LUX_BAND", 0.15)       # 목표의 ±15 %
+TARGET_LED_STEP = 5                                          # 범위 안 조정은 범위 밖(10 %)보다 작게
+TARGET_LED_HOLD_S = _env_f("AUTO_TARGET_LED_HOLD_SECONDS", 60)   # 범위 안 조정 뒤 조도가 자리 잡을 때까지
+
 
 class _AutoActor:
     """audit 기록 주체. 이메일 칸 "auto", 사용자 ID 없음(AC-14)."""
@@ -168,6 +193,20 @@ def nearest_step(v) -> int:
     return min(range(len(FAN_STEPS)), key=lambda i: abs(FAN_STEPS[i] - x))
 
 
+def target_of(rng: Optional[dict]) -> Optional[float]:
+    """그 범위의 목표값(0.9.27). 작물표에 target 이 있으면 그 값, 없으면 중간값."""
+    if not rng:
+        return None
+    x = _num(rng.get("target"))
+    if x is not None and rng["min"] <= x <= rng["max"]:
+        return x
+    return (rng["min"] + rng["max"]) / 2.0
+
+
+def _in(x, rng: Optional[dict]) -> bool:
+    return x is not None and rng is not None and rng["min"] <= x <= rng["max"]
+
+
 def soil_calibrated(status: Optional[dict]) -> Optional[bool]:
     """True = 보정됨, False = 공장 기본값 그대로, None = 상태를 몰라 판단 불가."""
     if not status or "air" not in status or "water" not in status:
@@ -183,6 +222,7 @@ def new_state() -> dict:
             "last_eval": None, "rules": [], "alerts": [], "phase": None, "excursions": {}, "events": [],
             "manual_at": 0.0,
             "laya_fan_t": None, "laya_led_t": None, "laya_pump_t": None, "laya": None, "source": None,
+            "led_target_at": 0.0, "target": None,
             "heater": new_device(), "humid": new_device(), "temp_hist": [], "stale_off_at": None}
 
 
@@ -269,6 +309,9 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
     _excursion(st, "humidity", h, hrng, now)
     _excursion(st, "soil_moisture", soil, srng, now)
     _excursion(st, "lux", lux if day else None, lrng if day else None, now)
+    tgt = {"temp": target_of(trng), "humidity": target_of(hrng), "lux": target_of(lrng) if day else None}
+    out["target"] = {"values": tgt, "enabled": {"temp": TARGET_TEMP, "humidity": TARGET_HUMID, "lux": TARGET_LUX},
+                     "band": {"temp": TARGET_TEMP_BAND, "humidity": TARGET_HUM_BAND, "lux": TARGET_LUX_BAND}}
 
     # ── Laya 데이터 이상 → 출력 유지 (사용자 판정 2026-12-01) ──
     suspect = (lay is not None and (lay["top"] or {}).get("data_suspect") == "true"
@@ -301,7 +344,14 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
         held = st["fan_changed_at"] and now - st["fan_changed_at"] < FAN_HOLD_S
         want, why = idx, None
         fa = (lay["top"] or {}).get("fan_action") if lay is not None else None
-        use_laya = fa in FAN_ACTIONS and _conf(lay, "fan_action") >= laya.CHOICE_MIN
+        # 0.9.27 목표 추종: 온도 · 습도가 모두 범위 안이면 켠 항목의 목표로 규칙이 판단(Laya 는 범위 끝 규칙을 배움)
+        fan_tgt = (TARGET_TEMP or TARGET_HUMID) and _in(t, trng) and _in(h, hrng)
+        tt_on, ht_on = fan_tgt and TARGET_TEMP, fan_tgt and TARGET_HUMID
+        use_laya = fa in FAN_ACTIONS and _conf(lay, "fan_action") >= laya.CHOICE_MIN and not fan_tgt
+        if fan_tgt and fa in FAN_ACTIONS:
+            out["laya"].setdefault("target_skip", {})["fan"] = "범위 안 — 목표 추종 규칙"
+        t_down_ok = t <= tgt["temp"] if tt_on else t <= trng["max"] - TEMP_BAND
+        h_down_ok = h <= tgt["humidity"] if ht_on else h <= hrng["max"] - HUM_BAND
         if use_laya:
             out["source"]["fan"] = "laya"
             if fa == "off":
@@ -322,8 +372,15 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             want, why = min(idx + 1, len(FAN_STEPS) - 1), "습도 높음"
         elif h < hrng["min"]:
             want, why = 0, "습도 낮음"
-        elif idx > 0 and t <= trng["max"] - TEMP_BAND and h <= hrng["max"] - HUM_BAND:
-            want, why = idx - 1, "범위 안으로 돌아옴"
+        elif tt_on and t < tgt["temp"] - TARGET_TEMP_BAND:      # 온도 우선: 목표보다 차면 습도가 높아도 내림
+            if idx > 0:
+                want, why = idx - 1, "온도 목표 아래(목표 %g ℃)" % tgt["temp"]
+        elif tt_on and t > tgt["temp"] + TARGET_TEMP_BAND:
+            want, why = min(idx + 1, len(FAN_STEPS) - 1), "온도 목표 위(목표 %g ℃)" % tgt["temp"]
+        elif ht_on and h > tgt["humidity"] + TARGET_HUM_BAND and t >= trng["min"] + TEMP_BAND:
+            want, why = min(idx + 1, len(FAN_STEPS) - 1), "습도 목표 위(목표 %g %%)" % tgt["humidity"]
+        elif idx > 0 and t_down_ok and h_down_ok:
+            want, why = idx - 1, "목표로 돌아옴" if fan_tgt else "범위 안으로 돌아옴"
         if why:
             out["rules"].append("배기팬: " + why)
         if want != idx and applied and not held:
@@ -353,7 +410,21 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             out["alerts"].append("센서 점검 필요: 조도 값 없음")
         elif rep_led is not None and int(rep_led) == st["led"]:   # 앞 단계가 적용된 뒤에만
             la = (lay["top"] or {}).get("light_action") if lay is not None else None
-            if la in LIGHT_ACTIONS and _conf(lay, "light_action") >= laya.CHOICE_MIN:
+            led_tgt = TARGET_LUX and _in(lux, lrng)        # 0.9.27 범위 안 → 조도 목표 ± 허용폭(규칙)
+            if led_tgt and la in LIGHT_ACTIONS:
+                out["laya"].setdefault("target_skip", {})["led"] = "범위 안 — 목표 추종 규칙"
+            if led_tgt:
+                lt = tgt["lux"]
+                if now - st.get("led_target_at", 0.0) >= TARGET_LED_HOLD_S:
+                    if lux < lt * (1 - TARGET_LUX_BAND) and st["led"] < 100:
+                        st["led"] = min(100, st["led"] + TARGET_LED_STEP)
+                        st["led_target_at"] = now
+                        out["rules"].append("LED: 조도 목표 아래(목표 %d lx)" % round(lt))
+                    elif lux > lt * (1 + TARGET_LUX_BAND) and st["led"] > 0:
+                        st["led"] = max(0, st["led"] - TARGET_LED_STEP)
+                        st["led_target_at"] = now
+                        out["rules"].append("LED: 조도 목표 위(목표 %d lx)" % round(lt))
+            elif la in LIGHT_ACTIONS and _conf(lay, "light_action") >= laya.CHOICE_MIN:
                 out["source"]["led"] = "laya"
                 if st["laya_led_t"] != lay["t"]:
                     c = _conf(lay, "light_action")
@@ -582,6 +653,10 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
         lans = None
         out["laya"]["heater"]["used"] = False
         out["laya"]["heater"]["skipped"] = "제습 데움 중"
+    if TARGET_TEMP and lans is not None and _in(t, trng):   # 0.9.27 범위 안 → 목표 추종 규칙
+        lans = None
+        out["laya"]["heater"]["used"] = False
+        out["laya"]["heater"]["skipped"] = "범위 안 — 목표 추종 규칙"
     if _device_off_itself(d, rep, HEATER_REST_S, now, out, "heater", "히터"):
         return False
     if t is not None and t >= HEATER_TEMP_CAP:
@@ -612,13 +687,25 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
     if dry:
         off_at = min(lo + HEATER_DRY_OFF_ABOVE_MIN, trng["max"] - 1.0)
         on_below = min(lo + HEATER_DRY_ON_ABOVE_MIN, off_at - 1.0)
+    else:
+        off_at, on_below = lo + HEATER_OFF_ABOVE_MIN, lo
+    # 0.9.27 목표 추종: 켬 = 목표 − 허용폭 아래, 끔 = 목표 이상. 제습 · 기본보다 높을 때만, 온도 상한 − 1 ℃ 를 넘지 않게
+    tt = target_of(trng) if TARGET_TEMP else None
+    by_tgt = tt is not None and min(tt, HEATER_TEMP_CAP - 1.0) > off_at
+    if by_tgt:
+        off_at = min(tt, HEATER_TEMP_CAP - 1.0)
+        on_below = min(max(on_below, tt - TARGET_TEMP_BAND), off_at - 0.5)
     if d["want"]:
-        if dry:
+        if by_tgt:
+            rule_on, why = (False, "온도 ≥ 목표 %g ℃" % off_at) if t >= off_at else (None, None)
+        elif dry:
             rule_on, why = (False, "온도 ≥ 최저 + %g ℃(제습)" % (off_at - lo)) if t >= off_at else (None, None)
         else:
             rule_on, why = (False, "온도 ≥ 최저 + %g ℃" % HEATER_OFF_ABOVE_MIN) if t >= lo + HEATER_OFF_ABOVE_MIN else (None, None)
     elif t < lo:
         rule_on, why = True, "온도 낮음(최저 %g ℃)" % lo
+    elif by_tgt and t < on_below:
+        rule_on, why = True, "온도 목표 아래(목표 %g ℃)" % tt
     elif dry and t < on_below:
         rule_on, why = True, "제습 데움(습도 %g %% > %g %%)" % (_num(h), hrng["max"])
     else:
@@ -634,6 +721,10 @@ def _humid(st: dict, d: dict, rep: bool, t, h, hrng: dict, suspect: bool, lay, n
     out["source"]["humid"] = "rules"
     lans, lconf = _device_laya(lay, "humidifier_action", laya.HUMID_ENABLED, out, "humid")
     d["limit"] = None
+    if TARGET_HUMID and lans is not None and _in(h, hrng):   # 0.9.27 범위 안 → 목표 추종 규칙
+        lans = None
+        out["laya"]["humid"]["used"] = False
+        out["laya"]["humid"]["skipped"] = "범위 안 — 목표 추종 규칙"
     if _device_off_itself(d, rep, HUMID_REST_S, now, out, "humid", "가습"):
         return False
     rise = temp_change_60m(st, t, now)
@@ -650,7 +741,19 @@ def _humid(st: dict, d: dict, rep: bool, t, h, hrng: dict, suspect: bool, lay, n
                           now, out, "humid", "가습", HUMID_REST_S)
     blocked = "쉼 중(%d초 남음)" % int(d["rest_until"] - now) if now < d["rest_until"] else None
     lo = hrng["min"]
-    if d["want"]:
+    if TARGET_HUMID:                                   # 0.9.27 목표 추종: 켬 = 목표 − 허용폭 아래, 끔 = 목표 이상
+        ht = target_of(hrng)
+        off_at = max(ht, lo + 1.0)
+        on_below = min(max(lo, ht - TARGET_HUM_BAND), off_at - 1.0)
+        if d["want"]:
+            rule_on, why = (False, "습도 ≥ 목표 %g %%" % off_at) if h >= off_at else (None, None)
+        elif h < lo:
+            rule_on, why = True, "습도 낮음(최저 %g %%)" % lo
+        elif h < on_below:
+            rule_on, why = True, "습도 목표 아래(목표 %g %%)" % ht
+        else:
+            rule_on, why = None, None
+    elif d["want"]:
         rule_on, why = (False, "습도 ≥ 최저 + %g %%p" % HUMID_OFF_ABOVE_MIN) if h >= lo + HUMID_OFF_ABOVE_MIN else (None, None)
     else:
         rule_on, why = (True, "습도 낮음(최저 %g %%)" % lo) if h < lo else (None, None)
@@ -776,6 +879,7 @@ def view(sn: str) -> Optional[dict]:
     v["humid"] = device_view(st["humid"], now) if st["humid"]["reported"] is not None else None
     v["desired"] = st.get("desired")      # 0.9.26 마지막 판정이 원한 출력(판단 안 했으면 None)
     v["readings"] = st.get("readings")    # 0.9.26 그 판정이 읽은 값(장치 보고값 포함)
+    v["target"] = st.get("target")        # 0.9.27 목표값(작물표 target 또는 중간값) · 켠 항목 · 허용폭
     return v
 
 
@@ -897,7 +1001,8 @@ def tick(now: Optional[float] = None) -> List[asyncio.Task]:
         res["crop"] = prof["id"]
         st.update(last_eval=now, rules=res["rules"], alerts=res["alerts"], phase=res["phase"],
                   laya=res["laya"], source=res["source"],
-                  desired=res["desired"], readings=res["readings"])     # 0.9.26 화면의 원하는 값 ↔ 보고값
+                  desired=res["desired"], readings=res["readings"],     # 0.9.26 화면의 원하는 값 ↔ 보고값
+                  target=res.get("target"))                              # 0.9.27 목표값 · 켠 항목
         stale = values is None or age is None or age > STALE_S
         if not stale:
             st["stale_off_at"] = None

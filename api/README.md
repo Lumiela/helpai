@@ -532,3 +532,19 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거�
 - `/auto` 의 `state` 에 `desired`(마지막 판정이 원한 출력) · `readings`(그 판정이 읽은 값 · 장치 보고값)를 더함 — 화면의 '원하는 값 ↔ 보고값'.
 - 서버 원본 로그 파일(수집기 · plug-agent)은 내보내지 않는다(플러그 MAC 등).
 - 판정 규칙 · 송신은 바꾸지 않음. 시험 `tests/test_autoctl_log.py` 8개.
+
+## 0.9.27 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 목표 추종 (기본 켬)
+
+- 사용자: "히터 이외에 습도나 조도도 범위값에서 적정값으로 유지할 수 있도록" → "추천안대로". 설계 helpai-decision docs/17.
+- 지금까지는 범위 끝에서만 반응해 값이 최저 바로 위 · 최대 바로 아래에 머물렀다. 목표값(작물표 범위의 `target`, 없으면 중간값) ± 허용폭으로 끌어온다.
+- `app/autoctl.py`: 항목마다 스위치, **기본 모두 1** (사용자 "온도까지 전부 제어하는걸로 진행해 습도도 마찬가지"). 0 이면 그 항목은 0.9.26 과 같음.
+  - `AUTO_TARGET_LUX` — LED: 조도가 범위 안인데 목표 ±15 %(`AUTO_TARGET_LUX_BAND`) 밖이면 5 %씩, 바꾼 뒤 60초(`AUTO_TARGET_LED_HOLD_SECONDS`) 기다림. 범위 밖은 10 %씩 그대로.
+  - `AUTO_TARGET_HUMID` — 가습: 습도 < 목표 − 3 %p(`AUTO_TARGET_HUM_BAND`) → 켬, ≥ 목표 → 끔. 배기팬: 습도 > 목표 + 3 %p 이고 온도 ≥ 최저 + 1 ℃ → 한 칸 올림, 습도 ≤ 목표면 내림 조건 충족.
+  - `AUTO_TARGET_TEMP` — 히터: 온도 < 목표 − 1 ℃(`AUTO_TARGET_TEMP_BAND`) → 켬, ≥ 목표 → 끔(온도 상한 − 1 ℃ 를 넘지 않게, 기본 · 제습 기준보다 높을 때만). 배기팬: 온도 > 목표 + 1 ℃ → 올림, < 목표 − 1 ℃ → 내림(온도 우선), 온도 ≤ 목표면 내림 조건 충족.
+  - 범위 밖 규칙 · 강제 한도(28 ℃ · 연속 켬 · 시간당 · 데이터 이상 · 보고 끊김) · 최소 유지는 그대로 먼저.
+  - 켠 항목은 값이 범위 안이면 Laya 답 대신 이 규칙(배기팬은 온도 · 습도 모두 범위 안일 때). Laya r3 · r5 는 범위 끝 규칙을 배웠기 때문 — 다시 학습 없이 쓰려고. 범위 밖이면 Laya 그대로. 건너뛴 답은 `laya.target_skip` · `laya.heater.skipped` · `laya.humid.skipped`.
+  - `/auto` 의 `state.target` = `{values, enabled, band}`.
+- `app/crops.py`: 범위마다 `target` 선택(min ~ max 사이 숫자, 아니면 그 작물 무효). Supabase `crops` 표는 `<범위>_target` 칸이 있으면 읽고 없으면 중간값 — 표 변경 없이 동작.
+- 시험 `tests/test_autoctl_target.py` 19개. 기존 시험은 0.9.26 동작을 확인하므로 `tests/__init__.py` 가 세 스위치를 0 으로 두고 시작한다(목표 추종 시험은 시험마다 켬).
+- 주의(docs/17 R1): 장미 온도 목표(낮 26 · 밤 25 ℃)에 히터로 닿지 못하면 연속 켬 · 시간당 한도에 자주 걸린다. 그러면 `AUTO_TARGET_TEMP=0` 또는 작물표 `temp_*_target` 을 낮춘다.
+- 끄기 · 되돌리기: 그 스위치를 0 으로(compose 환경 변수, 재시작) 또는 이미지 `smartcube-api:0.9.26-bak-auto-*`.
