@@ -48,6 +48,9 @@ export interface Telemetry {
   pump: boolean;
   fan1: number;
   fan2: number;
+  // 2026-12-06 가습·가열(제어기 cube-devkit-1.8.6 부터). 옛 펌웨어는 필드가 없다.
+  humid?: boolean; // 가습 모듈 켜짐
+  heater?: number; // 가열기 출력 0~100 %
   lease_active: boolean;
   pump_locked: boolean;
   rssi_dbm: number;
@@ -308,6 +311,8 @@ export interface ControlBody {
   led2?: number;
   fan1?: number;
   fan2?: number;
+  humid?: boolean; // 2026-12-06 가습 모듈 켜기·끄기 (api 0.9.22~, 제어기 1.8.6~)
+  heater?: number; // 2026-12-06 가열기 출력 0~100 %
 }
 
 export interface ControlResponse {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowUpRight, Bell, Camera, Droplets, Fan, Activity, LayoutGrid, Lightbulb, Loader2, Menu, OctagonAlert,
+  ArrowLeft, ArrowUpRight, Bell, Camera, Droplets, Fan, Activity, LayoutGrid, Lightbulb, Loader2, Menu, OctagonAlert, Flame, CloudFog,
   Search, SlidersHorizontal, Wind, WifiOff, CircleAlert,
   Sprout,
 } from 'lucide-react';
@@ -320,7 +320,7 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
   const stateText = !scene.live ? '연결 끊김 · 지금 큐브 모습을 알 수 없어요'
     : `조명 ${scene.led > 0 ? `켜짐 ${scene.led}%` : '꺼짐'} · 순환팬 ${FAN_WORDS[scene.inner]} · 배기팬 ${FAN_WORDS[scene.outer]} · ${scene.pump ? '물 올리는 중' : '물 대기'}`;
   const sceneLabel = `${zone.code} 큐브 그림. ${stateText}`;
-  const NAMES: Record<DeviceKey, string> = { led: '조명', water: '물 주기', inner: '순환팬', outer: '환기' };
+  const NAMES: Record<DeviceKey, string> = { led: '조명', water: '물 주기', inner: '순환팬', outer: '환기', heat: '가열', humid: '가습' };
   const waits = (Object.keys(NAMES) as DeviceKey[]).map((k) => ({ k, st: ctx.pend(k) })).filter((x) => x.st);
   const lit = scene.led > 0;
   const venting = scene.outer > 0;
@@ -434,6 +434,8 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
   const led = a.ledGrowLight ? a.ledIntensity : 0;
   const inner = reportedOf(a, 'inner') as number;
   const outer = reportedOf(a, 'outer') as number;
+  const heat = reportedOf(a, 'heat') as number;      // 2026-12-06
+  const humid = reportedOf(a, 'humid') as boolean;
   const st = (on: string) => (zone.live ? on : '—');
   return (
     <section className="a2-screen ctl2" aria-labelledby="a2-ctl-title">
@@ -461,6 +463,8 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
       <Device icon={Droplets} title="물" state={st(a.irrigationPump ? '물 올리는 중' : `흙 ${word(m.soil)}`)} on={zone.live && a.irrigationPump} pend={ctx.pend('water')}><WaterItem ctx={ctx} /></Device>
       <Device icon={Wind} title="바람 · 순환팬" state={st(FAN_WORDS[inner])} on={zone.live && inner > 0} pend={ctx.pend('inner')}><FanItem ctx={ctx} which="inner" /></Device>
       <Device icon={Fan} title="환기 · 배기팬" state={st(FAN_WORDS[outer])} on={zone.live && outer > 0} pend={ctx.pend('outer')}><FanItem ctx={ctx} which="outer" /></Device>
+      <Device icon={Flame} title="가열" state={st(heat > 0 ? `켜짐 ${heat}%` : '꺼짐')} on={zone.live && heat > 0} pend={ctx.pend('heat')}><HeatItem ctx={ctx} /></Device>
+      <Device icon={CloudFog} title="가습" state={st(humid ? '켜짐' : '꺼짐')} on={zone.live && humid} pend={ctx.pend('humid')}><HumidItem ctx={ctx} /></Device>
 
       <button type="button" className="a2-stop-wide" onClick={onStop} disabled={!ctx.canControl}>
         <OctagonAlert aria-hidden="true" strokeWidth={1.8} />긴급 정지 · 모두 끄기
@@ -569,6 +573,40 @@ const LightItem: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
       </fieldset>
       <p className="a2-note">좋아하는 빛 {m.light.range.min}~{m.light.range.max}klx · 지금 {val(m.light)}{m.light.value === null ? '' : 'klx'} ({word(m.light)}){hours === null ? ' · 조명 시간은 식물을 고르면 보여요' : ''}</p>
     </>
+  );
+};
+
+// 2026-12-06 가열 슬라이더(사용자). 표시는 장치가 보고한 값
+const HeatItem: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
+  const shown = reportedOf(ctx.a, 'heat') as number;
+  const [heat, setHeat] = useState(shown);
+  const [drag, setDrag] = useState(false);
+  useEffect(() => { if (!drag) setHeat(shown); }, [shown, drag]);
+  return (
+    <fieldset className="a2-ctl" disabled={ctx.lockReason !== null}>
+      <label className="a2-slider"><span>세기 {heat}%</span>
+        <input type="range" min="0" max="100" step="5" value={heat} onPointerDown={() => setDrag(true)} onPointerUp={() => setDrag(false)}
+          onChange={(e) => { const v = Number(e.target.value); setHeat(v); ctx.send('heat', v, { heaterPower: v }); }} />
+      </label>
+      <Pend ctx={ctx} k="heat" />
+    </fieldset>
+  );
+};
+
+// 2026-12-06 가습 켜기·끄기(사용자)
+const HumidItem: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
+  const on = reportedOf(ctx.a, 'humid') as boolean;
+  return (
+    <fieldset className="a2-ctl" disabled={ctx.lockReason !== null}>
+      <div className="a2-row-between">
+        <span>가습 {ctx.zone.live ? (on ? '켜짐' : '꺼짐') : '—'}</span>
+        <button type="button" role="switch" aria-checked={on} className={`a2-switch ${on ? 'is-on' : ''}`}
+          onClick={() => ctx.send('humid', !on, { humidOn: !on })}>
+          <span aria-hidden="true" /><span className="sr-only">가습 {on ? '끄기' : '켜기'}</span>
+        </button>
+      </div>
+      <Pend ctx={ctx} k="humid" />
+    </fieldset>
   );
 };
 

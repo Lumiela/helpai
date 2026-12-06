@@ -123,6 +123,8 @@ function describeUpdates(updates: Partial<ActuatorState>): string {
     parts.push(updates.ledGrowLight === false || updates.ledIntensity === 0 || updates.ledMode === 'night' ? 'LED 소등' : `LED ${updates.ledIntensity ?? ''}%`);
   }
   if (updates.irrigationPump !== undefined) parts.push(updates.irrigationPump ? '급수 시작' : '급수 정지');
+  if (updates.humidOn !== undefined) parts.push(updates.humidOn ? '가습 켜기' : '가습 끄기');
+  if (updates.heaterPower !== undefined) parts.push(updates.heaterPower > 0 ? `가열 ${updates.heaterPower}%` : '가열 끄기');
   return parts.join(', ') || '제어';
 }
 
@@ -460,7 +462,7 @@ export default function App() {
     setSelectedZoneId(zoneId);
   };
 
-  // full: 긴급 정지. 모으지 않고 모든 출력(fan1·fan2·led1·pump)을 바로 보낸다.
+  // full: 긴급 정지. 모으지 않고 모든 출력(fan1·fan2·led1·pump·humid·heater)을 바로 보낸다.
   // note: 장치가 받아들였을 때 알림 끝에 붙일 안내
   const handleUpdateActuator = (zoneId: string, updates: Partial<ActuatorState>, options: { full?: boolean; note?: string } = {}) => {
     const zone = zones.find((item) => item.id === zoneId);
@@ -635,6 +637,8 @@ export default function App() {
             coolingDamper: false,
             heatingDamper: false,
             humidifier: false,
+            humidOn: false,
+            heaterPower: 0,
           }, { full: true });
         }
         EdgeNotice.toast(zones.length ? '모든 큐브에 정지 명령을 보냈습니다. 결과는 큐브별 알림으로 표시됩니다.' : '연결된 큐브가 없습니다.', 5000);

@@ -218,7 +218,7 @@ function makeCube(w, sn, index) {
     session: hex(16),
     seq: 12,
     ip: `192.168.21.${186 + index * 4}`,
-    outputs: { fan1: 0, fan2: 100, led1: day ? 60 : 0, led2: 0, pump: false },
+    outputs: { fan1: 0, fan2: 100, led1: day ? 60 : 0, led2: 0, pump: false, humid: false, heater: 0 },   // humid·heater 2026-12-06
     smooth: {},
     pumpTimer: null, pumpBoostAt: 0, pumpBoost: 0,
     cal: { air: 20710, water: 11057 },
@@ -378,7 +378,7 @@ function sample(c, tMs, live = false, skipManual = null) {
   }
   moisture = clamp(moisture, 0, 100);
   const co2 = 430 + 560 * (1 - fan / 100) * (1 - 0.35 * th) + 25 * w2;
-  const o = live ? c.outputs : { fan1: 0, fan2: 100, led1: day ? 70 : 0, led2: 0, pump: false };
+  const o = live ? c.outputs : { fan1: 0, fan2: 100, led1: day ? 70 : 0, led2: 0, pump: false, humid: false, heater: 0 };
   const amps = 0.42 + 2.9 * (o.led1 + o.led2) / 100 + 0.35 * (o.fan1 + o.fan2) / 100 + (o.pump ? 0.9 : 0) + 0.03 * w3;
   const raw = Math.round(c.cal.air - (moisture / 100) * (c.cal.air - c.cal.water));
   return {
@@ -390,6 +390,7 @@ function sample(c, tMs, live = false, skipManual = null) {
     soil_n: 38, soil_p: 22, soil_k: 95, soil_ph: r1(6.2 + 0.15 * Math.sin(tMs / 6e4)),
     co2_ppm: Math.round(co2), power_v: round(12.12 - 0.012 * amps, 2), power_a: round(amps, 3),
     fan1: o.fan1, fan2: o.fan2, led1: o.led1, led2: o.led2, pump: o.pump,
+    humid: o.humid === true, heater: o.heater ?? 0,   // 2026-12-06 값만 보고(온습도 변화는 흉내 내지 않음)
     motor_duty: o.pump ? 100 : 0, motor_set: o.pump ? 100 : 0,
   };
 }
@@ -403,6 +404,7 @@ function telemetry(c) {
     moisture_raw: m.moisture_raw, moisture_v: m.moisture_v, moisture_pct: m.moisture_pct,
     fan1_rpm: -1, fan2_rpm: -1, fan1_rpm2: -1, fan2_rpm2: -1,
     led1: m.led1, led2: m.led2, pump: m.pump, fan1: m.fan1, fan2: m.fan2,
+    humid: m.humid, heater: m.heater,   // 제어기 cube-devkit-1.8.6 텔레메트리(2026-12-06)
     lease_active: false, pump_locked: false, rssi_dbm: -48 + Math.round(2 * Math.sin(t / 9e3)),
     fan1_stall: 0, fan2_stall: 0, motor_duty: m.motor_duty, motor_set: m.motor_set, led_freq: 25000, led_mode: 0, diag_mode: false,
     temperature: m.temperature, humidity: m.humidity, lux: m.lux,
@@ -454,8 +456,20 @@ function applyControl(c, body) {
     if (typeof body.pump !== 'boolean') return { sn: c.sn, seq: c.seq, sent: {}, result: 'invalid_fields' };
     sent.pump = body.pump;
   }
+  // 2026-12-06 가습 켜기·끄기 · 가열 0~100 % (api 0.9.22 · 제어기 1.8.6)
+  if (body.humid !== undefined) {
+    if (typeof body.humid !== 'boolean') return { sn: c.sn, seq: c.seq, sent: {}, result: 'invalid_fields' };
+    sent.humid = body.humid;
+  }
+  if (body.heater !== undefined) {
+    const v = Number(body.heater);
+    if (!Number.isFinite(v) || v < 0 || v > 100) return { sn: c.sn, seq: c.seq, sent: {}, result: 'invalid_fields' };
+    sent.heater = Math.round(v);
+  }
   if (c.w.mode === 'offline') return status({ detail: '큐브가 연결돼 있지 않습니다(통신 끊김)' }, 503);
   setOutputs(c, sent);
+  if (sent.humid !== undefined) c.outputs.humid = sent.humid;
+  if (sent.heater !== undefined) c.outputs.heater = sent.heater;
   c.seq += 1;
   if (sent.pump === true && !c.pumpTimer) startPump(c);
   else if (sent.pump === false) stopPump(c);
