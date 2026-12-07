@@ -43,8 +43,8 @@ class RuleRows(unittest.TestCase):
                                                       humidity_change_60m=None if rise is None else -2.0), P))
         self.assertGreater(len(rows), 10000)
         for s, p in rows:
-            self.assertEqual(hw.heater_rule(s, p)[1], labeler.heater_of(s, p), s)
-            self.assertEqual(hw.humidifier_rule(s, p)[1], labeler.humidifier_of(s, p), s)
+            self.assertEqual(hw.heater_rule(s, p)[1], labeler.heater_of_r5(s, p), s)
+            self.assertEqual(hw.humidifier_rule(s, p)[1], labeler.humidifier_of_r5(s, p), s)
 
     def test_row_numbers(self):
         self.assertEqual(hw.heater_rule(snap(heater_on=None), P), (1, "hold"))

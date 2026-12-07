@@ -16,7 +16,8 @@ from typing import Optional
 
 from .profile import is_light_period, ranges_at
 
-FEATURE_VERSION = 6                 # 6: 히터 · 가습 · 문 열림 문장 (r5, docs/12 §3)
+FEATURE_VERSION = 7                 # 7: 목표 · 허용폭 위치 · 제습 상태 · 습도 하한 · 히터 PWM(sp · 10 분 예측) · 순환팬 (r6, docs/18 §3 · docs/19 §4)
+                                    # 6: 히터 · 가습 · 문 열림 문장 (r5, docs/12 §3)
                                     # 5: 개별 센서 상태(조도계 오류값·응답 없음·멈춤, 온습도계 응답 수)·불가능한 온도 (r4, docs/04 §7)
                                     # 4: 규칙 밖 온도 이상 3 가지 문장 (docs/04 §6) · 3: 자정을 넘는 재급수 대기
 
@@ -73,6 +74,22 @@ DEVICE_MIN_HOLD_MIN = 3.0           # 켬 · 끔 뒤 최소 유지
 HUMIDITY_TOO_WET = 85.0             # M3 — 이 이상이면 가습 끔 (펌웨어도 끈다)
 HUMIDIFIER_STOP_TEMP_RISE_C = 2.5   # M4 — 60 분 온도 상승이 이보다 크면 가습 끔 (온습도 불일치 60 분 3 ℃ 헛경보 막기)
 
+# ── 목표 추종 · 제습 데움 · 습도 하한 (FEATURE_VERSION 7, r6 · docs/18 §2 — api 0.9.25 ~ 0.9.29 autoctl.py 그대로) ──
+TARGET_TEMP_BAND = 1.0              # AUTO_TARGET_TEMP_BAND ℃
+TARGET_HUM_BAND = 3.0               # AUTO_TARGET_HUM_BAND %p
+TARGET_LUX_BAND = 0.15              # AUTO_TARGET_LUX_BAND (목표의 ±15 %)
+FAN_FLOOR_IDX = 1                   # 0.9.29 습도 > 최대면 배기팬 FAN_STEPS[1] = 33 % 아래로 안 둠
+HEATER_DRY_ON_ABOVE_MIN = 2.0       # 0.9.25 제습 상태: 켬 < 최저 + 2 ℃
+HEATER_DRY_OFF_ABOVE_MIN = 3.0      #                  끔 ≥ 최저 + 3 ℃ (≤ 최대 − 1)
+HEATER_DRY_EXIT_BELOW_MAX = 3.0     # 습도 > 최대 → 제습 상태, 습도 ≤ 최대 − 3 %p → 나옴
+HEATER_TEMP_CAP = 28.0              # HEATER_TEMP_CAP — 이 온도 이상이면 히터 끔, 목표 sp 는 상한 − 1 까지
+# ── 히터 PWM 방향 (docs/19 §2 v1 — '방향 문턱', 바꾸면 v2 · 다시 학습) ──
+HEATER_HOLD_BAND = 0.3              # 예측 온도가 sp ± 0.3 안이면 유지
+HEATER_OFF_MARGIN = 1.0             # 온도 ≥ sp + 1.0 이면 끔
+HEATER_FORECAST_MIN = 10            # 예측 창 (분): p = T + (T − 10 분 전 T)
+SP_MODES = ("base", "dry", "target")
+SP_WORD = {"base": "min + 1", "dry": "dry-heat", "target": "target"}
+
 
 @dataclass
 class Snapshot:
@@ -111,6 +128,24 @@ class Snapshot:
     humidifier_on: Optional[bool] = None
     humidifier_minutes: Optional[float] = None
     door_open: Optional[bool] = None                # None = 문 센서 없음 (닫힘으로 본다)
+    # FEATURE_VERSION 7 — 목표 추종 · 제습 · 히터 PWM · 순환팬 (r6, docs/18 §3 · docs/19 §4). None = 모름
+    target_temp: Optional[float] = None             # 서버 /auto target.values (없으면 작물표 target → 중간값, autoctl.target_of)
+    target_humidity: Optional[float] = None
+    target_lux: Optional[float] = None
+    target_temp_on: Optional[bool] = None           # 서버 스위치 AUTO_TARGET_* (None → 켬, 서버 기본 1)
+    target_humidity_on: Optional[bool] = None
+    target_lux_on: Optional[bool] = None
+    target_temp_band: Optional[float] = None        # None → TARGET_*_BAND
+    target_humidity_band: Optional[float] = None
+    target_lux_band: Optional[float] = None
+    dry_mode: Optional[bool] = None                 # 서버 heater.dry (이력이 있는 값). None → '습도 > 최대' 로 어림
+    heater_pct: Optional[float] = None              # 히터 출력 duty 0 ~ 100 %. None 이면 heater_on 으로 0 · 100
+    temp_change_10m: Optional[float] = None         # 지금 − 10 분 전 온도 (서버 heater.d10). None → 0
+    heater_sp: Optional[float] = None               # 서버 heater.sp · sp_mode (0.9.30~). None → 규칙으로 계산
+    heater_sp_mode: Optional[str] = None
+    heater_night_off: Optional[bool] = None         # 서버 HEATER_NIGHT=0 (None → 밤에도 제어, 서버 기본)
+    circ_on: Optional[bool] = None                  # 내부 순환팬 (입력만, docs/18 §2-5). None = 보고 없음
+    circ_minutes: Optional[float] = None
 
     def to_dict(self):
         d = asdict(self)
@@ -318,6 +353,124 @@ def humidifier_temp_rise(s):
     return s.temp_change_60m is not None and s.temp_change_60m > HUMIDIFIER_STOP_TEMP_RISE_C
 
 
+# ───────────────────────────────────────── 목표 추종 · 제습 · 히터 PWM (FEATURE_VERSION 7)
+_TARGET_DEFAULT_BAND = {"temp": TARGET_TEMP_BAND, "humidity": TARGET_HUM_BAND, "lux": TARGET_LUX_BAND}
+
+
+def _range_of(s, p, item):
+    if item == "lux":
+        return p["lux_day"]
+    trng, hrng = ranges_at(s.local_time, p)
+    return trng if item == "temp" else hrng
+
+
+def target_on(s, item):
+    """목표 추종 스위치 (temp · humidity · lux). 모르면 켬 — 서버 기본(AUTO_TARGET_* = 1)."""
+    v = getattr(s, "target_%s_on" % item)
+    return True if v is None else bool(v)
+
+
+def target_band(s, item):
+    v = getattr(s, "target_%s_band" % item)
+    return _TARGET_DEFAULT_BAND[item] if v is None else float(v)
+
+
+def target_value(s, p, item):
+    """그때 범위의 목표값 — 서버가 알려 준 값, 없으면 작물표 target(범위 안일 때), 그것도 없으면 중간값 (autoctl.target_of)."""
+    v = getattr(s, "target_%s" % item)
+    if v is not None:
+        return float(v)
+    rng = _range_of(s, p, item)
+    t = rng.get("target")
+    if isinstance(t, (int, float)) and not isinstance(t, bool) and rng["min"] <= t <= rng["max"]:
+        return float(t)
+    return (rng["min"] + rng["max"]) / 2.0
+
+
+def in_range(x, rng):
+    return x is not None and rng["min"] <= x <= rng["max"]
+
+
+def dry_mode(s, p):
+    """제습 데움 상태 (0.9.25). 서버 값(이력 있음)이 있으면 그 값, 없으면 '습도 > 최대' 로 어림 (docs/18 §2-3)."""
+    if s.dry_mode is not None:
+        return bool(s.dry_mode)
+    return s.humidity is not None and s.humidity > ranges_at(s.local_time, p)[1]["max"]
+
+
+def fan_floor_active(s, p):
+    """0.9.29 습도 하한 — 습도 > 그때 최대면 배기팬 33 % 아래로 두지 않는다."""
+    return s.humidity is not None and s.humidity > ranges_at(s.local_time, p)[1]["max"]
+
+
+def heater_setpoint(s, p):
+    """히터 기준 온도 sp 와 기준 이름 (docs/19 §1 = 0.9.29 `_heater` 의 끄는 점). 서버가 알려 주면 그 값."""
+    if s.heater_sp is not None and s.heater_sp_mode in SP_MODES:
+        return round(float(s.heater_sp), 2), s.heater_sp_mode
+    trng = ranges_at(s.local_time, p)[0]
+    lo = trng["min"]
+    if dry_mode(s, p):
+        sp, mode = min(lo + HEATER_DRY_OFF_ABOVE_MIN, trng["max"] - 1.0), "dry"
+    else:
+        sp, mode = lo + HEATER_OFF_ABOVE_MIN_C, "base"
+    if target_on(s, "temp"):
+        tt = min(target_value(s, p, "temp"), HEATER_TEMP_CAP - 1.0)
+        if tt > sp:                                    # autoctl: 기본 · 제습보다 높을 때만 목표 기준
+            sp, mode = tt, "target"
+    return round(sp, 2), mode
+
+
+def heater_duty(s):
+    """히터 출력 % — 보고 값(0 ~ 100), 없으면 켬 · 끔(옛 기록)을 100 · 0 으로. 보고 칸이 없으면 None."""
+    if s.heater_pct is not None:
+        return max(0.0, min(100.0, float(s.heater_pct)))
+    if s.heater_on is not None:
+        return 100.0 if s.heater_on else 0.0
+    return None
+
+
+def _r2(x):
+    return round(x + 0.0, 2)
+
+
+def heater_situation(s, p):
+    """docs/19 §2 표의 줄 → unknown · unsafe · night_off · cap · overshoot · above · below · within.
+    비교는 소수 둘째 자리로 반올림한 값끼리, 경계값은 유지 쪽 (서버와 같게)."""
+    if heater_duty(s) is None:
+        return "unknown"
+    if s.door_open is True or not temperature_usable_for_heater(s):
+        return "unsafe"
+    if s.heater_night_off and not is_light_period(s.local_time, p):
+        return "night_off"
+    sp, _ = heater_setpoint(s, p)
+    T = s.temperature
+    if _r2(T) >= _r2(HEATER_TEMP_CAP):
+        return "cap"
+    if _r2(T) >= _r2(sp + HEATER_OFF_MARGIN):
+        return "overshoot"
+    fc = heater_forecast(s)
+    if _r2(fc) > _r2(sp + HEATER_HOLD_BAND):
+        return "above"
+    if _r2(fc) < _r2(sp - HEATER_HOLD_BAND):
+        return "below"
+    return "within"
+
+
+def heater_forecast(s):
+    """10 분 뒤 어림 온도 p = T + d10 (d10 을 못 구하면 0)."""
+    return s.temperature + (s.temp_change_10m or 0.0)
+
+
+def humidifier_points(s, p):
+    """가습 (켜는 점, 끄는 점) — 목표 추종(0.9.27)이 켜져 있으면 목표 기준, 아니면 최저 · 최저 + 5 (autoctl._humid)."""
+    lo = ranges_at(s.local_time, p)[1]["min"]
+    if target_on(s, "humidity"):
+        ht = target_value(s, p, "humidity")
+        off_at = max(ht, lo + 1.0)
+        return min(max(lo, ht - target_band(s, "humidity")), off_at - 1.0), off_at
+    return lo, lo + HUMIDIFIER_OFF_ABOVE_MIN
+
+
 def _f(x):
     return "%.1f" % x
 
@@ -332,16 +485,32 @@ def _trend(x, unit, fast):
     return "%s%s (%+.1f %s in 30 min)" % (word, speed, x, unit)
 
 
-def _range_sentence(v, rng, band, unit):
-    """범위 안/밖 + autoctl 의 '최고 − 폭' 기준을 문장으로."""
+def _range_sentence(v, rng, band, unit, low_band=None):
+    """범위 안/밖 + autoctl 의 '최고 − 폭' (목표 추종을 끈 항목만) · '최저 + 폭' 기준을 문장으로."""
     lo, hi = rng["min"], rng["max"]
     if v < lo:
         return "below min %s by %s" % (_f(lo), _f(lo - v))
     if v > hi:
         return "above max %s by %s" % (_f(hi), _f(v - hi))
-    if v > hi - band:
-        return "within %s to %s, close to max (within %s%s)" % (_f(lo), _f(hi), _f(band), unit)
-    return "within %s to %s, comfortably below max" % (_f(lo), _f(hi))
+    out = "within %s to %s" % (_f(lo), _f(hi))
+    if low_band is not None and v < lo + low_band:
+        out += ", close to min (within %s%s)" % (_f(low_band), unit)
+    if band is not None and v > hi - band:
+        out += ", close to max (within %s%s)" % (_f(band), unit)
+    return out
+
+
+def _target_clause(v, tgt, band, unit):
+    """목표 ± 허용폭 안에서의 위치 (fan 규칙 6 ~ 9 · 가습 · LED 가 쓰는 비교)."""
+    if v < tgt - band:
+        pos = "below band (under %s)" % _f(tgt - band)
+    elif v > tgt + band:
+        pos = "above band (over %s)" % _f(tgt + band)
+    elif v <= tgt:
+        pos = "within band, at or below target"
+    else:
+        pos = "within band, above target"
+    return "target %s +/- %s%s: %s" % (_f(tgt), _f(band), unit, pos)
 
 
 def _time(s, p):
@@ -364,8 +533,12 @@ def _temperature(s, p):
     if temp_impossible(s):
         return "%s C; physically implausible value (sensor error)%s" % (_f(s.temperature), _sht_note(s))
     trng, _ = ranges_at(s.local_time, p)
-    out = "%s C; %s; %s" % (_f(s.temperature), _range_sentence(s.temperature, trng, TEMP_BAND, " C"),
-                            _trend(s.temp_trend_30m, "C", 1.5))
+    t_on = target_on(s, "temp")
+    out = "%s C; %s" % (_f(s.temperature), _range_sentence(s.temperature, trng, None if t_on else TEMP_BAND, " C",
+                                                           low_band=TEMP_BAND))
+    if t_on and in_range(s.temperature, trng):
+        out += "; " + _target_clause(s.temperature, target_value(s, p, "temp"), target_band(s, "temp"), "")
+    out += "; " + _trend(s.temp_trend_30m, "C", 1.5)
     if s.temp_flat_30m:
         out += "; value has not changed at all for 30 min"
     if temp_spike(s):                                   # 판정 문장만 — 기준 밖이면 아무것도 붙이지 않는다
@@ -384,8 +557,14 @@ def _humidity(s, p):
     if s.humidity is None:
         return "missing (no valid reading)"
     _, hrng = ranges_at(s.local_time, p)
-    return "%s %%; %s; %s" % (_f(s.humidity), _range_sentence(s.humidity, hrng, HUM_BAND, " %"),
-                              _trend(s.humidity_trend_30m, "%", 8.0))
+    h_on = target_on(s, "humidity")
+    out = "%s %%; %s" % (_f(s.humidity), _range_sentence(s.humidity, hrng, None if h_on else HUM_BAND, " %"))
+    if h_on and in_range(s.humidity, hrng):
+        out += "; " + _target_clause(s.humidity, target_value(s, p, "humidity"), target_band(s, "humidity"), "")
+    out += "; " + _trend(s.humidity_trend_30m, "%", 8.0)
+    if dry_mode(s, p):
+        out += "; dry-heat mode ON (exits at or below %s)" % _f(hrng["max"] - HEATER_DRY_EXIT_BELOW_MAX)
+    return out
 
 
 def _lux_note(s):
@@ -421,6 +600,11 @@ def _light(s, p):
         word = "above max %d" % lr["max"]
     else:
         word = "within %d to %d" % (lr["min"], lr["max"])
+        if target_on(s, "lux"):
+            lt, b = target_value(s, p, "lux"), target_band(s, "lux")
+            lo_t, hi_t = lt * (1 - b), lt * (1 + b)
+            pos = ("below band" if L < lo_t else "above band" if L > hi_t else "within band")
+            word += "; target %d (+/-%d %%: %d-%d): %s" % (round(lt), round(b * 100), round(lo_t), round(hi_t), pos)
     return "%s; %d lux, %s%s" % (led, round(L), word, note)
 
 
@@ -464,12 +648,16 @@ def _irrigation(s, p):
     return "; ".join(parts)
 
 
-def _fan(s):
+def _fan(s, p):
     if s.fan_pct is None:
-        return "unknown (treated as off)"
-    i = nearest_step(s.fan_pct)
-    edge = " (already at max)" if i == len(FAN_STEPS) - 1 else (" (already off)" if i == 0 else "")
-    return "%d %% (level %s)%s" % (s.fan_pct, FAN_NAMES[i], edge)
+        out = "unknown (treated as off)"
+    else:
+        i = nearest_step(s.fan_pct)
+        edge = " (already at max)" if i == len(FAN_STEPS) - 1 else (" (already off)" if i == 0 else "")
+        out = "%d %% (level %s)%s" % (s.fan_pct, FAN_NAMES[i], edge)
+    if fan_floor_active(s, p):
+        out += "; humidity above max -> floor %d %% (do not go below)" % FAN_STEPS[FAN_FLOOR_IDX]
+    return out
 
 
 def _data(s):
@@ -490,20 +678,34 @@ def _device_head(on, minutes):
 
 
 def _heater(s, p):
-    if s.heater_on is None:
+    d = heater_duty(s)
+    if d is None:
         return "not reported"
-    head = _device_head(s.heater_on, s.heater_minutes)
-    if not temperature_usable_for_heater(s):
+    if d <= 0:
+        head = "off (0 %)"
+    elif d >= 100:
+        head = "100 % (already at max)"
+    else:
+        head = "%d %% (PWM)" % round(d)
+    sit = heater_situation(s, p)
+    if sit == "unsafe":
         return head + "; temperature unusable"
-    lo = ranges_at(s.local_time, p)[0]["min"]
-    if s.heater_on:
-        off_at = lo + HEATER_OFF_ABOVE_MIN_C
-        if s.temperature >= off_at:
-            return "%s; temperature at or above min + %d = %s (turn-off point)" % (head, HEATER_OFF_ABOVE_MIN_C, _f(off_at))
-        return "%s; temperature below %s (keep heating)" % (head, _f(off_at))
-    if s.temperature < lo:
-        return "%s; temperature below min %s (turn-on point)" % (head, _f(lo))
-    return "%s; temperature at or above min %s" % (head, _f(lo))
+    if sit == "night_off":
+        return head + "; night heating disabled"
+    sp, mode = heater_setpoint(s, p)
+    T = s.temperature
+    if s.temp_change_10m is None:
+        fc = "10 min change unknown"
+    else:
+        fc = "in 10 min %+.1f -> about %s" % (s.temp_change_10m, _f(heater_forecast(s)))
+    verdict = {
+        "cap": "at or above cap %s (turn off)" % _f(HEATER_TEMP_CAP),
+        "overshoot": "at or above set point + %s = %s (turn off)" % (_f(HEATER_OFF_MARGIN), _f(sp + HEATER_OFF_MARGIN)),
+        "above": "above set point + %s = %s (lower)" % (_f(HEATER_HOLD_BAND), _f(sp + HEATER_HOLD_BAND)),
+        "below": "below set point - %s = %s (raise)" % (_f(HEATER_HOLD_BAND), _f(sp - HEATER_HOLD_BAND)),
+        "within": "within set point +/- %s (keep)" % _f(HEATER_HOLD_BAND),
+    }[sit]
+    return "%s; set point %s (%s); temperature %s, %s; %s" % (head, _f(sp), SP_WORD[mode], _f(T), fc, verdict)
 
 
 def _humidifier(s, p):
@@ -512,17 +714,16 @@ def _humidifier(s, p):
     head = _device_head(s.humidifier_on, s.humidifier_minutes)
     if not humidity_usable_for_humidifier(s):
         return head + "; humidity unusable"
-    lo = ranges_at(s.local_time, p)[1]["min"]
+    on_below, off_at = humidifier_points(s, p)
     if s.humidifier_on:
-        off_at = lo + HUMIDIFIER_OFF_ABOVE_MIN
         if s.humidity >= off_at:
-            out = "%s; humidity at or above min + %d = %s (turn-off point)" % (head, HUMIDIFIER_OFF_ABOVE_MIN, _f(off_at))
+            out = "%s; humidity at or above %s (turn-off point)" % (head, _f(off_at))
         else:
             out = "%s; humidity below %s (keep running)" % (head, _f(off_at))
-    elif s.humidity < lo:
-        out = "%s; humidity below min %s (turn-on point)" % (head, _f(lo))
+    elif s.humidity < on_below:
+        out = "%s; humidity below %s (turn-on point)" % (head, _f(on_below))
     else:
-        out = "%s; humidity at or above min %s" % (head, _f(lo))
+        out = "%s; humidity at or above %s (no need)" % (head, _f(on_below))
     if s.humidity >= HUMIDITY_TOO_WET:
         out += "; humidity at or above %d (too wet)" % HUMIDITY_TOO_WET
     if humidifier_temp_rise(s):
@@ -537,6 +738,12 @@ def _door(s):
     return "OPEN" if s.door_open else "closed"
 
 
+def _circulation(s):
+    if s.circ_on is None:
+        return "not reported"
+    return _device_head(s.circ_on, s.circ_minutes).replace(" (%d min minimum hold NOT passed)" % DEVICE_MIN_HOLD_MIN, "")
+
+
 def build_state(s, profile):
     """Snapshot → state dict (영어 판정 문장). 키 순서도 고정이다."""
     return {
@@ -547,9 +754,10 @@ def build_state(s, profile):
         "light": _light(s, profile),
         "soil": _soil(s, profile),
         "irrigation": _irrigation(s, profile),
-        "fan": _fan(s),
+        "fan": _fan(s, profile),
         "heater": _heater(s, profile),
         "humidifier": _humidifier(s, profile),
+        "circulation": _circulation(s),
         "door": _door(s),
         "data": _data(s),
     }

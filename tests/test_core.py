@@ -29,6 +29,10 @@ def snap(**kw):
     return Snapshot(**base)
 
 
+# r6: 목표 추종 스위치를 끈 행 = 0.9.26 범위 끝 규칙 (+ 0.9.29 습도 하한). 켠 규칙은 tests/test_r6_target.py
+OFF = dict(target_temp_on=False, target_humidity_on=False, target_lux_on=False)
+
+
 def top(probs):
     return labeler.argmax(probs)
 
@@ -56,15 +60,15 @@ class FeatureTest(unittest.TestCase):
     def test_state_keys_fixed(self):
         st = build_state(snap(), P)
         self.assertEqual(list(st), ["crop", "time", "temperature", "humidity", "light", "soil", "irrigation", "fan",
-                                    "heater", "humidifier", "door", "data"])           # FEATURE_VERSION 6 (r5)
-        self.assertEqual(FEATURE_VERSION, 6)                 # r5: 히터 · 가습 · 문 (docs/12 §3)
+                                    "heater", "humidifier", "circulation", "door", "data"])   # FEATURE_VERSION 7 (r6)
+        self.assertEqual(FEATURE_VERSION, 7)                 # r6: 목표 추종 · 히터 PWM · 순환팬 (docs/18 §3 · docs/19 §4)
 
     def test_sentences(self):
         self.assertIn("above max 30.0 by 1.2", build_state(snap(temperature=31.2), P)["temperature"])
-        self.assertIn("close to max (within 1.0 C)", build_state(snap(temperature=29.5), P)["temperature"])
-        self.assertIn("comfortably below max", build_state(snap(temperature=24.0), P)["temperature"])
+        self.assertIn("close to max (within 1.0 C)", build_state(snap(temperature=29.5, **OFF), P)["temperature"])
+        self.assertIn("within 22.0 to 30.0; flat", build_state(snap(temperature=24.0, **OFF), P)["temperature"])
         self.assertIn("below min 60.0 by 13.0", build_state(snap(humidity=47.0), P)["humidity"])
-        self.assertIn("close to max (within 5.0 %)", build_state(snap(humidity=66.0), P)["humidity"])
+        self.assertIn("close to max (within 5.0 %)", build_state(snap(humidity=66.0, **OFF), P)["humidity"])
         self.assertIn("NOT calibrated", build_state(snap(soil_calibrated=False), P)["soil"])
         self.assertIn("calibration unknown", build_state(snap(soil_calibrated=None), P)["soil"])
         self.assertIn("not used at night", build_state(snap(local_time=NIGHT), P)["light"])
@@ -93,40 +97,40 @@ class FeatureTest(unittest.TestCase):
 class FanTest(unittest.TestCase):
     """autoctl 배기팬: 0→33→66→100, 위에서부터 처음 맞는 조건."""
     def test_rules(self):
-        self.assertEqual(hard("fan_action", temperature=31.0), "up")
-        self.assertEqual(hard("fan_action", temperature=31.0, fan_pct=100), "hold")      # 이미 최대
-        self.assertEqual(hard("fan_action", temperature=21.0, fan_pct=66), "off")
-        self.assertEqual(hard("fan_action", temperature=21.0, fan_pct=0), "hold")        # 이미 꺼짐
-        self.assertEqual(hard("fan_action", humidity=72.0), "up")
-        self.assertEqual(hard("fan_action", humidity=55.0), "off")
-        self.assertEqual(hard("fan_action", humidity=62.0, fan_pct=66), "down")          # 범위 안으로 돌아옴
-        self.assertEqual(hard("fan_action", temperature=29.5, humidity=62.0, fan_pct=66), "hold")   # 최고 − 1 안
-        self.assertEqual(hard("fan_action", humidity=66.0), "hold")                       # 습도 최고 − 5 안
-        self.assertEqual(hard("fan_action", humidity=62.0, fan_pct=0), "hold")            # 0 에서 더 못 내림
-        self.assertEqual(hard("fan_action", temperature=31.0, humidity=55.0), "up")       # 온도 우선
-        self.assertEqual(hard("fan_action", temperature=None), "hold")                    # 값 없음 → 유지
+        self.assertEqual(hard("fan_action", **OFF, temperature=31.0), "up")
+        self.assertEqual(hard("fan_action", **OFF, temperature=31.0, fan_pct=100), "hold")      # 이미 최대
+        self.assertEqual(hard("fan_action", **OFF, temperature=21.0, fan_pct=66), "off")
+        self.assertEqual(hard("fan_action", **OFF, temperature=21.0, fan_pct=0), "hold")        # 이미 꺼짐
+        self.assertEqual(hard("fan_action", **OFF, humidity=72.0), "up")
+        self.assertEqual(hard("fan_action", **OFF, humidity=55.0), "off")
+        self.assertEqual(hard("fan_action", **OFF, humidity=62.0, fan_pct=66), "down")          # 범위 안으로 돌아옴
+        self.assertEqual(hard("fan_action", **OFF, temperature=29.5, humidity=62.0, fan_pct=66), "hold")   # 최고 − 1 안
+        self.assertEqual(hard("fan_action", **OFF, humidity=66.0), "hold")                       # 습도 최고 − 5 안
+        self.assertEqual(hard("fan_action", **OFF, humidity=62.0, fan_pct=0), "hold")            # 0 에서 더 못 내림
+        self.assertEqual(hard("fan_action", **OFF, temperature=31.0, humidity=55.0), "up")       # 온도 우선
+        self.assertEqual(hard("fan_action", **OFF, temperature=None), "hold")                    # 값 없음 → 유지
 
     def test_target(self):
         s = snap(fan_pct=33)
         self.assertEqual([labeler.fan_target(s, a) for a in ("off", "down", "hold", "up")], [0, 0, 33, 66])
 
     def test_soft_at_boundary(self):
-        p = labeler.soft_label("fan_action", snap(temperature=30.1, humidity=62.0), P)
+        p = labeler.soft_label("fan_action", snap(temperature=30.1, humidity=62.0, **OFF), P)
         self.assertAlmostEqual(p["up"], 0.7)
         self.assertAlmostEqual(p["hold"], 0.3)
-        self.assertEqual(labeler.soft_label("fan_action", snap(temperature=24.0, humidity=67.5), P)["hold"], 1.0)
+        self.assertEqual(labeler.soft_label("fan_action", snap(temperature=24.0, humidity=67.5, **OFF), P)["hold"], 1.0)
 
 
 class LightTest(unittest.TestCase):
     def test_rules(self):
-        self.assertEqual(hard("light_action", local_time=NIGHT, led_pct=60), "off")
-        self.assertEqual(hard("light_action", local_time=NIGHT, led_pct=0), "off")
-        self.assertEqual(hard("light_action", lux=3000), "increase")
-        self.assertEqual(hard("light_action", lux=3000, led_pct=100), "hold")
-        self.assertEqual(hard("light_action", lux=14000), "decrease")
-        self.assertEqual(hard("light_action", lux=14000, led_pct=0), "hold")
-        self.assertEqual(hard("light_action", lux=None), "hold")
-        self.assertEqual(hard("light_action", lux=9000), "hold")
+        self.assertEqual(hard("light_action", **OFF, local_time=NIGHT, led_pct=60), "off")
+        self.assertEqual(hard("light_action", **OFF, local_time=NIGHT, led_pct=0), "off")
+        self.assertEqual(hard("light_action", **OFF, lux=3000), "increase")
+        self.assertEqual(hard("light_action", **OFF, lux=3000, led_pct=100), "hold")
+        self.assertEqual(hard("light_action", **OFF, lux=14000), "decrease")
+        self.assertEqual(hard("light_action", **OFF, lux=14000, led_pct=0), "hold")
+        self.assertEqual(hard("light_action", **OFF, lux=None), "hold")
+        self.assertEqual(hard("light_action", **OFF, lux=9000), "hold")
 
 
 class IrrigationTest(unittest.TestCase):

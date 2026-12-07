@@ -20,7 +20,7 @@
     (두 장치 같이). 이 행은 히터 · 가습 두 질문만 묻는다.
 
   비교
-  · 히터 · 가습: 모델 최고 답(보정 뒤) ↔ labeler.heater_of · humidifier_of, docs/12 §2-1 · 2-2 의 **줄 번호 × 켜짐/꺼짐** 별.
+  · 히터 · 가습: 모델 최고 답(보정 뒤) ↔ labeler.heater_of_r5 · humidifier_of_r5 (r6 코드에서는 상태 문장이 FEATURE_VERSION 7 이라 r5 재생은 r5 커밋에서), docs/12 §2-1 · 2-2 의 **줄 번호 × 켜짐/꺼짐** 별.
   · 다섯 질문: r5 ↔ 수집기 기록의 r3 답(model.top), r5 ↔ 규칙(재구성 입력의 labeler).
   서버 · 큐브에는 아무것도 보내지 않는다 (fetch 는 influx query 만).
 """
@@ -83,7 +83,7 @@ HUMID_ROWS = {1: "모름", 2: "문 열림", 3: "습도 못 믿음", 4: "습도 �
 
 
 def heater_rule(s, p):
-    """docs/12 §2-1 — (줄 번호, 답). labeler.heater_of 와 같은 답 (시험이 확인)."""
+    """docs/12 §2-1 — (줄 번호, 답). labeler.heater_of_r5 와 같은 답 (시험이 확인, r6 부터 r5 규칙은 _r5)."""
     if s.heater_on is None:
         return 1, "hold"
     if s.door_open is True:
@@ -99,7 +99,7 @@ def heater_rule(s, p):
 
 
 def humidifier_rule(s, p):
-    """docs/12 §2-2 — (줄 번호, 답). labeler.humidifier_of 와 같은 답."""
+    """docs/12 §2-2 — (줄 번호, 답). labeler.humidifier_of_r5 와 같은 답."""
     if s.humidifier_on is None:
         return 1, "hold"
     on = s.humidifier_on

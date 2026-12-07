@@ -39,8 +39,8 @@ import yaml
 
 from . import calibration as cal
 from . import labeler
-from .features import (FEATURE_VERSION, PUMP_WAIT_MIN, Snapshot, build_state, lux_stuck, minutes_since_pulse,
-                       sensor_stuck, soil_calibrated_from_status, temp_context)
+from .features import (FEATURE_VERSION, HEATER_FORECAST_MIN, PUMP_WAIT_MIN, SP_MODES, Snapshot, build_state, lux_stuck,
+                       minutes_since_pulse, sensor_stuck, soil_calibrated_from_status, temp_context)
 from .predict import HttpPredictor, normalize_response
 from .profile import normalize_profile, summary as profile_summary
 from .questions import load_questions, questions_sha256
@@ -55,14 +55,17 @@ SHT_KEYS = ("temp_1", "temp_2", "temp_3")
 CONTEXT_FIELDS = ("temperature", "humidity", "led1", "fan1")                          # features.temp_context 의 순서
 # 히터 · 가습 · 문 (FEATURE_VERSION 6, r5 · docs/12 §1 P3) — 보고 칸 이름. 펌웨어 이름이 다르면 설정 device_fields 로 맞춘다.
 # 값은 true/false · 0/1 · 출력(W) 모두 0.5 보다 크면 켬 · 열림. 칸이 없으면 None(모름).
-DEVICE_FIELDS = {"heater": "heater", "humidifier": "humidifier", "door": "door_open"}
+# r6 (FEATURE_VERSION 7): 내부 순환팬 circulation — 펌웨어 이름이 정해지기 전이라 기본은 빈 값(모름). 정해지면 설정 ·
+#   COLLECTOR_DEVICE_FIELDS 로 'circulation=<이름>' (docs/18 §2-5, 입력으로만).
+DEVICE_FIELDS = {"heater": "heater", "humidifier": "humidifier", "door": "door_open", "circulation": ""}
 API_HISTORY_MAX_FIELDS = 12
 
 
 def history_fields(device_fields=None):
-    """이력으로 받을 필드 — 기본 + 히터 · 가습(마지막 켬 · 끔 뒤 분). api 상한 12."""
+    """이력으로 받을 필드 — 기본 + 히터 · 가습 · 순환팬(마지막 켬 · 끔 뒤 분). api 상한 12."""
     d = dict(DEVICE_FIELDS, **(device_fields or {}))
-    out = tuple(HISTORY_FIELDS) + tuple(x for x in (d["heater"], d["humidifier"]) if x not in HISTORY_FIELDS)
+    out = tuple(HISTORY_FIELDS) + tuple(x for x in (d["heater"], d["humidifier"], d.get("circulation"))
+                                        if x and x not in HISTORY_FIELDS)
     if len(out) > API_HISTORY_MAX_FIELDS:
         raise ValueError("이력 필드 %d 개 > api 상한 %d" % (len(out), API_HISTORY_MAX_FIELDS))
     return out
@@ -75,6 +78,36 @@ def _on(v):
     if isinstance(v, (int, float)):
         return float(v) > 0.5
     return None
+
+
+def _pct(v):
+    """히터 보고 값 → 출력 % (0 ~ 100). true/false 는 100 · 0, 숫자는 그대로(0 ~ 100 으로 자름). 모르면 None."""
+    if isinstance(v, bool):
+        return 100.0 if v else 0.0
+    if isinstance(v, (int, float)):
+        return max(0.0, min(100.0, float(v)))
+    return None
+
+
+def _numv(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _boolv(v):
+    return v if isinstance(v, bool) else None
+
+
+def temp_change_minutes(series, now, current, minutes=HEATER_FORECAST_MIN):
+    """지금 온도 − minutes 분 전 온도 (1 분 이력에서 minutes ± 1 분 안의 가장 가까운 점). 못 구하면 None.
+    서버 0.9.30 의 heater.d10 이 없을 때의 대체 (docs/19 §2)."""
+    if current is None or not series:
+        return None
+    best = None
+    for t, v in series:
+        m = (now - t).total_seconds() / 60.0
+        if abs(m - minutes) <= 1.0 and (best is None or abs(m - minutes) < best[0]):
+            best = (abs(m - minutes), v)
+    return None if best is None else round(current - best[1], 2)
 
 
 def _minutes_since_change(series, now, current):
@@ -335,6 +368,21 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
     sht_count = num("sht45_count")
     dev = dict(DEVICE_FIELDS, **(device_fields or {}))
     heater_on, humid_on, door = _on(v.get(dev["heater"])), _on(v.get(dev["humidifier"])), _on(v.get(dev["door"]))
+    circ_key = dev.get("circulation")
+    circ_on = _on(v.get(circ_key)) if circ_key else None
+    # r6 (FEATURE_VERSION 7) — 서버 /auto 의 목표 추종(0.9.27~) · 히터 상태(0.9.25 dry · 0.9.30 duty · sp · d10).
+    # 없으면(옛 api) None → features 가 작물표 target · 중간값 · '습도 > 최대' · 보고 값 · 이력으로 대신한다.
+    tgt = state.get("target") or {}
+    tv, ten, tb = tgt.get("values") or {}, tgt.get("enabled") or {}, tgt.get("band") or {}
+    hs = state.get("heater") or {}
+    duty = _numv(hs.get("duty"))
+    heater_pct = max(0.0, min(100.0, duty)) if duty is not None else _pct(v.get(dev["heater"]))
+    d10 = _numv(hs.get("d10"))
+    if d10 is None:
+        d10 = temp_change_minutes(hist.get("temperature"), now, num("temperature"))
+    sp, sp_mode = _numv(hs.get("sp")), hs.get("sp_mode")
+    if sp is None or sp_mode not in SP_MODES:          # 장치 · 서버 문자열은 정해진 이름만 받는다
+        sp, sp_mode = None, None
     return Snapshot(
         local_time=local.replace(tzinfo=None, second=0, microsecond=0),
         temperature=num("temperature"), humidity=num("humidity"), lux=num("lux"), soil_moisture=num("moisture_pct"),
@@ -352,6 +400,15 @@ def build_snapshot(now, values_resp, status_resp, auto_resp, history_rows, today
         heater_on=heater_on, heater_minutes=_minutes_since_change(hist.get(dev["heater"]), now, heater_on),
         humidifier_on=humid_on, humidifier_minutes=_minutes_since_change(hist.get(dev["humidifier"]), now, humid_on),
         door_open=door,
+        target_temp=_numv(tv.get("temp")), target_humidity=_numv(tv.get("humidity")), target_lux=_numv(tv.get("lux")),
+        target_temp_on=_boolv(ten.get("temp")), target_humidity_on=_boolv(ten.get("humidity")),
+        target_lux_on=_boolv(ten.get("lux")),
+        target_temp_band=_numv(tb.get("temp")), target_humidity_band=_numv(tb.get("humidity")),
+        target_lux_band=_numv(tb.get("lux")),
+        dry_mode=_boolv(hs.get("dry")),
+        heater_pct=None if heater_on is None else heater_pct,
+        temp_change_10m=d10, heater_sp=sp, heater_sp_mode=sp_mode,
+        circ_on=circ_on, circ_minutes=_minutes_since_change(hist.get(circ_key), now, circ_on) if circ_key else None,
         **tc,
     )
 
@@ -472,7 +529,9 @@ class Collector:
         rec["autoctl"] = {"enabled": (auto or {}).get("enabled"), "crop_id": (auto or {}).get("crop_id"),
                           "phase": st.get("phase"), "rules": st.get("rules"), "alerts": st.get("alerts"),
                           "paused": st.get("paused"), "last_eval": st.get("last_eval"),
-                          "last_action": st.get("last_action"), "pump_count": st.get("pump_count")}
+                          "last_action": st.get("last_action"), "pump_count": st.get("pump_count"),
+                          "target": st.get("target"), "heater": st.get("heater"), "humid": st.get("humid"),
+                          "desired": st.get("desired"), "source": st.get("source")}     # 판 7 (r6 교사 대조)
         rec["model"] = self._ask_model(state)
         if errors:
             rec["errors"] = errors
@@ -551,12 +610,12 @@ def load_config(path, env=os.environ):
         cfg.setdefault("laya", {})["enabled"] = env["COLLECTOR_LAYA"] == "1"
     if env.get("COLLECTOR_LAYA_URL"):          # GPU 판 laya-edge 가 젯슨 호스트에서 돌 때 http://127.0.0.1:8000 (manual/03 §5)
         cfg.setdefault("laya", {})["url"] = env["COLLECTOR_LAYA_URL"]
-    if env.get("COLLECTOR_DEVICE_FIELDS"):     # r5: 'heater=ptc,humidifier=mist,door=door' — 펌웨어 칸 이름을 이미지 다시 만들지 않고 맞추기
+    if env.get("COLLECTOR_DEVICE_FIELDS"):     # r5: 'heater=ptc,humidifier=mist,door=door' (r6: circulation=…) — 펌웨어 칸 이름을 이미지 다시 만들지 않고 맞추기
         d = cfg.setdefault("device_fields", {})
         for part in env["COLLECTOR_DEVICE_FIELDS"].split(","):
             k, sep, v = part.partition("=")
             if not sep or k.strip() not in DEVICE_FIELDS or not v.strip():
-                raise ValueError("COLLECTOR_DEVICE_FIELDS 는 heater=…,humidifier=…,door=… : %r" % part)
+                raise ValueError("COLLECTOR_DEVICE_FIELDS 는 heater=…,humidifier=…,door=…,circulation=… : %r" % part)
             d[k.strip()] = v.strip()
     if env.get("COLLECTOR_EVERY_S"):           # 2026-12-01: 주기를 이미지 다시 만들지 않고 바꾸기 (reports/2026-11-30_r3/jetson/RESOURCE_1201.md)
         try:

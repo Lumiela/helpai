@@ -4,6 +4,9 @@ r5 히터 · 가습 (질문 판 5 · FEATURE_VERSION 6) — docs/12.
 
 규칙 표(docs/12 §2-1 · §2-2)의 줄마다, 상태 문장, '모름 → hold', 다른 다섯 질문이 그대로인지,
 수집기 필드, 합성 블록을 본다.
+(12-07 r6) 히터 정답은 docs/19 방향(off · down · hold · up), 가습은 목표 기준으로 바뀌었다 — r5 규칙은
+labeler.heater_of_r5 · humidifier_of_r5 로 남아(r5 묶음 재생 점검 scripts/hw_replay.py) 여기서 그것을 본다.
+r6 규칙 · 문장은 tests/test_r6_target.py.
 """
 import dataclasses
 import random
@@ -33,22 +36,26 @@ def snap(**kw):
 
 
 def heater(s):
-    return labeler.heater_of(s, P)
+    return labeler.heater_of_r5(s, P)
 
 
 def humid(s):
-    return labeler.humidifier_of(s, P)
+    return labeler.humidifier_of(s, P)          # 안전 줄 · 최소 유지는 r6 도 같다
+
+
+def humid5(s):
+    return labeler.humidifier_of_r5(s, P)
 
 
 class Versions(unittest.TestCase):
     def test_versions_and_options(self):
-        self.assertEqual(features.FEATURE_VERSION, 6)
+        self.assertGreaterEqual(features.FEATURE_VERSION, 6)         # r6 = 7
         import yaml
         from pathlib import Path
         with open(Path(__file__).resolve().parents[1] / "configs" / "questions.yaml", encoding="utf-8") as f:
-            self.assertEqual(yaml.safe_load(f)["version"], 5)
-        for q in ("heater_action", "humidifier_action"):
-            self.assertEqual(sorted(options_of(Q[q])), ["hold", "off", "on"])
+            self.assertGreaterEqual(yaml.safe_load(f)["version"], 5)  # r6 = 6
+        self.assertEqual(sorted(options_of(Q["humidifier_action"])), ["hold", "off", "on"])
+        self.assertEqual(sorted(labeler.DEVICE_ACTIONS), ["hold", "off", "on"])     # r5 히터 규칙의 선택지
         for q in OLD5:
             self.assertIn(q, Q)
 
@@ -97,10 +104,10 @@ class HumidifierRules(unittest.TestCase):
         self.assertEqual(humid(snap(humidity=40.0, humidifier_on=None)), "hold")
 
     def test_on_below_min_and_off_at_min_plus_five(self):
-        self.assertEqual(humid(snap(humidity=59.0)), "on")
-        self.assertEqual(humid(snap(humidity=60.0)), "hold")
-        self.assertEqual(humid(snap(humidity=64.0, humidifier_on=True)), "hold")
-        self.assertEqual(humid(snap(humidity=65.0, humidifier_on=True)), "off")
+        self.assertEqual(humid5(snap(humidity=59.0)), "on")
+        self.assertEqual(humid5(snap(humidity=60.0)), "hold")
+        self.assertEqual(humid5(snap(humidity=64.0, humidifier_on=True)), "hold")
+        self.assertEqual(humid5(snap(humidity=65.0, humidifier_on=True)), "off")
 
     def test_min_hold(self):
         self.assertEqual(humid(snap(humidity=50.0, humidifier_minutes=2.5)), "hold")
@@ -139,10 +146,7 @@ class OtherQuestionsUnchanged(unittest.TestCase):
                     self.assertEqual(g0[q], g1[q], q)
 
     def test_soft_label_near_boundary(self):
-        g = labeler.label(snap(temperature=21.9), P, Q)["heater_action"]["probabilities"]
-        self.assertAlmostEqual(g["on"], 0.7)
-        self.assertAlmostEqual(g["hold"], 0.3)
-        g = labeler.label(snap(humidity=59.5), P, Q)["humidifier_action"]["probabilities"]
+        g = labeler.label(snap(humidity=61.5), P, Q)["humidifier_action"]["probabilities"]   # r6 켜는 점 62
         self.assertAlmostEqual(g["on"], 0.7)
 
 
@@ -151,24 +155,18 @@ class StateText(unittest.TestCase):
         st = build_state(snap(heater_on=None, heater_minutes=None, humidifier_on=None, humidifier_minutes=None,
                               door_open=None), P)
         self.assertEqual(list(st), ["crop", "time", "temperature", "humidity", "light", "soil", "irrigation", "fan",
-                                    "heater", "humidifier", "door", "data"])
+                                    "heater", "humidifier", "circulation", "door", "data"])
         self.assertEqual(st["heater"], "not reported")
         self.assertEqual(st["humidifier"], "not reported")
         self.assertEqual(st["door"], "no door sensor")
 
     def test_sentences(self):
         st = build_state(snap(temperature=21.0), P)
-        self.assertEqual(st["heater"], "off for 40 min; temperature below min 22.0 (turn-on point)")
         self.assertEqual(st["door"], "closed")
-        st = build_state(snap(temperature=22.4, heater_on=True, heater_minutes=2.0), P)
-        self.assertEqual(st["heater"], "on for 2 min (3 min minimum hold NOT passed); temperature below 23.0 "
-                                       "(keep heating)")
-        st = build_state(snap(temperature=23.4, heater_on=True, heater_minutes=12.0), P)
-        self.assertIn("at or above min + 1 = 23.0 (turn-off point)", st["heater"])
         st = build_state(snap(temperature=None, heater_on=True), P)
         self.assertIn("temperature unusable", st["heater"])
         st = build_state(snap(humidity=66.0, humidifier_on=True, humidifier_minutes=6.0), P)
-        self.assertEqual(st["humidifier"], "on for 6 min; humidity at or above min + 5 = 65.0 (turn-off point)")
+        self.assertEqual(st["humidifier"], "on for 6 min; humidity at or above 65.0 (turn-off point)")   # r6 목표 65
         st = build_state(snap(humidity=88.0, humidifier_on=True, temp_change_60m=2.7, humidity_change_60m=-1.5), P)
         self.assertIn("humidity at or above 85 (too wet)", st["humidifier"])
         self.assertIn("temperature rose +2.7 C in 60 min (stop humidifying above +2.5)", st["humidifier"])
@@ -254,8 +252,8 @@ class SynthClimate(unittest.TestCase):
         self.assertEqual({sc for _, sc, _ in rows}, {"climate"})
         h, m = Counter(), Counter()
         for s, _, p in rows:
-            h[labeler.heater_of(s, p)] += 1
-            m[labeler.humidifier_of(s, p)] += 1
+            h[labeler.heater_of_r5(s, p)] += 1         # r5 블록 — r5 규칙의 경계에 몰았다
+            m[labeler.humidifier_of_r5(s, p)] += 1
         for c in (h, m):
             for opt in ("on", "off", "hold"):
                 self.assertGreater(c[opt] / float(len(rows)), 0.10, (c, opt))

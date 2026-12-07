@@ -2,7 +2,8 @@
 """
 교사(teacher) 라벨 — Snapshot + 작물표 → 질문별 정답 확률 분포(gold).
 
-기준은 **서버 api 의 autoctl** (backend 브랜치 api/app/autoctl.py, docs/05 §5). autoctl 의 evaluate() 가
+기준은 **서버 api 의 autoctl** (main 브랜치 api/app/autoctl.py — r6 = api 0.9.29, docs/05 §5 · docs/18 §2).
+히터는 PWM 방향(off · down · hold · up) — 서버 0.9.30 과 같이 따르는 공통 사양 docs/19 §2 v1. autoctl 의 evaluate() 가
 "지금 원하는 출력"을 정하는 부분을 질문 단위로 옮겼다. 옮기지 않은 것(제어기 코드가 맡는다):
   · 앞 단계가 장치에 적용됐는지 확인, 팬 단계 변경 후 120 s 유지, 15 s 재전송 방지, 주간 시작 LED 50 %
   · 연속 실패 5 회 일시 정지, 급수 펄스 끄기
@@ -20,11 +21,12 @@ plant_stress · data_suspect 는 autoctl 에 없는 판단이다 — autoctl 의
 """
 from dataclasses import replace
 
-from .features import (FAN_STEPS, FAR_C, HEATER_OFF_ABOVE_MIN_C, HUM_BAND, HUMIDIFIER_OFF_ABOVE_MIN, HUMIDITY_TOO_WET,
-                       LED_HIGH_PCT, LUX_LOW_UNDER_LED, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN, TEMP_BAND, WATER_RISE_MIN,
-                       data_stale, device_hold_active, effective_lux, humidifier_temp_rise, humidity_usable_for_humidifier,
-                       nearest_step, temp_humidity_mismatch, temp_humidity_suspect, temp_impossible, temp_no_response,
-                       temp_spike, temperature_usable_for_heater, watering_check_active)
+from .features import (FAN_FLOOR_IDX, FAN_STEPS, FAR_C, HEATER_OFF_ABOVE_MIN_C, HUM_BAND, HUMIDIFIER_OFF_ABOVE_MIN,
+                       HUMIDITY_TOO_WET, LED_HIGH_PCT, LUX_LOW_UNDER_LED, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN, TEMP_BAND,
+                       WATER_RISE_MIN, data_stale, device_hold_active, effective_lux, fan_floor_active, heater_duty,
+                       heater_situation, humidifier_points, humidifier_temp_rise, humidity_usable_for_humidifier, in_range,
+                       nearest_step, target_band, target_on, target_value, temp_humidity_mismatch, temp_humidity_suspect,
+                       temp_impossible, temp_no_response, temp_spike, temperature_usable_for_heater, watering_check_active)
 from .profile import is_light_period, ranges_at
 from .questions import options_of
 
@@ -35,35 +37,55 @@ PERTURB = {                     # 질문별로 흔들어 볼 값과 폭
     "irrigate_now": {"soil_moisture": 0.5},
     "plant_stress": {"temperature": 0.25},
     "data_suspect": {},
-    "heater_action": {"temperature": 0.25},
+    "heater_action": {"temperature": 0.1},      # r6: 유지 폭이 ±0.3 ℃ 라 0.25 면 유지 줄 대부분이 부드러워진다
     "humidifier_action": {"humidity": 1.0},
 }
 FAN_ACTIONS = ["off", "down", "hold", "up"]
 LIGHT_ACTIONS = ["off", "decrease", "hold", "increase"]
 STRESS = ["none", "mild", "moderate", "severe"]
 DEVICE_ACTIONS = ["off", "hold", "on"]
+HEATER_ACTIONS = ["off", "down", "hold", "up"]   # r6 · 질문 판 6 (docs/19 §2)
 
 
 # ───────────────────────────────────────── autoctl 판단 (결정론, 한 개 답)
 def autoctl_fan(s, p):
-    """autoctl 의 배기팬 판단 → (지금 단계 번호, 원하는 단계 번호, 이유)."""
+    """autoctl(0.9.29) 의 배기팬 판단 → (지금 단계 번호, 원하는 단계 번호, 이유). 위에서부터 먼저 맞는 줄 (docs/18 §2-1)."""
     idx = nearest_step(s.fan_pct)
     t, h = s.temperature, s.humidity
     if t is None or h is None:
         return idx, idx, "missing"                       # 출력 유지 + 센서 점검
     trng, hrng = ranges_at(s.local_time, p)
     top = len(FAN_STEPS) - 1
+    fan_tgt = in_range(t, trng) and in_range(h, hrng)    # 0.9.27 목표 추종: 온도 · 습도가 모두 범위 안
+    tt_on, ht_on = fan_tgt and target_on(s, "temp"), fan_tgt and target_on(s, "humidity")
+    tgt_t, tgt_h = target_value(s, p, "temp"), target_value(s, p, "humidity")
+    band_t, band_h = target_band(s, "temp"), target_band(s, "humidity")
+    t_down_ok = t <= tgt_t if tt_on else t <= trng["max"] - TEMP_BAND
+    h_down_ok = h <= tgt_h if ht_on else h <= hrng["max"] - HUM_BAND
+    h_keep = tgt_h + band_h if ht_on else hrng["max"] - HUM_BAND      # 이 위면 온도 때문에 팬을 내리지 않음 (0.9.28)
+    want, why = idx, None
     if t < trng["min"]:
-        return idx, 0, "temp_low"
-    if t > trng["max"]:
-        return idx, min(idx + 1, top), "temp_high"
-    if h > hrng["max"]:
-        return idx, min(idx + 1, top), "humidity_high"
-    if h < hrng["min"]:
-        return idx, 0, "humidity_low"
-    if idx > 0 and t <= trng["max"] - TEMP_BAND and h <= hrng["max"] - HUM_BAND:
-        return idx, idx - 1, "back_in_range"
-    return idx, idx, None
+        want, why = 0, "temp_low"
+    elif t > trng["max"]:
+        want, why = min(idx + 1, top), "temp_high"
+    elif h > hrng["max"]:
+        want, why = min(idx + 1, top), "humidity_high"
+    elif h < hrng["min"]:
+        want, why = 0, "humidity_low"
+    elif tt_on and t < tgt_t - band_t:
+        if idx > 0 and h <= h_keep:
+            want, why = idx - 1, "temp_below_target"
+        elif idx > 0:
+            why = "temp_below_target_keep"
+    elif tt_on and t > tgt_t + band_t:
+        want, why = min(idx + 1, top), "temp_above_target"
+    elif ht_on and h > tgt_h + band_h and t >= trng["min"] + TEMP_BAND:
+        want, why = min(idx + 1, top), "humidity_above_target"
+    elif idx > 0 and t_down_ok and h_down_ok:
+        want, why = idx - 1, "back_to_target" if fan_tgt else "back_in_range"
+    if fan_floor_active(s, p) and want < FAN_FLOOR_IDX:   # 0.9.29 습도 하한 — '온도 낮음 → 0' 보다 먼저
+        want, why = FAN_FLOOR_IDX, "humidity_floor"
+    return idx, want, why
 
 
 def fan_action_of(s, p):
@@ -80,6 +102,7 @@ def fan_action_of(s, p):
 
 
 def light_action_of(s, p):
+    """LED (docs/18 §2-2) — 범위 밖은 10 %, 범위 안은 목표 ±15 % 밖이면 5 % (단계 크기 · 60 초는 서버 코드)."""
     if data_stale(s):
         return "hold"                                    # autoctl: 보고 끊김이면 판단하지 않고 출력 유지 (밤에도)
     if not is_light_period(s.local_time, p):
@@ -93,6 +116,12 @@ def light_action_of(s, p):
         return "increase"
     if L > lr["max"] and led > 0:
         return "decrease"
+    if in_range(L, lr) and target_on(s, "lux"):
+        lt, b = target_value(s, p, "lux"), target_band(s, "lux")
+        if L < lt * (1 - b) and led < 100:
+            return "increase"
+        if L > lt * (1 + b) and led > 0:
+            return "decrease"
     return "hold"
 
 
@@ -170,7 +199,23 @@ def suspect_of(s, p):
 
 
 def heater_of(s, p):
-    """히터 (r5, docs/12 §2-1) — 위에서부터 먼저 맞는 줄. autoctl 에 아직 없음(가정 P1)."""
+    """히터 방향 (r6, docs/19 §2 v1) — off · down · hold · up. 표의 줄은 features.heater_situation 이 고른다.
+    28 ℃ 상한의 이력 · 최소 유지 · 칸 사이 간격 · 에너지 한도는 서버 코드가 맡는다(정답에 넣지 않음)."""
+    sit = heater_situation(s, p)
+    if sit == "unknown":
+        return "hold"                                    # 1 히터 보고 칸 없음
+    duty = heater_duty(s)
+    if sit in ("unsafe", "night_off", "cap", "overshoot"):
+        return "off" if duty > 0 else "hold"             # 2 ~ 5
+    if sit == "above":
+        return "down" if duty > 0 else "hold"            # 6
+    if sit == "below":
+        return "hold" if duty >= 100 else "up"           # 7
+    return "hold"                                        # 8
+
+
+def heater_of_r5(s, p):
+    """r5 히터 (질문 판 5, docs/12 §2-1 — 켬 · 끔 3 선택지). r5 묶음 재생 점검(scripts/hw_replay.py)만 쓴다."""
     if s.heater_on is None:
         return "hold"                                    # 모름 (보고 칸 없음)
     if s.door_open is True or not temperature_usable_for_heater(s):
@@ -184,12 +229,27 @@ def heater_of(s, p):
 
 
 def humidifier_of(s, p):
-    """가습 (r5, docs/12 §2-2)."""
+    """가습 (r6, docs/18 §2-4) — r5 안전 줄 · 최소 유지 다음에 목표 기준(0.9.27: 켬 < 목표 − 3, 끔 ≥ 목표)."""
     if s.humidifier_on is None:
         return "hold"
     if (s.door_open is True or not humidity_usable_for_humidifier(s) or s.humidity >= HUMIDITY_TOO_WET
             or humidifier_temp_rise(s)):
         return "off" if s.humidifier_on else "hold"      # D1 · M3 · M4
+    if device_hold_active(s.humidifier_minutes):
+        return "hold"
+    on_below, off_at = humidifier_points(s, p)
+    if s.humidifier_on:
+        return "off" if s.humidity >= off_at else "hold"
+    return "on" if s.humidity < on_below else "hold"
+
+
+def humidifier_of_r5(s, p):
+    """r5 가습 (docs/12 §2-2 — 최저 · 최저 + 5). r5 묶음 재생 점검만 쓴다."""
+    if s.humidifier_on is None:
+        return "hold"
+    if (s.door_open is True or not humidity_usable_for_humidifier(s) or s.humidity >= HUMIDITY_TOO_WET
+            or humidifier_temp_rise(s)):
+        return "off" if s.humidifier_on else "hold"
     if device_hold_active(s.humidifier_minutes):
         return "hold"
     lo = ranges_at(s.local_time, p)[1]["min"]
@@ -204,7 +264,7 @@ HARD = {
     "irrigate_now": (["false", "true"], irrigate_of),
     "plant_stress": (STRESS, stress_of),
     "data_suspect": (["false", "true"], suspect_of),
-    "heater_action": (DEVICE_ACTIONS, heater_of),
+    "heater_action": (HEATER_ACTIONS, heater_of),
     "humidifier_action": (DEVICE_ACTIONS, humidifier_of),
 }
 

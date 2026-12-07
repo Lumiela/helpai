@@ -3,7 +3,8 @@
 # ★ 한 글자라도 바꾸면 해시가 바뀐다 → 이전에 학습한 묶음은 자동으로 shadow(기록만)로 내려간다. 바꾼 뒤에는 재학습.
 # 선택지 이름은 뜻이 드러나게 짓는다(모델이 정의 문장보다 선택지 이름을 따라가는 경향, arXiv 2609.26758).
 # criteria 설명은 짧게 — 선택지마다 머리(head) 토큰 예산이 (256 - 16) // 선택지 수 이다.
-version: 5                    # 5: 히터 · 가습 질문 (r5, docs/12, FEATURE_VERSION 6)
+version: 6                    # 6: 목표 추종 · 습도 하한 · 히터 방향 off · down · hold · up (r6, docs/18 · docs/19, FEATURE_VERSION 7)
+                              # 5: 히터 · 가습 질문 (r5, docs/12, FEATURE_VERSION 6)
                               # 4: 조도는 쓸 수 있는 조도계만·센서 하나 고장은 의심 아님·불가능한 온도 (r4, docs/04 §7, FEATURE_VERSION 5)
                               # 3: 규칙 밖 온도 이상·팬 hold 예외·보고 끊김 (docs/04 §6, FEATURE_VERSION 4)
 
@@ -12,24 +13,25 @@ questions:
     type: choice
     instructions: >-
       Decide how the exhaust fan level (off, low, mid, high) should change now.
-      Temperature rules come before humidity rules.
+      Out of range, temperature rules come before humidity rules; in range, follow the target bands.
+      When humidity is above max the fan never goes below low (33 %).
     criteria:
-      "off": "temperature or humidity below min, and the fan is not already off"
-      down: "temperature at least 1.0 below max and humidity at least 5 below max: one level lower"
-      hold: "no change needed, already at the lowest or highest level, report stale, or temperature or humidity reading looks faulty"
-      up: "temperature or humidity above max: one level higher"
+      "off": "temperature or humidity below min, humidity not above max, and the fan is not already off"
+      down: "in range and temperature below its target band (humidity not above its band), or both at or below target; or above the humidity floor level"
+      hold: "no change needed, already at the floor or limit, report stale, or temperature or humidity reading looks faulty"
+      up: "temperature or humidity above max, temperature above its target band, humidity above its band with temperature not close to min, or fan below the humidity floor"
 
   light_action:
     type: choice
     instructions: >-
       Decide what to do with the grow LED now. At night the LED is off;
-      in daytime it moves 10 percent toward the lux target.
+      in daytime it moves toward the lux target band (10 percent outside the range, 5 percent inside).
       Use the lux from working lux sensors only.
     criteria:
       "off": "night: LED must be off"
-      decrease: "daytime, lux above max and LED above 0"
-      hold: "lux in range, lux missing, LED already at its limit, or report stale"
-      increase: "daytime, lux below min and LED below 100"
+      decrease: "daytime, LED above 0, lux above max or above the target band"
+      hold: "lux within the target band, lux missing, LED already at its limit, or report stale"
+      increase: "daytime, LED below 100, lux below min or below the target band"
 
   irrigate_now:
     type: noul
@@ -60,12 +62,14 @@ questions:
   heater_action:
     type: choice
     instructions: >-
-      Decide what to do with the air heater now. Turn it off whenever the door is open
+      Decide which way the heater output (0 to 100 percent) should move now, from the set point
+      and the 10 minute temperature forecast. Turn it off whenever the door is open
       or the temperature cannot be trusted.
     criteria:
-      "off": "heater on and temperature reached the turn-off point, door open, report stale, or temperature unusable"
-      hold: "no change needed, heater not reported, or 3 min minimum hold not passed"
-      "on": "heater off, temperature below the turn-on point, door closed, readings trustworthy"
+      "off": "heater running and temperature at or above set point + 1 or the cap, door open, report stale, night heating disabled, or temperature unusable"
+      down: "heater running and the forecast above set point + 0.3"
+      hold: "forecast within set point +/- 0.3, heater already off with nothing to heat, already at 100 percent, or heater not reported"
+      up: "forecast below set point - 0.3 and heater below 100 percent, door closed, readings trustworthy"
 
   humidifier_action:
     type: choice
@@ -73,6 +77,6 @@ questions:
       Decide what to do with the mist humidifier now. Turn it off whenever the door is open,
       humidity is unusable or too wet, or the temperature is rising fast.
     criteria:
-      "off": "humidifier on and humidity reached the turn-off point, door open, too wet, temperature rising fast, or humidity unusable"
+      "off": "humidifier on and humidity reached the turn-off point (target), door open, too wet, temperature rising fast, or humidity unusable"
       hold: "no change needed, humidifier not reported, or 3 min minimum hold not passed"
-      "on": "humidifier off, humidity below the turn-on point, door closed, readings trustworthy"
+      "on": "humidifier off, humidity below the turn-on point (below target band), door closed, readings trustworthy"

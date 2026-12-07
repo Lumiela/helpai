@@ -12,7 +12,9 @@ import dataclasses
 import random
 from datetime import datetime, timedelta
 
-from .features import FAN_STEPS, FAR_C, HUM_BAND, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN, Snapshot, TEMP_BAND
+from .features import (FAN_STEPS, FAR_C, HEATER_DRY_EXIT_BELOW_MAX, HEATER_HOLD_BAND, HEATER_OFF_MARGIN, HEATER_TEMP_CAP,
+                       HUM_BAND, PUMP_MAX_PER_DAY, PUMP_WAIT_MIN, Snapshot, TEMP_BAND, heater_setpoint, humidifier_points,
+                       target_band, target_value)
 from .profile import is_light_period, normalize_profile, ranges_at
 
 DEFAULTS = {
@@ -33,6 +35,9 @@ DEFAULTS = {
     "extreme_n": 0,             # C3b: LED 높음 + 조도 0 ~ 100, 토양 0/100, 습도 97 ~ 100, 불가능한 온도 (seed + 5)
     # r5 (FEATURE_VERSION 6, docs/12)
     "climate_n": 0,             # 히터 · 가습 · 문이 보고되는 행 (seed + 6). 기본 행은 히터 · 가습 '모름'(지금 실데이터와 같음)
+    # r6 (FEATURE_VERSION 7, docs/18 · docs/19)
+    "target_n": 0,              # 목표 ± 허용폭 경계 · 습도 하한 · 제습 들어감/나옴 · 가습 목표 경계 · 스위치 끔 (seed + 7)
+    "heater_pwm_n": 0,          # 히터 duty 0 ~ 100 (10 % 칸) × sp 세 기준 × sp ± 0.3 · + 1.0 · 28 ℃ 경계 앞뒤 (seed + 8)
 }
 # LED ≥ 80 % 일 때 조도 경계: 규칙 기준 LUX_LOW_UNDER_LED(1,000) 앞뒤와, 그 위 3,000 까지.
 # r1 합성 train 에서 낮 · LED ≥ 80 % · 조도 1,000~1,999 는 13 행뿐(밤 포함 34) → 실데이터(11-04~19, 조도 1,000~2,100)에서 헛경보.
@@ -379,10 +384,194 @@ def sample_climate(rng, profile, cfg):
     return snap, "climate", prof
 
 
+# ───────────────────────────────────────── r6 (FEATURE_VERSION 7)
+def _with_targets(rng, prof, frac=0.3):
+    """frac 확률로 작물표에 목표값(target)을 중간값이 아닌 곳에 넣는다 (작물표 target, docs/18 §4)."""
+    if rng.random() >= frac:
+        return prof
+    out = dict(prof)
+    for key in ("temp_day", "temp_night", "humidity_day", "humidity_night", "lux_day"):
+        r = dict(prof[key])
+        lo, hi = r["min"], r["max"]
+        span = hi - lo
+        r["target"] = round(rng.uniform(lo + 0.2 * span, hi - 0.2 * span), 0 if key == "lux_day" else 1)
+        out[key] = r
+    return out
+
+
+def _circulation(rng, snap):
+    """순환팬 입력 — 켬 · 꺼짐 · 모름 무작위 (docs/18 §2-5, 정답과 상관없음)."""
+    r = rng.random()
+    if r < 0.5:
+        snap.circ_on, snap.circ_minutes = None, None
+    else:
+        snap.circ_on = r < 0.75
+        snap.circ_minutes = None if rng.random() < 0.2 else round(rng.uniform(0.5, 90.0), 1)
+
+
+def _switches(rng, snap, off_frac=0.1, band_frac=0.1, server_frac=0.2, prof=None):
+    """목표 추종 스위치 · 허용폭 · 서버가 알려 준 목표값을 섞는다 (None = 모름 → 서버 기본)."""
+    for item, (blo, bhi) in (("temp", (0.5, 1.5)), ("humidity", (2.0, 5.0)), ("lux", (0.10, 0.20))):
+        r = rng.random()
+        setattr(snap, "target_%s_on" % item, False if r < off_frac else (True if r < 0.5 else None))
+        if rng.random() < band_frac:
+            setattr(snap, "target_%s_band" % item, round(rng.uniform(blo, bhi), 2 if item == "lux" else 1))
+    if prof is not None and rng.random() < server_frac:              # 서버 /auto target.values (그때 범위의 목표)
+        trng, hrng = ranges_at(snap.local_time, prof)
+        snap.target_temp = round(rng.uniform(trng["min"], trng["max"]), 1)
+        snap.target_humidity = round(rng.uniform(hrng["min"], hrng["max"]), 1)
+        lr = prof["lux_day"]
+        snap.target_lux = float(round(rng.uniform(lr["min"], lr["max"]))) if is_light_period(snap.local_time, prof) else None
+
+
+def _heater_pwm_state(rng, snap):
+    duty = rng.choice(range(0, 101, 10))
+    snap.heater_pct = float(duty)
+    snap.heater_on = duty > 0
+    snap.heater_minutes = None if rng.random() < 0.3 else round(rng.uniform(0.5, 120.0), 1)
+    r = rng.random()
+    snap.temp_change_10m = None if r < 0.15 else (0.0 if r < 0.4 else round(rng.gauss(0, 0.4), 1))
+
+
+TARGET_KINDS = ("temp_band", "temp_band", "hum_band", "floor", "dry", "lux_band", "humid_band", "mixed")
+
+
+def sample_target(rng, profile, cfg):
+    """r6 목표 추종 (docs/18 §4 synth): 범위 안 목표 ± 허용폭 경계(온도 · 습도 · 조도), 습도 하한 줄(온도 < 최저 ×
+    습도 > 최대 × 팬 0 · 33 · 66 · 100), 제습 들어감 · 나옴(서버 값 dry 를 이력과 맞게), 가습 켜는 점 · 끄는 점,
+    작물 범위 섞기 · 목표 ≠ 중간값, 스위치 끔 일부, 순환팬 무작위."""
+    prof = random_profile(rng, profile) if rng.random() < 0.25 else profile
+    prof = _with_targets(rng, prof)
+    kind = rng.choice(TARGET_KINDS)
+    c = dict(cfg, anomaly_rate=0.0, missing_rate=0.0)
+    if kind == "lux_band":
+        c.update(night_frac=0.0, midnight_frac=0.0)
+    snap, _ = sample_snapshot(rng, prof, c)
+    _switches(rng, snap, prof=prof)
+    trng, hrng = ranges_at(snap.local_time, prof)
+    tt, bt = target_value(snap, prof, "temp"), target_band(snap, "temp")
+    ht, bh = target_value(snap, prof, "humidity"), target_band(snap, "humidity")
+    snap.fan_pct = rng.choice(FAN_STEPS + FAN_STEPS + (20, 50, 80))
+    clamp_t = lambda x: round(min(trng["max"], max(trng["min"], x)), rng.choice((1, 1, 2)))
+    clamp_h = lambda x: round(min(hrng["max"], max(hrng["min"], x)), 1)
+    if kind in ("temp_band", "mixed"):
+        snap.temperature = clamp_t(rng.gauss(rng.choice((tt - bt, tt + bt, tt, trng["min"] + TEMP_BAND)), 0.3))
+        snap.humidity = clamp_h(rng.gauss(rng.choice((ht, ht + bh, ht - bh)), 2.0) if rng.random() < 0.6
+                                else rng.uniform(hrng["min"], hrng["max"]))
+    if kind in ("hum_band", "mixed"):
+        snap.humidity = clamp_h(rng.gauss(rng.choice((ht + bh, ht, ht - bh, hrng["max"] - HUM_BAND)), 0.8))
+        if kind == "hum_band":
+            snap.temperature = clamp_t(rng.uniform(trng["min"], trng["max"]) if rng.random() < 0.6
+                                       else rng.gauss(trng["min"] + TEMP_BAND, 0.4))
+    if kind == "floor":                                  # 0.9.29 습도 하한 — 온도 < 최저 · 습도 > 최대 를 섞는다
+        r = rng.random()
+        snap.temperature = round(trng["min"] - rng.uniform(0.1, 4.0), 1) if r < 0.6 else round(
+            rng.uniform(trng["min"], trng["max"] + 2.0), 1)
+        snap.humidity = round(hrng["max"] + rng.uniform(0.1, 12.0), 1) if rng.random() < 0.75 else round(
+            rng.gauss(hrng["max"], 1.0), 1)
+        snap.fan_pct = rng.choice(FAN_STEPS)
+    if kind == "dry":                                    # 제습 상태: 들어감 > 최대, 나옴 ≤ 최대 − 3, 그 사이는 이력
+        snap.humidity = round(rng.uniform(hrng["max"] - HEATER_DRY_EXIT_BELOW_MAX - 1.5, hrng["max"] + 4.0), 1)
+        h = snap.humidity
+        if h > hrng["max"]:
+            snap.dry_mode = True if rng.random() < 0.8 else None
+        elif h <= hrng["max"] - HEATER_DRY_EXIT_BELOW_MAX:
+            snap.dry_mode = False if rng.random() < 0.8 else None
+        else:
+            snap.dry_mode = rng.choice((True, False, None))
+        snap.temperature = round(rng.uniform(trng["min"] - 1.0, trng["min"] + 5.0), 1)
+    if kind == "lux_band":
+        lr = prof["lux_day"]
+        lt, bl = target_value(snap, prof, "lux"), target_band(snap, "lux")
+        snap.lux = float(round(max(0.0, rng.gauss(rng.choice((lt * (1 - bl), lt * (1 + bl), lr["min"], lr["max"])),
+                                                   0.03 * lt))))
+        snap.led_pct = rng.choice((0, 5, 10, 30, 50, 55, 70, 95, 100))
+    if kind == "humid_band":                             # 가습 목표 켜는 점 · 끄는 점
+        snap.humidifier_on = rng.random() < 0.5
+        snap.humidifier_minutes = None if rng.random() < 0.2 else round(rng.uniform(3.0, 120.0), 1)
+        on_below, off_at = humidifier_points(snap, prof)
+        snap.humidity = round(rng.gauss(off_at if snap.humidifier_on else on_below, 0.8), 1)
+    if rng.random() < 0.4:                               # 히터 PWM 문장이 붙은 행도 섞는다
+        _heater_pwm_state(rng, snap)
+    if kind != "humid_band" and rng.random() < 0.3:
+        snap.humidifier_on = rng.random() < 0.5
+        snap.humidifier_minutes = round(rng.uniform(3.0, 120.0), 1)
+    if rng.random() < 0.3:
+        snap.door_open = rng.random() < 0.1
+    _circulation(rng, snap)
+    return snap, "target_" + kind, prof
+
+
+HEATER_SAFETY = ("door", "stale", "temp_missing", "stuck", "night_off", "temp_impossible", "temp_spike")
+
+
+def sample_heater_pwm(rng, profile, cfg):
+    """r6 히터 방향 (docs/19 §4 synth): duty 0 ~ 100 (10 % 칸) 고르게 × sp 세 기준(기본 · 제습 · 목표) ×
+    10 분 예측 p 가 sp ± 0.3 · sp + 1.0 · 28 ℃ 경계 앞뒤 0.05 ℃. 안전 줄(문 · 보고 끊김 · 값 없음 · 의심 · 야간 꺼 둠) 일부."""
+    prof = random_profile(rng, profile) if rng.random() < 0.2 else profile
+    prof = _with_targets(rng, prof, frac=0.2)
+    snap, _ = sample_snapshot(rng, prof, dict(cfg, anomaly_rate=0.0, missing_rate=0.0))
+    trng, hrng = ranges_at(snap.local_time, prof)
+    _switches(rng, snap, off_frac=0.0, band_frac=0.05, server_frac=0.1, prof=prof)
+    mode = rng.choice(("base", "dry", "target", "target"))
+    snap.target_temp_on = mode == "target" or (mode == "dry" and rng.random() < 0.3)
+    if mode == "dry":                                    # 서버 dry 값과 습도가 어긋나지 않게
+        snap.humidity = round(rng.uniform(hrng["max"] - HEATER_DRY_EXIT_BELOW_MAX + 0.1, hrng["max"] + 6.0), 1)
+        snap.dry_mode = True if rng.random() < 0.85 else None
+        if snap.dry_mode is None and snap.humidity <= hrng["max"]:
+            snap.dry_mode = True
+    else:
+        snap.humidity = round(rng.uniform(hrng["min"] - 3.0, hrng["max"]), 1)
+        snap.dry_mode = False if rng.random() < 0.7 else None
+    _heater_pwm_state(rng, snap)
+    sp, _ = heater_setpoint(snap, prof)
+    d10 = snap.temp_change_10m or 0.0
+    r = rng.random()
+    if r < 0.7:                                          # 예측 p 를 경계 앞뒤에
+        edge = rng.choice((sp - HEATER_HOLD_BAND, sp - HEATER_HOLD_BAND, sp + HEATER_HOLD_BAND, sp + HEATER_HOLD_BAND,
+                           sp + HEATER_OFF_MARGIN, HEATER_TEMP_CAP, sp))
+        off = rng.choice((-0.05, 0.0, 0.05)) if rng.random() < 0.6 else round(rng.gauss(0, 0.2), 2)
+        if edge in (sp + HEATER_OFF_MARGIN, HEATER_TEMP_CAP):
+            snap.temperature = round(edge + off, 2)      # 끔 줄은 지금 온도로 판단
+        else:
+            snap.temperature = round(edge + off - d10, 2)
+    elif r < 0.9:
+        snap.temperature = round(rng.uniform(sp - 4.0, sp + 2.0), 1)
+    else:
+        snap.temperature = round(rng.uniform(trng["min"] - 5.0, HEATER_TEMP_CAP + 2.0), 1)
+    if rng.random() < 0.12:
+        kind = rng.choice(HEATER_SAFETY)
+        if kind == "door":
+            snap.door_open = True
+        elif kind == "stale":
+            snap.max_data_age_s = float(round(rng.uniform(31, 900)))
+        elif kind == "temp_missing":
+            snap.temperature = None
+        elif kind == "stuck":
+            snap.temp_flat_30m, snap.temp_trend_30m, snap.humidity_trend_30m = True, 0.0, 0.0
+        elif kind == "night_off":
+            snap.heater_night_off = True
+            if rng.random() < 0.7:
+                snap.local_time = _time(rng, prof, False, cfg["year"])
+        elif kind == "temp_impossible":
+            snap.temperature = rng.choice((-45.0, 130.0))
+        else:
+            snap.temp_jump_vs_median = round(rng.choice((-1, 1)) * rng.uniform(4.0, 8.0), 1)
+    elif rng.random() < 0.05:
+        snap.heater_night_off = True                     # 낮이면 상관없음, 밤이면 끔
+    if rng.random() < 0.3:
+        snap.door_open = False if rng.random() < 0.7 else None
+    if rng.random() < 0.3:
+        snap.humidifier_on = rng.random() < 0.5
+        snap.humidifier_minutes = round(rng.uniform(3.0, 120.0), 1)
+    _circulation(rng, snap)
+    return snap, "heater_pwm", prof
+
+
 def generate3(profile, cfg=None):
     """(Snapshot, scenario, 그 행의 작물 범위) 를 내놓는다. 기본 n 개 + 보강 블록(각각 따로 된 난수열 —
     앞의 행은 보강이 있든 없든 똑같다): LED·조도 경계(seed + 1) · 온도 이상(+ 2) · 범위 섞기(+ 3) · 센서 고장(+ 4) · 극단값(+ 5)
-    · 히터 · 가습(+ 6, r5)."""
+    · 히터 · 가습(+ 6, r5) · 목표 추종(+ 7, r6) · 히터 PWM(+ 8, r6)."""
     c = dict(DEFAULTS)
     c.update(cfg or {})
     seed = int(c["seed"])
@@ -391,7 +580,7 @@ def generate3(profile, cfg=None):
         yield sample_snapshot(rng, profile, c) + (profile,)
     blocks = (("boundary_led_lux_n", 1, sample_led_lux_boundary), ("temp_fault_n", 2, sample_temp_fault),
               ("range_mix_n", 3, None), ("sensor_fault_n", 4, sample_sensor_fault), ("extreme_n", 5, sample_extreme),
-              ("climate_n", 6, sample_climate))
+              ("climate_n", 6, sample_climate), ("target_n", 7, sample_target), ("heater_pwm_n", 8, sample_heater_pwm))
     for key, off, fn in blocks:
         k = int(c.get(key) or 0)
         if not k:
@@ -402,7 +591,7 @@ def generate3(profile, cfg=None):
                 var = random_profile(r, profile)
                 snap, _ = sample_snapshot(r, var, c)
                 yield snap, "range_mix", var
-            elif key == "climate_n":
+            elif key in ("climate_n", "target_n", "heater_pwm_n"):
                 yield fn(r, profile, c)                   # 행마다 범위가 다를 수 있다
             else:
                 yield fn(r, profile, c) + (profile,)

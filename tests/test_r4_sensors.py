@@ -90,7 +90,7 @@ class LuxSensorTest(unittest.TestCase):
 
     def test_stuck_sensor_ignored(self):
         s = snap(lux=(13000 + 7000) / 2, led_pct=50, lux_sensors=[13000.0, 7000.0], lux_sensors_stuck=[True, False])
-        self.assertEqual(hard("light_action", s), "hold")          # 평균 10,000 이 아니라 7,000
+        self.assertEqual(hard("light_action", s), "increase")      # 평균 10,000(목표 9,000 ±15 % 안)이 아니라 7,000 (r6)
         self.assertEqual(hard("data_suspect", s), "false")
         self.assertIn("stuck", build_state(s, P)["light"])
 

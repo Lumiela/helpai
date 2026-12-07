@@ -7,7 +7,8 @@
   수집기는 이 파일 대신 서버 /auto 응답의 crop 을 쓴다(profile_source: server, 2026-12-03) — 이 파일은 그때의 대체값.
 
   profile 사전 키 (autoctl 이 쓰는 그대로):
-      temp_day·temp_night·humidity_day·humidity_night·soil_moisture·lux_day = {"min", "max"}
+      temp_day·temp_night·humidity_day·humidity_night·soil_moisture·lux_day = {"min", "max"(, "target")}
+      (target 은 작물표에 있고 범위 안일 때만 — 없으면 목표 추종이 중간값을 쓴다, autoctl.target_of · features.target_value)
       photoperiod = {"on", "off", "on_min", "off_min"}   (KST, off < on 이면 자정을 넘긴다)
 """
 import json
@@ -48,6 +49,9 @@ def normalize_profile(d, crop=DEFAULT_CROP):
         if not lo < hi:
             raise ValueError("%s: min < max 이어야 함" % key)
         out[key] = {"min": lo, "max": hi}
+        tg = r.get("target")                     # 0.9.27 목표값(작물표 target) — 범위 안일 때만, 아니면 중간값(autoctl.target_of)
+        if isinstance(tg, (int, float)) and not isinstance(tg, bool) and lo <= float(tg) <= hi:
+            out[key]["target"] = float(tg)
     for key in ("humidity_day", "humidity_night", "soil_moisture"):
         if out[key]["min"] < 0 or out[key]["max"] > 100:
             raise ValueError("%s 는 0~100 %%" % key)
