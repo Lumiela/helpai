@@ -6,7 +6,7 @@
   python scripts/teacher_fidelity.py --shadow <scratchpad>/shadow-2026-12-07.jsonl --from "2026-12-07 02:27" \
       --out reports/<rev>/teacher_fidelity.json
 
-  · 기록은 서버에서 scp 로 내려받은 사본(자기 scratchpad)을 쓴다. 저장소에 넣지 않는다.
+  · 기록은 서버에서 scp 로 내려받은 사본을 쓴다. 12-07 14:00 까지의 사본은 datasets/shadow/naver/*.gz (datasets/README.md).
   · 수집기 판 4 기록에는 히터 · 가습 · 제습 상태가 없다 → 복원:
       히터 출력 = 그때까지 마지막으로 보낸 autoctl.last_action.sent.heater (없으면 모름)
       가습      = 마지막으로 보낸 sent.humid

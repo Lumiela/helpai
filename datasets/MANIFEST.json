@@ -647,5 +647,181 @@
   "sha256": "ad3bb5d072e9258178e1ee0c841ba9de6fd594d9b7fdefbe4b3294b205d10040",
   "gz_bytes": 1334,
   "gz_sha256": "75f6bc2fd1db000e741b7ee452e7a0e1895b108ce737513ec6225ab3ce44ee78"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-01.jsonl",
+  "file": "shadow/naver/plug-2026-12-01.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1376,
+  "bytes": 293421,
+  "sha256": "0273c756981cb1fb820a08f197aab982439f0f9b6f25dd80423e7db40a957156",
+  "gz_bytes": 13188,
+  "gz_sha256": "bf21150320e3e08f7b26dc310cbbcabc3fad05ff36f75d75dd869d21dd7b9d49"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-01_pm.jsonl",
+  "file": "shadow/naver/plug-2026-12-01_pm.jsonl.gz",
+  "stored": "gzip",
+  "lines": 120,
+  "bytes": 24592,
+  "sha256": "c008762eeffffdcc102dd469e3f0b47970aa5a72479deda04f4988bbd613915e",
+  "gz_bytes": 1671,
+  "gz_sha256": "691321521f2a78fd8ad2f732f56860d21f57b8790ac5930088c6657483b100ba"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-02.jsonl",
+  "file": "shadow/naver/plug-2026-12-02.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1429,
+  "bytes": 306257,
+  "sha256": "b13faee64d64f4d6bbeeeabc6e175490bf01f8c4e23fb824ebbd70f40297d2a1",
+  "gz_bytes": 13161,
+  "gz_sha256": "0db179ec96dddb3ceb37d7f324196a2e1bbaca70288f0810f642e2c0b219ad47"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-03.jsonl",
+  "file": "shadow/naver/plug-2026-12-03.jsonl.gz",
+  "stored": "gzip",
+  "lines": 639,
+  "bytes": 135786,
+  "sha256": "29866ba318a2f8dd9702d1be77c5b3c550f260c6e7be5f098fad4ad0563ffe3e",
+  "gz_bytes": 6283,
+  "gz_sha256": "1e80658270833b54b222e54825b6f57436180c867bdebf9498896cd64b664b49"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-04.jsonl",
+  "file": "shadow/naver/plug-2026-12-04.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1426,
+  "bytes": 306257,
+  "sha256": "3c1f818aae21bf96d56bc63426085493ac52360e1fb3d3b5243f954cf635fbb7",
+  "gz_bytes": 12960,
+  "gz_sha256": "6ba2d8179a5a646bd3b94713acc2cc8a11faf5ed4ee71f7d827c15a2f1055e25"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-05.jsonl",
+  "file": "shadow/naver/plug-2026-12-05.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1446,
+  "bytes": 308350,
+  "sha256": "23087cf6673402a172e92f1ce76be8525e8921d2bede1ef00bdd0128e4e596ef",
+  "gz_bytes": 12915,
+  "gz_sha256": "e9f9fb42199b68aadb5ed07e3c8c6da12982108fcaa11d36bfeee1ecbc432f24"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-06.jsonl",
+  "file": "shadow/naver/plug-2026-12-06.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1454,
+  "bytes": 309135,
+  "sha256": "b3f10494979f2090dab15a7ee75646b773e2543ce384135ae6dfb2ae8949aac6",
+  "gz_bytes": 13119,
+  "gz_sha256": "a537871ccc57a388e682e22aadae03c1488b009d3c934868fae26706ebe3516a"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/plug-2026-12-07.jsonl",
+  "file": "shadow/naver/plug-2026-12-07.jsonl.gz",
+  "stored": "gzip",
+  "lines": 770,
+  "bytes": 164429,
+  "sha256": "5b0375510dc50250c5cf7add693fef2e0ed32776d1b38fbe06bec0cdecfd33e1",
+  "gz_bytes": 8654,
+  "gz_sha256": "1a771e892fc2016800966767562e7c9e1fb5c107a67515419123b69e205bc54c"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-11-30.jsonl",
+  "file": "shadow/naver/shadow-2026-11-30.jsonl.gz",
+  "stored": "gzip",
+  "lines": 858,
+  "bytes": 2389189,
+  "sha256": "d0cd6efbd31b06f84878e07fd0d2786d2c0c98e17b35e2b5372fdde8dce89b37",
+  "gz_bytes": 118223,
+  "gz_sha256": "ebc63f5114879ebfd5a34db91e94772f081612b529078bb4e03d480537cfb7c1"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-12-01.jsonl",
+  "file": "shadow/naver/shadow-2026-12-01.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1432,
+  "bytes": 4308439,
+  "sha256": "17f9a5dd40e8d1db76156f930948e09e3eb9275f80fca9af177aec3da408cf4f",
+  "gz_bytes": 205654,
+  "gz_sha256": "f5db46564e042cd3fc5dff05b153ef8fc0b0b173b0f38b0caacf916289dc892b"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-12-02.jsonl",
+  "file": "shadow/naver/shadow-2026-12-02.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1433,
+  "bytes": 4373824,
+  "sha256": "18632ae96ea99a937ae97bd77c70c6d09ff9225c270bd166304b691394cd5ff4",
+  "gz_bytes": 202750,
+  "gz_sha256": "9834efd9c2dfccd9d22157ea2bc6a9eeee54fa039fce63edc1dfe1032b2786ac"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-12-03.jsonl",
+  "file": "shadow/naver/shadow-2026-12-03.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1435,
+  "bytes": 3651296,
+  "sha256": "3daf5a3b9595a7a00e320124713634e9121fb52a11da3665860315c66a53c4f0",
+  "gz_bytes": 190876,
+  "gz_sha256": "b3a1cc6030bf691e3dee2c1b5471c8705396892c75c1f52dd2b0d16501a04246"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-12-04.jsonl",
+  "file": "shadow/naver/shadow-2026-12-04.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1434,
+  "bytes": 4667310,
+  "sha256": "477543bc2aa41d7d03596ca23b70b45cfab2b920dc0d0d440ee1e09c23a0e682",
+  "gz_bytes": 238818,
+  "gz_sha256": "dda20f523eeb4f5230e27e90eb3ebb6459dde791d94a2543eb417a12c24b993c"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-12-05.jsonl",
+  "file": "shadow/naver/shadow-2026-12-05.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1433,
+  "bytes": 5203177,
+  "sha256": "cd4051e6194ddc4d48ce07abe57809bfeb97fe30a343d4514bdae32319e7ebe2",
+  "gz_bytes": 253059,
+  "gz_sha256": "6fec2341a42523d52a57608db6143bb72569dc9c1cef9c3ade839a88a16b6c4f"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-12-06.jsonl",
+  "file": "shadow/naver/shadow-2026-12-06.jsonl.gz",
+  "stored": "gzip",
+  "lines": 1433,
+  "bytes": 5295476,
+  "sha256": "d8ae2d191f027aff660104f930728342ff7d7cc226517d87387a769f7a38ee18",
+  "gz_bytes": 308491,
+  "gz_sha256": "90a7a9be96c53de489d3b1da5afc2c6a68cbb5bdb0ee5e734efd413e80c8c810"
+ },
+ {
+  "revision": "shadow",
+  "source": "data/shadow/naver/shadow-2026-12-07.jsonl",
+  "file": "shadow/naver/shadow-2026-12-07.jsonl.gz",
+  "stored": "gzip",
+  "lines": 582,
+  "bytes": 2249179,
+  "sha256": "9297c9df467eb36a9957eb0a97132ca9062ecbb352cf1af60c57de2ff76d1bb6",
+  "gz_bytes": 155033,
+  "gz_sha256": "2b1fcc59bf14b0aae0a945afa1929c4a5a03172a072c4e801f0c6c347d12c3b9"
  }
 ]

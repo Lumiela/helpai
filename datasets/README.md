@@ -58,6 +58,20 @@ r5 히터 · 가습 실측 재생(`reports/2026-12-06_hw/`)과 히터 · 가습 
 - 원본 10.2 MB → 1.1 MB (`.csv.gz` 세 개는 이미 압축이라 그대로). 시각 · 센서 · 전력 값과 모델 답뿐, 토큰 · 주소 없음.
 - `data/hw/` 는 운영 확인이 이어지며 파일이 늘 수 있다. 여기는 12-07 13:56 의 사본.
 
+## shadow 수집기 기록 — `shadow/naver/` (원래 자리 `data/shadow/naver/`, 학습 데이터셋에는 안 들어감)
+
+네이버 서버를 읽기만 하는 수집기(`helpai_decide/collector.py`, 젯슨 `jetson-01`)가 남긴 하루 파일을 서버에서 scp 로 받은 사본. 파일 이름의 날짜는 KST 하루.
+`scripts/laya_ctl_report.py` · `laya_ops_report.py` · `teacher_fidelity.py` · `hw_replay.py --shadow` 의 입력.
+
+| 파일 | 줄 · 기간 | 내용 |
+|---|---|---|
+| `shadow-YYYY-MM-DD.jsonl.gz` 8 개 | 11-30 09:40 ~ 12-07 09:44 KST, 하루 약 1,430 줄(1 분) | 수집기 판 4(`feature_version` 4) — 스냅숏 · 상태 문장 · 기준 판단 · autoctl 이 한 것 · 모델 답 |
+| `plug-YYYY-MM-DD.jsonl.gz` 8 개 | 12-01 00:00 ~ 12-07 12:54 KST, 하루 약 1,430 줄 | 큐브 전원 플러그 상태 · 전력 · 경보(plug-agent) |
+
+- 원본 33.9 MB → 1.8 MB. 센서 · 판단 · 전력 값뿐, 토큰 · URL · 주소 없음.
+- `shadow-2026-12-07` · `plug-2026-12-07` 은 받은 때까지의 일부 하루. `plug-2026-12-01_pm` 은 같은 날 오후를 따로 받은 것.
+- 수집기는 계속 돌므로 여기는 12-07 14:00 의 사본이다. 더 받으면 같은 방식으로 더한다.
+
 ## 풀기
 
 ```bash
@@ -72,6 +86,9 @@ for f in datasets/raw/*.gz; do gzip -dc "$f" > "data/raw/$(basename "$f" .gz)"; 
 mkdir -p data/hw
 cp datasets/hw/*.csv.gz data/hw/
 for f in datasets/hw/*.gz; do case "$f" in *.csv.gz) ;; *) gzip -dc "$f" > "data/hw/$(basename "$f" .gz)";; esac; done
+# shadow 수집기 기록
+mkdir -p data/shadow/naver
+for f in datasets/shadow/naver/*.gz; do gzip -dc "$f" > "data/shadow/naver/$(basename "$f" .gz)"; done
 sha256sum -c datasets/SHA256SUMS --ignore-missing
 ```
 

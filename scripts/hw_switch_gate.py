@@ -19,7 +19,7 @@
     scp navercube@101.79.21.19:/data/tools/collector/logs/shadow-2026-12-0{7,8}.jsonl data/shadow/naver/
     scp navercube@101.79.21.19:/data/tools/plug-agent/logs/plug-2026-12-0{7,8}.jsonl data/shadow/naver/
     python scripts/hw_replay.py fetch ... --start 2026-12-07T00:00:00Z --stop 2026-12-08T03:00:00Z --out data/hw/db_gate.csv.gz
-  plug 기록에는 플러그 정보가 들어 있으니 data/ 아래에만 두고 저장소에 넣지 않는다.
+  받은 기록은 data/ 아래에 두고, 보관할 때는 gzip 으로 datasets/shadow/naver/ 에 넣는다(datasets/README.md, 12-07 결정).
 
   기준 (docs/13 §6 표 그대로)
     히터 켬 · 끔 전환 ≥ 20 · heater_action 일치 ≥ 0.97 · '켜짐에서 끔' 줄 불일치 0 · 다섯 질문 각각 ≥ 0.99
