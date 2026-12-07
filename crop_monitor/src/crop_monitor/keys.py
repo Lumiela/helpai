@@ -17,6 +17,12 @@ ENV_FILE = Path(os.environ.get("CROP_MONITOR_ENV_FILE", "/data/.env"))
 WHERE = "/data/.env 의 GEMINI_API_KEY 줄 또는 secrets/GEMINI_API_KEY 파일"
 
 
+def vlm_off() -> bool:
+    """이번 실행만 VLM(Gemini) 단계를 끈다 — run.py --no-vlm 이 CROP_MONITOR_VLM=off 로 알린다.
+    (2026-12-04 카메라 점검 페이지 '이미지 처리', 사용자 "Gemini 는 돌릴 때 고르게")"""
+    return os.environ.get("CROP_MONITOR_VLM", "").strip().lower() == "off"
+
+
 def key_file(name: str = "GEMINI_API_KEY") -> Path | None:
     for n in (name, f"{name}.txt"):
         p = SECRETS_DIR / n

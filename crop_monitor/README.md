@@ -109,7 +109,7 @@ uv run python scripts/run.py --crop A --from-api --no-height --out out/run
 
 | 하고 싶은 것 | 파일 | 항목 |
 |---|---|---|
-| 잎 분류 모델 바꾸기 | `config/crops.yaml` | `disease.cls_weights` (지금 `leaf_cls_yolov8m_du.pt`) |
+| 잎 분류 모델 바꾸기 | `config/crops.yaml` | `disease.cls_weights` (지금 `leaf_cls_yolov8m.pt` — 11-27 에 `_du` 모델을 이 이름으로 바꿈) |
 | 잎 이상 VLM 켜기 · 끄기 | `config/crops.yaml` | `disease.vlm.enabled` |
 | 생장 등급을 누가 정하나 | `config/rose/growth.yaml` | `grading.detector.cls_backend` (`cascade` 지금 / `yolo` / `vlm`), `cascade_below` (0.8) |
 | 빈 화분 판정 방식 | `config/rose/growth.yaml` | `presence.method` — 지금 `fixed` (아래 표대로). `dark_cover` = 사진으로 판단 |

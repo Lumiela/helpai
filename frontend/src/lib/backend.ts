@@ -253,9 +253,66 @@ export interface CropListing {
 
 export interface AutoAction {
   t: number; // epoch 초
-  sent: { fan1?: number; led1?: number; pump?: boolean } | null;
+  sent: { fan1?: number; led1?: number; pump?: boolean; heater?: number; humid?: boolean } | null;
   result: string;
   rules: string[];
+  source?: Record<string, string> | null; // 2026-12-07 장치별 명령 출처: rules · laya · laya-hold · limit (api 0.9.23)
+}
+
+// 2026-12-07 api 0.9.23 autoctl.device_view — 히터·가습 한 장치의 자동 제어 기억(장치가 보고하는 큐브만)
+export interface AutoDeviceView {
+  want: boolean | null; // 자동 제어가 원하는 켬·끔
+  reported: boolean | null; // 장치가 보고한 켬·끔
+  on_at: number | null; // 켜진 시각(epoch 초)
+  rest_until: number | null; // 이 시각까지 쉼(epoch 초). 지났으면 null
+  hour_on_min: number; // 지난 60분 동안 켜져 있던 분
+  cap: boolean; // 온도 상한으로 꺼진 상태(내려올 때까지 다시 켜지 않음)
+  limit: string | null; // 마지막으로 끈 한도 이유(예: '장치가 끔')
+  dry?: boolean; // 2026-12-07 api 0.9.25~ 히터 '제습 데움' 중(습도가 최대를 넘어 문턱을 올림). 예전 api 에는 없다
+}
+
+// 2026-12-07 api 0.9.26 마지막 판정이 원한 출력 · 그 판정이 읽은 값(장치 보고값 포함)
+export interface AutoDesired {
+  fan1: number;
+  led1: number;
+  pump: boolean;
+  heater?: number;
+  humid?: boolean;
+}
+
+export interface AutoReadings {
+  temperature?: number | null;
+  humidity?: number | null;
+  moisture_pct?: number | null;
+  lux?: number | null;
+  fan1?: number | null;
+  led1?: number | null;
+  pump?: boolean | null;
+  heater?: number | null;
+  humid?: boolean | null;
+}
+
+// 2026-12-07 api 0.9.26 GET /cubes/{sn}/auto/log — 서버 메모리 고리 버퍼(서버를 다시 시작하면 since 부터)
+export type AutoLogKind = 'command' | 'pulse_off' | 'stale_off' | 'event';
+export interface AutoLogItem {
+  t: number; // epoch 초
+  kind: AutoLogKind;
+  // 명령(kind ≠ event)
+  sent?: AutoAction['sent'];
+  result?: string;
+  rules?: string[];
+  source?: Record<string, string> | null;
+  readings?: AutoReadings | null;
+  // 사건(kind = event): on · off · manual_off · pause · resume · crop · start · gone
+  event?: string;
+  text?: string;
+}
+
+export interface AutoLog {
+  sn: string;
+  keep: number; // 큐브마다 남기는 건수
+  since: number; // 서버가 기록을 모으기 시작한 시각(epoch 초)
+  items: AutoLogItem[]; // 최신 먼저
 }
 
 export interface AutoState {
@@ -270,6 +327,13 @@ export interface AutoState {
   last_action: AutoAction | null;
   pump_count: number;
   pump_last_at: number;
+  // 2026-12-07 화면이 쓰기 시작한 필드(api 0.9.23~). 예전 api 에는 없다
+  source?: Record<string, string> | null;
+  heater?: AutoDeviceView | null;
+  humid?: AutoDeviceView | null;
+  desired?: AutoDesired | null; // api 0.9.26~
+  readings?: AutoReadings | null; // api 0.9.26~
+  laya?: { connected: boolean; reason?: string | null; revision?: string; age?: number; suspect?: boolean } | null;
 }
 
 export interface AutoView {
@@ -507,6 +571,71 @@ export function postSnapshotPair(cube: string, camA: string, camB: string, zoom?
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+}
+
+// ── 카메라 점검 '이미지 처리' (2026-12-04, api 0.9.20 app/croplab.py) ──
+// 동시 촬영 쌍을 골라 작물 분석 파이프라인을 돌린다(네이버 호스트 실행 서비스). 끝날 때까지 2~3분이라 작업(job)으로.
+
+export interface SnapshotPair {
+  pair_id: string;
+  date: string; // YYYY-MM-DD
+  taken_at: string | null;
+  cameras: Record<string, { file: string; taken_at: string | null }>; // 카메라 SN → 사진
+}
+
+export function getSnapshotPairs(cube: string, limit = 20) {
+  return request<{ cube: string; count: number; pairs: SnapshotPair[] }>(`/cubes/${encodeURIComponent(cube)}/snapshot-pairs?limit=${limit}`);
+}
+
+export interface LabCell {
+  cell: string; // R1C1 …
+  present: boolean;
+  status: string | null; // empty · normal · warning · critical
+  status_label: string | null;
+  stage: string | null; // 생장 단계 이름
+  leaves: Record<string, number>; // FRESH · ANOMALY · UNKNOWN …
+  height_cm: number | null;
+}
+
+export interface LabRun {
+  job: string;
+  state: 'running' | 'done' | 'error' | null;
+  pair: string | null; // 날짜/쌍 번호
+  gemini: boolean | null;
+  started: number | null; // epoch 초
+  finished: number | null;
+  serials: Record<string, string>; // CL · CR → 카메라 SN
+  error: string | null;
+  log_tail: string | null;
+  result?: {
+    status: string | null;
+    status_label: string | null;
+    elapsed_s: number | null;
+    modules: Record<string, boolean> | null;
+    cells: LabCell[];
+    warnings: string[];
+    images: string[]; // growth_CL · growth_CR · disease_CL · disease_CR 중 있는 것
+  };
+}
+
+export function postLabRun(cube: string, date: string, pairId: string, gemini: boolean) {
+  return request<{ job: string; state: string }>(`/cubes/${encodeURIComponent(cube)}/lab/runs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date, pair_id: pairId, gemini }),
+  });
+}
+
+export function getLabRun(cube: string, job: string) {
+  return request<LabRun>(`/cubes/${encodeURIComponent(cube)}/lab/runs/${encodeURIComponent(job)}`);
+}
+
+export async function getLabImageBlob(cube: string, job: string, name: string): Promise<Blob> {
+  const token = await getAccessToken();
+  const url = `${API_BASE}/cubes/${encodeURIComponent(cube)}/lab/runs/${encodeURIComponent(job)}/images/${encodeURIComponent(name)}`;
+  const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!r.ok) throw new BackendError(r.status, `결과 그림을 받지 못함 (HTTP ${r.status})`);
+  return r.blob();
 }
 
 // ── 칸 · 높이 설정 (2026-12-03, api 0.9.17 app/cellcalib.py — 설명은 api/cells-api.md) ──
@@ -848,6 +977,11 @@ export function getCrops() {
 
 export function getAuto(sn: string) {
   return request<AutoView>(`/cubes/${encodeURIComponent(sn)}/auto`);
+}
+
+// 2026-12-07 api 0.9.26 최근 자동 제어 기록(최신 먼저). 예전 api 는 404
+export function getAutoLog(sn: string, limit = 200) {
+  return request<AutoLog>(`/cubes/${encodeURIComponent(sn)}/auto/log?limit=${limit}`);
 }
 
 // 작물 배정. null 이면 해제(자동 제어도 꺼진다).

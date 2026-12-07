@@ -56,8 +56,12 @@
 .dk-circle svg { width: 19px; height: 19px; }
 .dk-badge { position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #d24a3a; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 .dk-avatar { background: var(--dk-sage); color: #fff; font-size: 15px; font-weight: 600; }
-.dk-stop { height: 44px; padding: 0 18px; border-radius: 999px; background: #d8403a; color: #fff !important; font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 12px rgba(216, 64, 58, 0.28); }
-.dk-stop:disabled { opacity: 0.5; }
+/* 2026-12-07 사용자: 긴급 정지 → 큐브 전원 버튼. 켜짐 = 초록, 꺼짐 · 모름 = 흰 바탕 */
+.dk-power { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; border: 1px solid var(--dk-border, #d7dbe0); border-radius: 999px; background: #fff; color: var(--dk-muted); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dk-power svg { width: 17px; height: 17px; }
+.dk-power b { font-weight: 800; }
+.dk-power.is-on { border-color: var(--smartcube-interior-green); background: var(--smartcube-interior-green); color: #fff; box-shadow: 0 4px 12px rgba(var(--smartcube-interior-green-rgb), .28); }
+.dk-power:disabled { opacity: 0.5; cursor: default; }
 
 /* 본문 */
 .dk-body { display: flex; flex: 1; min-height: 0; }
@@ -216,7 +220,7 @@
   .dk-top-right { width: 100%; margin-left: 0; }
   .dk-search { flex: 1; min-width: 0; }
   .dk-search input { width: 100%; min-width: 0; }
-  .dk-stop { padding: 0 14px; }
+  .dk-power { padding: 0 12px; }
   .dk-main { padding: 6px 14px 16px; }
   .dk-hero-head h1 { font-size: 30px; }
   .dk-rail { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: 10px; flex-direction: row; justify-content: space-around; width: auto; padding: 6px; border-radius: 22px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(14px); box-shadow: 0 6px 24px rgba(28, 33, 31, 0.12); }
@@ -267,6 +271,8 @@
 .dk-lens-lamp { position: absolute; left: calc(15% + 22% * .82); top: calc(32% + 1%); width: 16px; height: 16px; border-radius: 50%; background: var(--dk-red); box-shadow: 0 0 0 3px #fff, 0 0 12px 3px rgba(217, 65, 65, .7); animation: dk-blink 1s ease-in-out infinite; }
 .dk-co-leaf { min-width: 0; }
 .dk-co-leaf.is-alert b { color: var(--dk-red); font-weight: 600; }
+/* 2026-12-07 사용자: 잎 상태 창(렌즈 · 글씨)을 누르면 생육 리포트로 */
+.dk-lens.is-tap, .dk-co-leaf.is-tap { cursor: pointer; }
 .dk-co-leaf.is-alert small::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--dk-red); vertical-align: 1px; animation: dk-blink 1s ease-in-out infinite; }
 .dk-canvas.is-off .dk-canvas-svg image, .dk-canvas.is-off .dk-lens { filter: grayscale(1); }
 @keyframes dk-blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
@@ -455,7 +461,7 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-logo, .dk-tabs { flex-shrink: 0; }
 .dk-tabs button { white-space: nowrap; }
 .dk-top-right, .dk-search, .dk-search input { min-width: 0; }
-.dk-circle, .dk-search button, .dk-stop { flex-shrink: 0; }
+.dk-circle, .dk-search button, .dk-power { flex-shrink: 0; }
 
 /* 분석 화면은 밝은 카드 위에 측정값과 정상 범위를 표시한다. */
 .dk-analysis {
@@ -1061,3 +1067,75 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-root .lg-google, .dk-root .lg-google:hover { color: #fff; font-size: 16px; font-weight: 600; }
 /* 2026-12-04 켜진 토글 버튼(가습 중 등) 글자가 초록 바탕에서 안 보이던 것 */
 :is(.dk-page, .inst-card) .btn[aria-pressed="true"] { background: var(--dk-interior-green); color: #fff; box-shadow: none; }
+
+/* 2026-12-07 UI 점검(docs/14 §0 A1·A3·A4·A6): 가열·가습 칩, 자동 한 줄, 할 일 버튼, 장치 설명 */
+.dk-heat-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; border: 1px solid #e8b48a; background: #fff3e8; color: #9a4b12; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.dk-heat-chip svg { width: 14px; height: 14px; }
+.dk-heat-chip:focus-visible { outline: 2px solid #9a4b12; outline-offset: 2px; }
+.dk-todo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.dk-todo em { font-style: normal; font-size: 12px; }
+.dk-todo button { flex: none; padding: 5px 12px; border-radius: 999px; border: 0; background: currentColor; cursor: pointer; font-size: 12px; font-weight: 700; }
+.dk-todo button { color: inherit; background: rgba(255, 255, 255, 0.85); box-shadow: inset 0 0 0 1.5px currentColor; }
+.dk-todo button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.dk-autoline { display: flex; align-items: flex-start; gap: 6px; margin: -2px 0 10px; padding: 7px 11px; border-radius: 12px; background: #eef2f6; color: #2e3d4f; font-size: 12px; line-height: 1.45; }
+.dk-autoline svg { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.dk-autoline b { font-weight: 700; margin-right: 2px; }
+.dk-tile.is-active b { color: #9a4b12; }
+.dk-ctl-info { margin: 4px 0 6px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--dk-ink); }
+.dk-ctl-info li::before { content: '· '; color: var(--dk-muted); }
+.dk-ctl-note { margin: 2px 0 6px; font-size: 11.5px; line-height: 1.45; color: var(--dk-muted); }
+
+/* ---------- 2026-12-07(E3) 조작 화면: 오른쪽 서랍 → 메인 영역 페이지(…/control) ---------- */
+.dk-main.is-control { display: block; overflow-y: auto; scrollbar-width: thin; }
+.dk-ctlpage { display: flex; flex-direction: column; gap: 12px; max-width: 1180px; }
+.dk-ctlpage-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.dk-ctlpage-head h1 { font-size: 28px; font-weight: 400; letter-spacing: -0.02em; color: var(--dk-text, var(--dk-ink)); }
+.dk-ctlpage-head h1 span { font-size: 15px; color: #9AA39D; }
+.dk-ctlpage-head p { margin-top: 4px; font-size: 12px; color: var(--dk-sub, var(--dk-muted)); }
+.dk-ctlpage-head .dk-auto { margin-top: 0; border-top: 0; gap: 14px; padding: 10px 14px 10px 16px; border-radius: 18px; background: var(--dk-card); box-shadow: 0 5px 18px #293b2210; }
+.dk-ctlpage-note { font-size: 13px; line-height: 1.5; color: var(--dk-muted); }
+.dk-ctlpage-note.is-locked { color: #7a5a00; }
+.dk-ctlpage .dk-crop { max-width: 360px; margin-top: 0; }
+.dk-ctlpage-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.dk-devgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.dk-devgrid:disabled .dk-dev { opacity: .82; } /* 잠겨도 지금 상태는 읽혀야 한다 */
+.dk-dev { display: flex; flex-direction: column; gap: 10px; scroll-margin: 80px; transition: box-shadow .3s; }
+.dk-dev.is-wide, .dk-devgrid > .is-wide { grid-column: 1 / -1; }
+.dk-dev.is-flash { box-shadow: 0 0 0 3px rgba(var(--smartcube-interior-green-rgb), .45); }
+.dk-dev-rel { font-size: 12px; line-height: 1.5; color: var(--dk-muted); }
+.dk-ctlpage-side { display: flex; flex-direction: column; gap: 14px; }
+.dk-ctlpage-side h2 { font-size: 15px; font-weight: 600; color: var(--dk-text, var(--dk-ink)); }
+.dk-ctlpage-side h2 span { font-size: 12px; font-weight: 400; color: var(--dk-muted); }
+.dk-nowvals ul { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.dk-nowvals li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: #f4f6f3; }
+.dk-nowvals li.is-warn { background: var(--dk-warn-bg, #fff4e5); }
+.dk-nowvals small { font-size: 11.5px; color: var(--dk-muted); }
+.dk-nowvals b { font-size: 18px; font-weight: 600; color: var(--dk-text, var(--dk-ink)); }
+.dk-nowvals em { font-style: normal; font-size: 11.5px; color: var(--dk-muted); }
+.dk-recent ul { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.dk-recent li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; font-size: 13px; }
+.dk-recent time { font-size: 11.5px; color: var(--dk-muted); font-variant-numeric: tabular-nums; }
+.dk-recent em { font-style: normal; font-size: 11.5px; color: var(--dk-interior-green); }
+.dk-recent em.is-late { color: #b45309; }
+.dk-recent li.is-auto span { color: var(--dk-muted); }
+.dk-ctlpage-side .dk-presets { margin: 0; }
+@media (max-width: 1099px) {
+  /* 좁으면 한 줄로: '지금 값'을 장치 위에(조작하면서 값이 보이게), 최근 조작 · 프리셋은 아래 */
+  .dk-ctlpage-grid { grid-template-columns: minmax(0, 1fr); }
+  .dk-ctlpage-side { display: contents; }
+  .dk-nowvals { order: -1; }
+  .dk-nowvals ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 699px) { .dk-nowvals ul { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 899px) { .dk-devgrid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- 2026-12-07(E4) 좁은 화면 기능 페이지의 아래 탭: 모바일 앱과 같은 상태 · 조작 · 기록 · 알림 ---------- */
+.dk-mtabs { display: none; }
+@media (max-width: 639px) {
+  .dk-rail.has-mtabs { display: none; }
+  .dk-page { padding-bottom: 96px; } /* 아래 탭이 마지막 내용을 가리지 않게 */
+  .dk-mtabs { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-around; padding: 6px; border-radius: 22px; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(14px); box-shadow: 0 6px 24px rgba(28, 33, 31, 0.12); }
+  .dk-mtabs .dk-rail-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: auto; height: 56px; padding: 0 14px; border-radius: 16px; }
+  .dk-mtabs .dk-rail-btn span { position: static; width: auto; height: auto; clip: auto; overflow: visible; font-size: 11px; }
+  .dk-mtabs .dk-rail-btn.is-on { background: var(--dk-interior-green); color: #fff; }
+}

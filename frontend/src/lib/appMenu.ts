@@ -27,6 +27,8 @@ const ITEMS: Array<{ key: TabId; label: string; sub: string; dev?: boolean }> = 
   { key: 'notify-lab', label: '알림 API 테스트', sub: 'Toast · InfoMessage · Message · DiscoverMessage 시험', dev: true },
   // 2026-12-02 사용자 결정: 젯슨 엣지 서버 모드를 대시보드 버튼으로도 켜고 끈다
   { key: 'edge', label: '엣지 서버', sub: '젯슨 엣지 서버 모드 · 상태', dev: true },
+  // 2026-12-07 사용자 "지금 제어가 어떻게 돌아가는지 확인할 방법이 없다" → 서버 자동 돌보기의 지금 판단과 보낸 명령
+  { key: 'auto-log', label: '자동 돌보기 기록', sub: '지금 판단 · 원하는 값 ↔ 보고값 · 서버가 보낸 명령', dev: true },
 ];
 
 export function appMenu(iid: string | null, devMode: boolean): AppMenuItem[] {

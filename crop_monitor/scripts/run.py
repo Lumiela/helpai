@@ -6,6 +6,8 @@
   uv run python scripts/run.py --crop A --from-api --out out/run           # 카메라 API 의 최신 동시 촬영 쌍
   uv run python scripts/run.py --crop A --from-api --since 2026-11-29T10:00
   uv run python scripts/run.py --crop A --from-api --no-height             # 이번만 높이 모듈 끄기 (기본은 height.enabled)
+  uv run python scripts/run.py --crop A --from-api --pair 2026-12-04/6ee8bee32cad   # 그날의 특정 동시 촬영 쌍
+  uv run python scripts/run.py --crop A --from-api --no-vlm                # 이번만 VLM(Gemini) 단계 끄기
 
 카메라 이름은 생장 단계 모듈(config/rose/growth.yaml 의 holes_file)과 같음. 스테레오 좌우는 config/crops.yaml 의 cameras 에서 정함
 --from-api 는 config/crops.yaml 의 camera_api(서버 주소, 큐브, 카메라 SN ↔ CL/CR)를 쓰고,
@@ -16,6 +18,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -36,17 +40,24 @@ def _jsonable(o):
     raise TypeError(type(o))
 
 
-def _images_from_api(since: str, save_dir: Path) -> dict[str, str]:
-    """API 에서 최신 동시 촬영 쌍을 받아 save_dir 에 저장하고 {카메라 이름: 경로} 반환."""
+def _images_from_api(since: str, save_dir: Path, pair: str = "") -> dict[str, str]:
+    """API 에서 최신(또는 pair = '날짜/쌍번호' 의) 동시 촬영 쌍을 받아 save_dir 에 저장하고 {카메라 이름: 경로} 반환."""
     import cv2
 
-    from crop_monitor.camera_api import latest_pairs
+    from crop_monitor.camera_api import find_pair, latest_pairs
 
     try:
-        pairs = latest_pairs(1, since=since or "")
+        if pair:
+            day, pid = pair.split("/", 1)
+            found = find_pair(day, pid)
+            pairs = [found] if found else []
+        else:
+            pairs = latest_pairs(1, since=since or "")
     except Exception as e:  # 네트워크·인증 오류
         sys.exit(f"카메라 API 에서 사진을 받지 못했습니다: {e}")
     if not pairs:
+        if pair:
+            sys.exit(f"카메라 API 에서 동시 촬영 쌍 {pair} 을 찾지 못했습니다")
         sys.exit("카메라 API 에서 동시 촬영 사진 쌍을 찾지 못했습니다" + (f" ({since} 이후)" if since else " (최근 3일)"))
     p = pairs[0]
     save_dir.mkdir(parents=True, exist_ok=True)
@@ -72,6 +83,8 @@ def main() -> None:
     ap.add_argument("--from-api", action="store_true",
                     help="카메라 API 에서 최신 동시 촬영 사진 쌍을 받아 사용 (config/crops.yaml 의 camera_api)")
     ap.add_argument("--since", default="", help="--from-api 일 때 이 시각 이후 사진만 (예 2026-11-29T10:00)")
+    ap.add_argument("--pair", default="", help="--from-api 일 때 이 동시 촬영 쌍만 (날짜/쌍번호, 예 2026-12-04/6ee8bee32cad)")
+    ap.add_argument("--no-vlm", action="store_true", help="이번 실행만 VLM(Gemini) 재판단·검수·누락 추가·잎 재확인을 끔")
     ap.add_argument("--out", type=Path, help="결과 폴더 (생략하면 저장 안 함)")
     hg = ap.add_mutually_exclusive_group()
     hg.add_argument("--no-height", dest="height", action="store_false", default=None,
@@ -85,6 +98,15 @@ def main() -> None:
         ap.error("--CL 과 --CR 사진, 또는 --from-api 가 필요합니다")
     if args.since and not args.from_api:
         ap.error("--since 는 --from-api 와 함께 씁니다")
+    if args.pair:
+        if not args.from_api:
+            ap.error("--pair 는 --from-api 와 함께 씁니다")
+        if args.since:
+            ap.error("--pair 와 --since 는 함께 쓸 수 없습니다")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}/[0-9A-Za-z_-]{1,64}", args.pair):
+            ap.error("--pair 는 날짜/쌍번호 (예 2026-12-04/6ee8bee32cad)")
+    if args.no_vlm:
+        os.environ["CROP_MONITOR_VLM"] = "off"   # keys.vlm_off() 가 읽음
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     out = None
@@ -102,7 +124,7 @@ def main() -> None:
                   f" · 보정 {s['calib_id'] or '설정 파일'}" + (f" ({s['reason']})" if s["reason"] else ""))
         else:
             print(f"칸 · 높이 설정: 설정 파일 ({s['reason']})")
-        images = _images_from_api(args.since, work)
+        images = _images_from_api(args.since, work, args.pair)
     else:
         images = {"CL": args.CL, "CR": args.CR}
 

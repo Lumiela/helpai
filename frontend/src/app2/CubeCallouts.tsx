@@ -38,7 +38,7 @@ export const CubeCallouts: React.FC<{
   scene: CubeSceneState;
   sceneLabel: string;
   items: CalloutItem[];
-  lens: { name: string; value: string; alert?: boolean }; // alert: 식물에 이상 → 빨간 불이 깜빡인다
+  lens: { name: string; value: string; alert?: boolean; onPick?: () => void }; // alert: 식물에 이상 → 빨간 불이 깜빡인다 · onPick: 누르면(2026-12-07 생육 리포트로)
   offline: string | null; // "연결 끊김 · 마지막 수신 HH:MM"
 }> = ({ scene, sceneLabel, items, lens, offline }) => {
   const [picked, setPicked] = useState<CalloutKey | null>(null);
@@ -100,14 +100,18 @@ export const CubeCallouts: React.FC<{
         );
       })}
 
-      {/* 돋보기 렌즈 */}
-      <div className={`cx-lens ${lens.alert && !offline ? 'is-alert' : ''}`} style={{ left: `${LENS.cx - LENS.r}%`, top: `${((LENS.cy - LENS.r) / BOX_H) * 100}%`, width: `${LENS.r * 2}%` }} aria-hidden="true">
+      {/* 돋보기 렌즈(2026-12-07 사용자: 잎 상태 창을 누르면 생육 리포트로 — 렌즈는 버튼, 글씨도 누를 수 있다) */}
+      <div className={`cx-lens ${lens.alert && !offline ? 'is-alert' : ''} ${lens.onPick ? 'is-tap' : ''}`} style={{ left: `${LENS.cx - LENS.r}%`, top: `${((LENS.cy - LENS.r) / BOX_H) * 100}%`, width: `${LENS.r * 2}%` }}
+        {...(lens.onPick
+          ? { role: 'button', tabIndex: 0, 'aria-label': `${lens.name} ${lens.value}. 생육 리포트 보기`, onClick: lens.onPick, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); lens.onPick?.(); } } }
+          : { 'aria-hidden': true })}>
         {lens.alert && !offline && <span className="cx-lens-lamp" />}
         <svg viewBox={`${LENS_SRC.x} ${LENS_SRC.y} ${LENS_SRC.size} ${LENS_SRC.size}`} preserveAspectRatio="xMidYMid slice">
           <image href={IMG.src} x="0" y="0" width={IMG.w} height={IMG.h} />
         </svg>
       </div>
-      <div className={`cx-label is-left cx-lens-label ${lens.alert && !offline ? 'is-alert' : ''}`} role={lens.alert && !offline ? 'status' : undefined} style={{ left: '3%', top: `${((LENS.cy + LENS.r) / BOX_H) * 100 + 3}%`, animationDelay: '0.6s' }}>
+      <div className={`cx-label is-left cx-lens-label ${lens.alert && !offline ? 'is-alert' : ''} ${lens.onPick ? 'cx-label-tap' : ''}`} role={lens.alert && !offline ? 'status' : undefined} style={{ left: '3%', top: `${((LENS.cy + LENS.r) / BOX_H) * 100 + 3}%`, animationDelay: '0.6s' }}
+        onClick={lens.onPick}>
         <small>{lens.name}</small>
         <b>{lens.value}</b>
       </div>

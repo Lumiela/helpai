@@ -25,7 +25,13 @@ CHOICE_MIN = 0.75
 NOUL_MIN = 0.9
 SUSPECT_MIN = 0.8
 TAIL_BYTES = 64 * 1024        # 처음 열 때 파일 끝에서 이만큼만 읽는다(한 줄 약 3 KB)
-QUESTIONS = ("fan_action", "light_action", "irrigate_now", "plant_stress", "data_suspect")
+QUESTIONS = ("fan_action", "light_action", "irrigate_now", "plant_stress", "data_suspect",
+             "heater_action", "humidifier_action")   # 0.9.23: r5(질문 판 5) 두 질문. r3 기록에는 없어 None
+# 0.9.23 히터·가습 Laya 연결(docs/13 §4-5) — 기본 꺼 둠. 0 이면 규칙만 쓰고 Laya 답은 상태 조회에 보여 주기만
+HEATER_ENABLED = os.environ.get("LAYA_HEATER", "0").strip() == "1"
+HUMID_ENABLED = os.environ.get("LAYA_HUMID", "0").strip() == "1"
+DEVICE_ON_MIN = 0.9           # 켬(on) 답의 문턱
+DEVICE_OFF_MIN = 0.75         # 끔(off) · 유지(hold) 답의 문턱
 
 
 def _kst_day(now: float) -> str:
@@ -56,9 +62,15 @@ class Reader:
             self.stats["bad_lines"] += 1
             return
         m = rec.get("model") if isinstance(rec.get("model"), dict) else {}
+        # 0.9.30: 히터 답의 선택지(수집기 calibrated · raw 확률 칸의 열쇠) — 4 선택지(off · down · hold · up)면 질문 판 6
+        probs = m.get("calibrated") if isinstance(m.get("calibrated"), dict) else m.get("raw")
+        choices = {q: sorted(p) for q, p in (probs or {}).items()
+                   if q in ("heater_action", "humidifier_action") and isinstance(p, dict)} if isinstance(probs, dict) else {}
+        qv = rec.get("questions_version", m.get("questions_version"))
         self._latest[sn] = {"t": t, "skipped": rec.get("skipped"), "error": m.get("error"),
                             "model_skipped": m.get("skipped"), "mismatch": m.get("mismatch") or [],
-                            "revision": m.get("revision"), "top": m.get("top"), "confidence": m.get("confidence")}
+                            "revision": m.get("revision"), "top": m.get("top"), "confidence": m.get("confidence"),
+                            "choices": choices, "questions_version": qv}
 
     def poll(self, now: Optional[float] = None):
         now = now or time.time()
@@ -128,7 +140,8 @@ class Reader:
             return None, "Laya 답 형식 이상"
         return {"t": r["t"], "age": round(age, 1), "revision": r["revision"],
                 "top": {q: top.get(q) for q in QUESTIONS},
-                "confidence": {q: conf.get(q) for q in QUESTIONS}}, None
+                "confidence": {q: conf.get(q) for q in QUESTIONS},
+                "choices": r.get("choices") or {}, "questions_version": r.get("questions_version")}, None
 
 
 _reader = Reader()
@@ -141,4 +154,6 @@ def latest(sn: str, now: Optional[float] = None):
 def status():
     return {"log_dir": _reader.stats["dir"], "max_age_s": MAX_AGE_S, "lines": _reader.stats["lines"],
             "bad_lines": _reader.stats["bad_lines"], "last_read_error": _reader.stats["last_read_error"],
-            "thresholds": {"choice": CHOICE_MIN, "noul": NOUL_MIN, "suspect": SUSPECT_MIN}}
+            "thresholds": {"choice": CHOICE_MIN, "noul": NOUL_MIN, "suspect": SUSPECT_MIN,
+                           "device_on": DEVICE_ON_MIN, "device_off": DEVICE_OFF_MIN},
+            "devices": {"heater": HEATER_ENABLED, "humid": HUMID_ENABLED}}

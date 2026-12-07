@@ -27,9 +27,9 @@ const ACTION_LABEL: Record<string, string> = {
   operator_access_denied: '운영자 접근 거절',
   operator_release: '운영자 접근 반납',
   // 2026-10-06 작물 기반 자동 제어 (자동 명령의 계정 칸은 "auto")
-  auto_control: '자동 제어 명령',
+  auto_control: '자동 돌보기 명령',
   auto_off_manual: '직접 조작으로 자동 꺼짐',
-  auto_set: '자동 제어 설정',
+  auto_set: '자동 돌보기 설정',
   crop_set: '작물 지정',
   // 2026-10-06 AI 리포트
   report_settings: '리포트 간격 변경',

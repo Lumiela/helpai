@@ -129,6 +129,9 @@ export function actuatorFromTelemetry(previous: ActuatorState | undefined, value
     humidOn: typeof values.humid === 'boolean' ? values.humid : base.humidOn,
     heaterPower: typeof values.heater === 'number' && Number.isFinite(values.heater)
       ? Math.max(0, Math.min(100, Math.round(values.heater))) : base.heaterPower,
+    // 2026-12-07: 보고하는 큐브만 가열·가습 조작을 보인다(옛 제어기는 명령을 무시해 화면에 거짓 '켜짐'이 남았다)
+    heaterSupported: typeof values.heater === 'number' && Number.isFinite(values.heater),
+    humidSupported: typeof values.humid === 'boolean',
     lastLedIntensity: led > 0 ? led : base.lastLedIntensity,
     autoMode: false,
   };

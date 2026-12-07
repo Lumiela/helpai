@@ -491,3 +491,87 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거�
 - 사용자 "kind=data로 기록": 장치 대시보드 '자동 추가 필드' 행이 kind=data 만 보므로. 위 0.9.11 의 `kind=plug`·필드 이름은 이것으로 바뀜 → `kind=data`, `plug_output`·`plug_apower`·`plug_voltage`·`plug_current`·`plug_freq`·`plug_temperature`·`plug_aenergy`·`plug_online`·`plug_estop`·`plug_estop_enforced`·`plug_ap_reset`. 네이버 작업일지 §74.
 - 조회 예: `… r.cube == "CUBE001" and r.kind == "data" and r._field == "plug_apower"`.
 - 네이버 빌드는 `~/api-build-0.9.12` 에서.
+
+## 0.9.23 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 히터·가습 자동 제어
+
+- 설계서: helpai-decision `docs/13_히터가습_자율제어_화요일계획.md` §4 (정답 기준 docs/12 §2 = Laya r5 가 배운 규칙). 사용자 결정 12-06 "추천안으로" · "화요일까지".
+- `app/autoctl.py`: 자동 제어가 켜진 큐브 중 텔레메트리에 `heater` · `humid` 를 보고하는 큐브(제어기 1.8.6~)만 히터·가습을 판단한다. 옛 펌웨어는 키를 넣지 않는다(0.9.22 원칙 그대로).
+  - 히터: 꺼짐이고 온도 < 그때 최저 → 켬(`AUTO_HEATER_ON_PCT` 100), 켜짐이고 온도 ≥ 최저 + 1 °C → 끔, 켬·끔 뒤 3분 유지.
+  - 가습: 꺼짐이고 습도 < 최저 → 켬, 켜짐이고 습도 ≥ 최저 + 5 %p → 끔, 3분 유지. 습도 ≥ 85 % · 60분 온도 상승 > 2.5 °C → 끔.
+  - 강제 한도: 온도 없음·불가능 → 히터 끔 / 온도 ≥ `HEATER_TEMP_CAP`(28) → 히터 끔, `HEATER_TEMP_RESUME`(25) 아래로 와야 다시 / 연속 켬 히터 10분 → 2분 쉼, 가습 10분 → 5분 쉼(`*_RUN_MAX_SECONDS` · `*_REST_SECONDS`, 펌웨어와 같게) / 히터 지난 60분 켬 45분(`HEATER_HOUR_MAX_SECONDS`) / Laya 데이터 이상(0.8) → 히터·가습 끔 / `HEATER_NIGHT=0` 이면 야간 히터 끔(0.9.24 부터 기본 1 = 밤에도 제어) / 보고 30초 끊김 → 끔 명령 한 번.
+  - 재전송 고리 막기: 켬을 원하는데 장치가 켜졌다가 스스로 꺼지면(펌웨어 한도) 켬을 다시 보내지 않고 쉼으로 본다.
+  - 급수 펄스 끄기 프레임에 히터·가습은 자동 제어가 원하는 값을 넣는다(보고값으로 채우면 방금 보낸 끔을 되돌릴 수 있어서).
+  - 스위치: `AUTO_HEATER=0` · `AUTO_HUMID=0` 이면 그 장치는 자동 제어가 건드리지 않음(기본 1).
+- `app/laya.py`: 질문에 `heater_action` · `humidifier_action`. `LAYA_HEATER` · `LAYA_HUMID`(기본 0 = 꺼 둠, 답은 상태 조회 `laya.heater` · `laya.humid` 에 보여 주기만). 켜면 켬 0.9 · 끔/유지 0.75 문턱, 아래면 규칙. 우선순위 강제 한도 > 데이터 이상 > 최소 유지 > Laya > 규칙.
+- 기록: audit `extra.source` 와 `/auto` 의 `last_action.source` 에 `heater` · `humid`(`rules` · `laya` · `limit`), `rules` 에 "히터: …" 문장. 상태 조회에 `heater` · `humid`(원하는 값·보고값·켬 시각·쉼 끝·지난 60분 켬 분·상한·막힌 까닭), `stale_off_at`.
+- `app/alerts.py`: `auto_control` 종류에 `heater_cap`(히터 강제 끔, 온도 상한) · `stale_off`(보고 끊김 중 히터·가습 끔) 두 가지.
+- 시험: `tests/test_autoctl_heater.py` 28개(규칙 줄마다 · 최소 유지 · 10분 켬 → 쉼 · 재전송 없음 · 온도 상한 · 시간당 · 야간 · 데이터 이상 · 보고 끊김 한 번 · Laya 스위치 · 문턱 · 한 번만 · 펄스 끄기 · 알림). 전체 195개 통과(Python 3.11, numpy·opencv 판 고정만 풀어서).
+
+## 0.9.24 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 히터 야간 제어 기본 켬
+
+- 사용자 "led는 끄더라도 온습도 제어는 해야하지않나" → "바꿔서 push". `HEATER_NIGHT` 기본을 1 로(밤에도 히터 규칙 · 강제 한도 그대로). 0 을 주면 예전처럼 야간 히터 끔.
+- 배경: 12-06 23:00 소등 뒤 배기팬 환기로 10분에 −2 °C, 밤 최저 20 °C 아래에서 온도 우선 규칙으로 팬이 꺼져 습도 89 %까지. 장미 밤은 23~01시 두 시간뿐이고 01시부터는 이미 무인 가동.
+
+## 0.9.25 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 히터 '제습 데움'
+
+- 사용자 "규칙부터 구현"(습한 날 습도 제어, 설계 helpai-decision `docs/15` §4 · 규칙 코드 먼저 · Laya 는 r6 에서 같은 규칙을 배움).
+- 배경(12-07 00:00 ~ 00:25 비 오는 밤): 배기팬 100 % 환기로 절대습도가 15.4 → 13.4 g/m³ 에서 멈춤(실내 공기 수준). 히터가 최저 + 1 ℃(21 ℃)에서 꺼져 습도 74 ~ 78 % 에 머묾. 절대습도 13.5 면 22 ℃ 에서 70 %.
+- `app/autoctl.py`: `HEATER_DRY`(기본 1, 0 이면 0.9.24 와 같음). 습도 > 그때 최대면 제습 상태(습도 ≤ 최대 − 3 %p 면 나옴). 제습 상태에서는 꺼짐이고 온도 < 최저 + 2 ℃ → 켬("히터: 제습 데움(습도 N % > M %)"), 켜짐이고 온도 ≥ 최저 + 3 ℃ → 끔(그때 최대 − 1 ℃ 를 넘지 않게). 강제 한도(28 ℃ · 10분 → 쉼 · 시간당 45분 · 데이터 이상 · 야간 · 보고 끊김)와 최소 유지 3분은 그대로 먼저.
+- Laya(`LAYA_HEATER=1` 일 때만 의미): 제습 상태에서는 히터 '끔' 답을 쓰지 않음(r5 는 최저 + 1 ℃ 에서 끔을 배움). 상태 조회 `laya.heater.skipped` = "제습 데움 중".
+- 상태 조회 `heater.dry`.
+- 시험: `tests/test_autoctl_heater.py` 에 10개(켬 · 끔 지점 · 이력 · 제습 끝 · 스위치 0 · 최대 − 1 상한 · 한도가 먼저 · Laya 끔 건너뜀 · 상태 조회). 전체 205개 통과.
+- 되돌리기: `HEATER_DRY=0`(compose 환경 변수) 또는 이미지 `smartcube-api:0.9.24-bak-auto-*`.
+
+## 0.9.26 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 자동 제어 기록 조회
+
+- 사용자: "지금 제어가 어떻게 돌아가는지, 제어 중인지 끝났는지 확인할 방법이 없다" → 개발자 메뉴에서 서버가 실행한 명령 기록을 웹으로. 지금까지 `/auto` 는 `last_action` 하나뿐이었다.
+- `app/autoctl.py`: 큐브마다 최근 `AUTO_LOG_KEEP`(기본 200)건 고리 버퍼(메모리). 판정 기억(`_states`)과 따로 두어 끄기 · 사람 조작 · 다시 켜기에도 남는다.
+  - 명령(`kind` = `command` 판정 · `pulse_off` 급수 펄스 끝 · `stale_off` 보고 끊김 끔): `t` · `sent`(보낸 값) · `source`(장치별 `rules` · `laya` · `laya-hold` · `limit`) · `rules`(규칙 문장) · `readings`(그때 읽은 값) · `result`(`ok` · `skipped` · `error: …` 등).
+  - 사건(`kind` = `event`, `event` · `text`): `on` 켬 · `off` 끔 · `manual_off` 사람 조작으로 꺼짐 · `pause` 연속 실패 일시 정지 · `resume` 일시 정지 뒤 다시 켬 · `crop` 작물 바꿈 · `start` 판정 시작(서버 시작 · 켬 뒤 첫 판정) · `gone` 라우트를 거치지 않고 꺼진 것을 판정 루프가 확인.
+- `GET /i/{iid}/cubes/{sn}/auto/log?limit=`(읽기 권한, 기본 100, 1~1000 · 버퍼 크기로 자름) → `{sn, keep, since, items}`(최신 먼저). `since` = 서버가 기록을 모으기 시작한 시각 — 그 앞은 Supabase `audit`(계정 칸 `auto`)에서 본다.
+- `/auto` 의 `state` 에 `desired`(마지막 판정이 원한 출력) · `readings`(그 판정이 읽은 값 · 장치 보고값)를 더함 — 화면의 '원하는 값 ↔ 보고값'.
+- 서버 원본 로그 파일(수집기 · plug-agent)은 내보내지 않는다(플러그 MAC 등).
+- 판정 규칙 · 송신은 바꾸지 않음. 시험 `tests/test_autoctl_log.py` 8개.
+
+## 0.9.27 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 목표 추종 (기본 켬)
+
+- 사용자: "히터 이외에 습도나 조도도 범위값에서 적정값으로 유지할 수 있도록" → "추천안대로". 설계 helpai-decision docs/17.
+- 지금까지는 범위 끝에서만 반응해 값이 최저 바로 위 · 최대 바로 아래에 머물렀다. 목표값(작물표 범위의 `target`, 없으면 중간값) ± 허용폭으로 끌어온다.
+- `app/autoctl.py`: 항목마다 스위치, **기본 모두 1** (사용자 "온도까지 전부 제어하는걸로 진행해 습도도 마찬가지"). 0 이면 그 항목은 0.9.26 과 같음.
+  - `AUTO_TARGET_LUX` — LED: 조도가 범위 안인데 목표 ±15 %(`AUTO_TARGET_LUX_BAND`) 밖이면 5 %씩, 바꾼 뒤 60초(`AUTO_TARGET_LED_HOLD_SECONDS`) 기다림. 범위 밖은 10 %씩 그대로.
+  - `AUTO_TARGET_HUMID` — 가습: 습도 < 목표 − 3 %p(`AUTO_TARGET_HUM_BAND`) → 켬, ≥ 목표 → 끔. 배기팬: 습도 > 목표 + 3 %p 이고 온도 ≥ 최저 + 1 ℃ → 한 칸 올림, 습도 ≤ 목표면 내림 조건 충족.
+  - `AUTO_TARGET_TEMP` — 히터: 온도 < 목표 − 1 ℃(`AUTO_TARGET_TEMP_BAND`) → 켬, ≥ 목표 → 끔(온도 상한 − 1 ℃ 를 넘지 않게, 기본 · 제습 기준보다 높을 때만). 배기팬: 온도 > 목표 + 1 ℃ → 올림, < 목표 − 1 ℃ → 내림(온도 우선), 온도 ≤ 목표면 내림 조건 충족.
+  - 범위 밖 규칙 · 강제 한도(28 ℃ · 연속 켬 · 시간당 · 데이터 이상 · 보고 끊김) · 최소 유지는 그대로 먼저.
+  - 켠 항목은 값이 범위 안이면 Laya 답 대신 이 규칙(배기팬은 온도 · 습도 모두 범위 안일 때). Laya r3 · r5 는 범위 끝 규칙을 배웠기 때문 — 다시 학습 없이 쓰려고. 범위 밖이면 Laya 그대로. 건너뛴 답은 `laya.target_skip` · `laya.heater.skipped` · `laya.humid.skipped`.
+  - `/auto` 의 `state.target` = `{values, enabled, band}`.
+- `app/crops.py`: 범위마다 `target` 선택(min ~ max 사이 숫자, 아니면 그 작물 무효). Supabase `crops` 표는 `<범위>_target` 칸이 있으면 읽고 없으면 중간값 — 표 변경 없이 동작.
+- 시험 `tests/test_autoctl_target.py` 19개. 기존 시험은 0.9.26 동작을 확인하므로 `tests/__init__.py` 가 세 스위치를 0 으로 두고 시작한다(목표 추종 시험은 시험마다 켬).
+- 주의(docs/17 R1): 장미 온도 목표(낮 26 · 밤 25 ℃)에 히터로 닿지 못하면 연속 켬 · 시간당 한도에 자주 걸린다. 그러면 `AUTO_TARGET_TEMP=0` 또는 작물표 `temp_*_target` 을 낮춘다.
+- 끄기 · 되돌리기: 그 스위치를 0 으로(compose 환경 변수, 재시작) 또는 이미지 `smartcube-api:0.9.26-bak-auto-*`.
+
+## 0.9.28 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 목표 추종 보완
+
+- 0.9.27 운영 직후(01:53 ~ 01:58) 습도가 최대(70 %) 언저리인데 온도가 목표(26 ℃)보다 낮아 배기팬을 66 → 33 → 0 으로 내림 → 습도 72 % 로 범위 밖.
+- `app/autoctl.py`: 온도 목표 아래라 배기팬을 내리는 것은 습도 ≤ 목표 + 3 %p(습도 스위치 끔이면 최대 − 5 %p)일 때만. 그 위면 유지하고 "배기팬: 온도 목표 아래지만 습도 N % > M % — 유지". 범위를 지키는 것이 목표보다 먼저.
+- 시험 `tests/test_autoctl_target.py` 의 해당 시험을 바꿈(19개 그대로).
+
+## 0.9.29 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 배기팬 습도 하한
+
+- 사용자: "배기팬 33% 하한 규칙 먼저 만들어서 올리고". 설계 helpai-decision docs/17 §11.
+- 12-07 01:27 · 01:47 · 02:14: 히터가 10 분 한도로 2 분 쉬면 온도 < 최저(22 ℃) → '온도 낮음 → 팬 0'(규칙 · Laya r3 '끔' 확신 0.94) → 5 분에 습도 74 → 79 %. 습기를 빼는 장치는 배기팬뿐.
+- `app/autoctl.py`: `AUTO_FAN_HUMID_FLOOR`(기본 1, 0 이면 0.9.28). 습도 > 그때 최대면 배기팬을 33 % 아래로 두지 않는다 — '온도 낮음 → 0' · Laya '끔' · '내림' 보다 먼저. Laya 답을 덮으면 출처 `rules`, `laya.fan_floor` 에 남김. 데이터 이상(laya-hold) · 온습도 값 없음일 때는 그대로 출력 유지. 규칙 문장 "배기팬: 습도 N % > 최대 M % — 33 % 아래로 안 내림 (원래 이유 대신)".
+- 시험 `tests/test_autoctl_fanfloor.py` 6개. `tests/test_autoctl.py` 의 '온도 낮음 + 습도 높음 → 0' 줄을 하한 33 % 로 바꿈.
+
+## 0.9.30 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 히터 PWM 계단 (기본 꺼짐)
+
+- 사용자: "백엔드가 히터를 10 % 단위 PWM 계단으로 제어, 결정 모델 Laya 는 방향(off · down · hold · up)만 배움". 사양 helpai-decision docs/19 v1, 사례 `tests/data/heater_pwm_v1.json`(= helpai-decision `configs/golden/heater_pwm_v1.json`, Laya r6 정답 시험과 같은 파일).
+- 12-07 운영: 히터가 시간당 45 분 한도에 걸려 15 분씩 꺼지고 그 사이 온도 < 22 ℃ → 배기팬 0 ↔ 33 % (0.9.29 435 분 중 22 ℃ 아래 62 %).
+- `app/autoctl.py`: 스위치 `HEATER_PWM`(**기본 0 = 0.9.29 와 같음** — 켬 `AUTO_HEATER_ON_PCT` · 끔 0). 1 이면:
+  - 방향(docs/19 §2, Laya r6 정답과 같음): 기준 온도 sp = 0.9.29 히터 끄는 점(기본 최저 + 1 · 제습 min(최저 + 3, 최대 − 1) · 목표 min(목표, 28 − 1) 중 가장 높은 것), 예측 p = 온도 + 10 분 변화(`_remember_temp` 기록, 없으면 0). 히터 칸 없음 → 유지 / 온도 불가 · 문 열림(`door_open`) · 데이터 이상 · 야간 꺼 둠 · 온도 ≥ 28 · 온도 ≥ sp + 1 → 끔 / p > sp + 0.3 → 내림 / p < sp − 0.3 → 올림(100 이면 유지) / 그 밖 유지. duty 0 이면 끔 · 내림 대신 유지. 비교는 소수 둘째 자리 반올림 값끼리, 경계값은 유지.
+  - 칸 · 한도(코드만, 환경 변수 — 바꿔도 다시 학습 없음): `HEATER_PWM_STEP` 10 · `HEATER_PWM_START` 50(0 에서 올림) · `HEATER_PWM_MIN` 20(아래로 내려가면 0) · `HEATER_PWM_MAX` 100 · `HEATER_PWM_STEP_SECONDS` 120(칸 사이, 끔은 예외) · `HEATER_HOUR_MAX_SECONDS` 2700(**에너지 한도**: 지난 60 분 Σ(duty/100 × 초) ≥ 이 값이면 duty ≤ floor(2700/3600 × 100/10) × 10 = 70 %, 끄지 않음) · `HEATER_PWM_HIGH_PCT` 80 + `HEATER_RUN_MAX_SECONDS` 600(80 % 이상 10 분 → 한 칸 내림, 10 분마다 한 칸). 28 ℃ 상한 · 25 ℃ 재개, 0 ↔ > 0 뒤 최소 유지 3 분, 펌웨어가 스스로 끄면 2 분 쉼 · 재전송 안 함은 그대로. 막으면 출처 `limit`, 규칙 문장 "히터: 올림 50 → 60 % (온도 …, 10분 … → …, 기준 26 ℃(target))".
+  - Laya(`LAYA_HEATER=1`): 히터 답이 **4 선택지**(수집기 기록 `calibrated` 확률 칸의 열쇠가 off · down · hold · up, 또는 `questions_version` ≥ 6)일 때만 방향 답을 씀 — 올림 0.9 · 그 밖 0.75 문턱(아래면 규칙), 한 답으로 한 칸. 3 선택지 r5 답(on 등)은 쓰지 않음(`laya.heater.skipped`). PWM 에서는 목표 추종 · 제습의 'Laya 건너뜀'이 없음(r6 가 sp 식을 배움).
+  - 보고 duty 가 보낸 duty 와 둘 다 > 0 인데 다르면(펌웨어 보고 방식 — docs/19 F1) 경보 문장을 남기고 같은 값은 칸 사이 간격마다 한 번만 다시 보냄.
+- `app/laya.py`: 기록에서 히터 · 가습 답의 선택지(`choices`)와 `questions_version` 을 함께 읽음.
+- `/auto` 의 `state.heater` 에 `pwm` · `duty` · `sp` · `sp_mode`(base · dry · target) · `energy_s` · `d10` · `dir` · `report_mismatch`. `HEATER_PWM=0` 에서도 보여 주기만(판단 · 송신은 0.9.29 그대로).
+- 시험 `tests/test_autoctl_pwm.py` 29개(사례 28 줄 — 함수와 evaluate 둘 다 · 에너지 한도 · 칸 간격 · 고출력 연속 · 상한 이력 · 최소 유지 · 안전 끔 · 펌웨어 끔 쉼 · Laya r6/r5 · 송신 · 보고 끊김 · 0.9.29 호환). 기존 238 개는 그대로.
+- 켜기 전 확인(docs/19 §6): F1 보고 값이 duty 인지 · PWM 주기, F2 펌웨어 연속 켬 10 분 차단이 duty > 0 을 모두 켬으로 세는지. 켜기: compose 환경 변수 `HEATER_PWM=1` → api 재시작. 끄기: `HEATER_PWM=0`.

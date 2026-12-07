@@ -56,7 +56,7 @@ from typing import Callable, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from . import audit, auth, leafdx, registry, supa
+from . import audit, auth, croplab, leafdx, registry, supa
 from . import report_graph as rg
 from . import report_material as rm
 
@@ -536,8 +536,15 @@ async def build_input(job: dict) -> dict:
     except Exception as e:   # noqa: BLE001
         _log("[report] 이미지 결과 읽기 실패 %s: %s" % (jid, str(e)[:160]))
         images = []
+    try:     # 작물 분석 파이프라인 결과(2026-12-04, 매일 21시 정기 촬영 자동 실행). 없거나 읽기 실패면 넣지 않음
+        crop_runs = await asyncio.to_thread(croplab.report_runs, job["instance"], job["cube"],
+                                            job["period_start_ts"], job["period_end_ts"])
+    except Exception as e:   # noqa: BLE001
+        _log("[report] 작물 분석 결과 읽기 실패 %s: %s" % (jid, str(e)[:160]))
+        crop_runs = []
     data = rm.build(period_start=job["period_start_ts"], period_end=job["period_end_ts"], every=every, fields=fields,
-                    series=series, crop=crop, records=records, records_error=rec_error, images=images)
+                    series=series, crop=crop, records=records, records_error=rec_error, images=images,
+                    crop_runs=crop_runs)
     if rec_error is None:
         _inputs[jid] = data
     return data

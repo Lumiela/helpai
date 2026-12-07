@@ -4,6 +4,7 @@ import { DeskPageFrame } from './desk/DeskPageFrame';
 import { ActuatorControl } from './components/ActuatorControl';
 import { NotificationConsole } from './components/NotificationConsole';
 import { EdgeServerPanel } from './components/EdgeServerPanel';
+import { AutoControlLog } from './components/AutoControlLog';
 import { EdgeDevicesList } from './components/EdgeDevicesList';
 import { AlarmRulesAndLogs } from './components/AlarmRulesAndLogs';
 import { ActuatorState, EdgeDevice, NotificationLogItem, ZoneConfig } from './types/smartfarm';
@@ -23,7 +24,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { NoAccessScreen } from './components/NoAccessScreen';
 import { InstancesScreen } from './components/InstancesScreen';
 import { instanceDisplayName, instanceHome, loginUrl } from './lib/instancePath';
-import { parseInstanceRoute, pathForTab, type TabId } from './lib/routes';
+import { parseInstanceRoute, pathForCube, pathForTab, type CubeView, type TabId } from './lib/routes';
 import { InstancePanel } from './components/InstancePanel';
 import { CameraLab } from './components/CameraLab';
 import { GrowthReportPage } from './desk/GrowthReportPage';
@@ -37,6 +38,7 @@ import { DeskDashboard } from './desk/DeskDashboard';
 import type { EmptyState } from './components/EmptyCubes';
 import { appMenu } from './lib/appMenu';
 import { useWideScreen } from './lib/useWideScreen';
+import { fanWord, TERMS } from './lib/terms';
 import {
   actuatorFromTelemetry, buildDevice, buildZone, controlDiff, controlFromActuator, DEFAULT_ACTUATOR, DEFAULT_PROFILE, isLive, touchesDevice,
   type TelemetrySample, type ZoneProfile,
@@ -67,6 +69,13 @@ const SYNC_GRACE_MS = 4_000; // 명령이 받아들여진 뒤 다음 텔레메�
 const STATUS_RETRY_MS = 5_000;
 
 // 2026-10-06 작물 기반 자동 제어: 큐브별 설정(서버 /cubes 목록에서). 판단은 서버가 한다.
+// 2026-12-07 가열 켜짐·꺼짐 추적(docs/14 A3)
+interface HeatTrack {
+  on: boolean;
+  onSince: number | null; // 화면을 연 뒤 켜진 시각(epoch ms). 열 때 이미 켜져 있었으면 null
+  selfOffAt: number | null; // 사람(가열 0)·자동 돌보기 없이 꺼진 시각 — 장치가 스스로 끔(펌웨어 연속 한도로 추정)
+}
+
 interface CubeSettings {
   crop_id: string | null;
   auto_mode: boolean; // 켜져 있으면 급수 규칙도 함께 동작
@@ -117,14 +126,15 @@ function sameActuator(a: ActuatorState | undefined, b: ActuatorState): boolean {
 // 알림 문구용: 어떤 조작이었는지
 function describeUpdates(updates: Partial<ActuatorState>): string {
   const parts: string[] = [];
-  if (updates.outerFan !== undefined || updates.outerFanSpeed !== undefined) parts.push(updates.outerFan === false || updates.outerFanSpeed === 0 ? '배기팬 정지' : `배기팬 ${updates.outerFanSpeed ?? ''}단`);
-  if (updates.innerFan !== undefined || updates.innerFanSpeed !== undefined) parts.push(updates.innerFan === false || updates.innerFanSpeed === 0 ? '순환팬 정지' : `순환팬 ${updates.innerFanSpeed ?? ''}단`);
+  // 2026-12-07 장치 이름 통일(B1): 조명 · 순환팬 · 환기팬 · 가열 · 가습 · 물 주기, 팬 단계 끔·약·중·강
+  if (updates.outerFan !== undefined || updates.outerFanSpeed !== undefined) parts.push(updates.outerFan === false || updates.outerFanSpeed === 0 ? `${TERMS.outer} 끔` : `${TERMS.outer} ${fanWord(updates.outerFanSpeed)}`);
+  if (updates.innerFan !== undefined || updates.innerFanSpeed !== undefined) parts.push(updates.innerFan === false || updates.innerFanSpeed === 0 ? `${TERMS.inner} 끔` : `${TERMS.inner} ${fanWord(updates.innerFanSpeed)}`);
   if (updates.ledIntensity !== undefined || updates.ledGrowLight !== undefined || updates.ledMode !== undefined) {
-    parts.push(updates.ledGrowLight === false || updates.ledIntensity === 0 || updates.ledMode === 'night' ? 'LED 소등' : `LED ${updates.ledIntensity ?? ''}%`);
+    parts.push(updates.ledGrowLight === false || updates.ledIntensity === 0 || updates.ledMode === 'night' ? `${TERMS.light} 끔` : `${TERMS.light} ${updates.ledIntensity ?? ''}%`);
   }
-  if (updates.irrigationPump !== undefined) parts.push(updates.irrigationPump ? '급수 시작' : '급수 정지');
-  if (updates.humidOn !== undefined) parts.push(updates.humidOn ? '가습 켜기' : '가습 끄기');
-  if (updates.heaterPower !== undefined) parts.push(updates.heaterPower > 0 ? `가열 ${updates.heaterPower}%` : '가열 끄기');
+  if (updates.irrigationPump !== undefined) parts.push(updates.irrigationPump ? `${TERMS.water} 시작` : `${TERMS.water} 멈춤`);
+  if (updates.humidOn !== undefined) parts.push(updates.humidOn ? `${TERMS.humid} 켜기` : `${TERMS.humid} 끄기`);
+  if (updates.heaterPower !== undefined) parts.push(updates.heaterPower > 0 ? `${TERMS.heat} ${updates.heaterPower}%` : `${TERMS.heat} 끄기`);
   return parts.join(', ') || '제어';
 }
 
@@ -154,12 +164,17 @@ export default function App() {
     [navigate, route.iid, route.sn],
   );
   const setSelectedZoneId = useCallback(
-    (sn: string, replace = false) => {
+    (sn: string, replace = false, view: CubeView = 'status') => {
       if (!route.iid) return;
-      navigate(pathForTab(route.iid, 'zone-detail', sn), { replace });
+      navigate(pathForCube(route.iid, sn, view), { replace });
     },
     [navigate, route.iid],
   );
+  // 2026-12-07(E1·E4): 이번에 본 마지막 큐브 — 기능 페이지 메뉴의 내 큐브 · 기록 · 조작이 그 큐브로 간다.
+  //   메모리에만 둔다(12-04 사용자 "매번 선택 화면": 새로 고침하면 잊고 큐브 고르기 화면).
+  const [lastSn, setLastSn] = useState<string | null>(null);
+  useEffect(() => { if (route.sn) setLastSn(route.sn); }, [route.sn]);
+  const cubeView: CubeView = route.view ?? 'status';
   const [cubes, setCubes] = useState<string[]>([]); // 백엔드가 아는 큐브 일련번호(정렬)
   const [samples, setSamples] = useState<Record<string, TelemetrySample>>({});
   const [statuses, setStatuses] = useState<Record<string, StatusFrame>>({});
@@ -198,6 +213,9 @@ export default function App() {
   samplesRef.current = samples;
   const actuatorsRef = useRef(actuators);
   actuatorsRef.current = actuators;
+  // 2026-12-07 가열 켜짐·꺼짐 추적(docs/14 A3): 몇 분째인지, 사람·자동 명령 없이 장치가 스스로 껐는지
+  const [heatTrack, setHeatTrack] = useState<Record<string, HeatTrack>>({});
+  const heatOffAsked = useRef<Record<string, number>>({}); // sn → 사람이 가열 0 을 보낸 시각
   const statusesRef = useRef(statuses);
   statusesRef.current = statuses;
   const syncHold = useRef<Record<string, number>>({}); // sn → 이 시각까지 텔레메트리로 화면을 덮어쓰지 않음
@@ -226,7 +244,7 @@ export default function App() {
     }
     if (!devMode && (activeTab === 'notification-lab' || activeTab === 'reports' || activeTab === 'cells')) setActiveTab('overview');
     // 알림 API 테스트도 개발자 도구일 때만(꺼져 있으면 주소로 들어와도 Home 으로)
-    if ((activeTab === 'notify-lab' || activeTab === 'edge') && !devMode) setActiveTab('overview');
+    if ((activeTab === 'notify-lab' || activeTab === 'edge' || activeTab === 'auto-log') && !devMode) setActiveTab('overview');
   }, [devMode, activeTab, setActiveTab]);
 
   // 모르는 주소 조각(/i/x/nope)은 Home 으로 고쳐 쓴다
@@ -363,14 +381,38 @@ export default function App() {
     });
   }, [samples]);
 
+  useEffect(() => {
+    const t = Date.now();
+    setHeatTrack((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const sn of Object.keys(samples)) {
+        const v = samples[sn].values.heater;
+        if (typeof v !== 'number') continue;
+        const on = v > 0;
+        const cur = prev[sn];
+        if (!cur) { next[sn] = { on, onSince: null, selfOffAt: null }; changed = true; continue; } // 화면을 연 때 이미 켜져 있으면 시작 시각을 모른다
+        if (cur.on === on) continue;
+        changed = true;
+        if (on) { next[sn] = { on, onSince: t, selfOffAt: null }; continue; }
+        const asked = t - (heatOffAsked.current[sn] ?? 0) < 20_000;
+        const auto = Boolean(cubeSettingsRef.current[sn]?.auto_mode); // 자동 돌보기가 끈 것은 /auto 판단 문장이 설명한다
+        next[sn] = { on, onSince: null, selfOffAt: asked || auto ? null : t };
+      }
+      return changed ? next : prev;
+    });
+  }, [samples]);
+
   // 연결을 알린다. 통신 끊김 알림은 서버가 만든다(2026-12-01, 60초 기준).
+  // 2026-12-07(A8): 화면을 열고 처음 받은 상태는 알리지 않는다 — 끊겼다가 다시 연결됐을 때만.
   useEffect(() => {
     for (const sn of cubes) {
-      const live = isLive(samples[sn]?.seen, now);
+      if (!samples[sn]) continue;
+      const live = isLive(samples[sn].seen, now);
       const before = liveRef.current[sn];
       if (before === live) continue;
       liveRef.current[sn] = live;
-      if (live) EdgeNotice.toast(`${sn} 장치가 연결됐습니다.`, 3000, { record: false });
+      if (live && before === false) EdgeNotice.toast(`${sn} 큐브와 다시 연결됐어요.`, 3000, { record: false });
     }
   }, [cubes, samples, now]);
 
@@ -403,10 +445,13 @@ export default function App() {
     const out: Record<string, ActuatorState> = {};
     for (const sn of cubes) {
       const base = viewActuators[sn] ?? DEFAULT_ACTUATOR;
-      out[sn] = samples[sn] ? { ...actuatorFromTelemetry(base, samples[sn].values), autoMode: base.autoMode } : base;
+      const ht = heatTrack[sn];
+      out[sn] = samples[sn]
+        ? { ...actuatorFromTelemetry(base, samples[sn].values), autoMode: base.autoMode, heaterOnSince: ht?.onSince ?? null, heaterSelfOffAt: ht?.selfOffAt ?? null }
+        : base;
     }
     return out;
-  }, [cubes, viewActuators, samples]);
+  }, [cubes, viewActuators, samples, heatTrack]);
 
   // 2026-12-01: 자동 제어의 "센서 점검 필요"·일시 정지 알림은 서버가 만든다(화면이 따로 띄우지 않음).
   const devices = useMemo<EdgeDevice[]>(() => [...zones.map((zone) => buildDevice(zone, now)), ...discovered], [zones, now, discovered]);
@@ -417,25 +462,30 @@ export default function App() {
   }, [zones, selectedZoneId, activeTab, setSelectedZoneId]);
 
   // 장치 명령. 응답이 오면 알리고, 거부·실패면 장치가 보고한 상태로 화면을 되돌린다.
-  const sendControl = useCallback(async (zone: ZoneConfig, body: ControlBody, label: string, note = '') => {
+  // 2026-12-07: 결과를 돌려준다(긴급 정지 결과 요약용). quiet 면 큐브별 알림을 띄우지 않는다.
+  const sendControl = useCallback(async (zone: ZoneConfig, body: ControlBody, label: string, note = '', quiet = false): Promise<'ok' | 'rejected' | 'failed'> => {
     const sn = zone.id;
     syncHold.current[sn] = Date.now() + 10_000;
+    if (body.heater === 0) heatOffAsked.current[sn] = Date.now();
+    let outcome: 'rejected' | 'failed' = 'failed';
     try {
       const response = await postControl(sn, body);
       if (response.result === 'ok') {
         syncHold.current[sn] = Date.now() + SYNC_GRACE_MS;
-        EdgeNotice.toast(`${sn} ${label}: ${describeResult('ok')}${note}`);
-        return;
+        if (!quiet) EdgeNotice.toast(`${sn} ${label}: ${describeResult('ok')}${note}`);
+        return 'ok';
       }
       syncHold.current[sn] = 0;
-      EdgeNotice.info(`${sn} ${label} 거부`, describeResult(response.result));
+      outcome = 'rejected';
+      if (!quiet) EdgeNotice.info(`${sn} ${label} 거부`, describeResult(response.result));
     } catch (error) {
       syncHold.current[sn] = 0;
       const message = error instanceof BackendError ? error.message : error instanceof Error ? error.message : String(error);
-      EdgeNotice.info(`${sn} ${label} 실패`, message);
+      if (!quiet) EdgeNotice.info(`${sn} ${label} 실패`, message);
     }
     const sample = samplesRef.current[sn];
     if (sample) setActuators((prev) => ({ ...prev, [sn]: actuatorFromTelemetry(prev[sn], sample.values) }));
+    return outcome;
   }, []);
 
   // 변경을 잠깐 모았다가, 모으기 시작한 시점과 비교해 바뀐 출력만 보낸다.
@@ -460,6 +510,10 @@ export default function App() {
 
   const handleSelectZone = (zoneId: string) => {
     setSelectedZoneId(zoneId);
+  };
+  // 위쪽 큐브 고르기: 보던 화면(상태 · 기록 · 조작)에 그대로 머문다(2026-12-07)
+  const handleSwitchZone = (zoneId: string) => {
+    setSelectedZoneId(zoneId, false, cubeView);
   };
 
   // full: 긴급 정지. 모으지 않고 모든 출력(fan1·fan2·led1·pump·humid·heater)을 바로 보낸다.
@@ -489,7 +543,7 @@ export default function App() {
       // 사람 조작이면 서버가 그 큐브의 자동 제어를 끈다(사용자 결정). 화면도 바로 꺼짐으로.
       if (cubeSettingsRef.current[zoneId]?.auto_mode) {
         setCubeSettings((prev) => ({ ...prev, [zoneId]: { ...prev[zoneId], auto_mode: false } }));
-        EdgeNotice.toast(`${zone.code} 직접 조작해 자동 제어가 꺼졌습니다.`);
+        EdgeNotice.toast(`${zone.code} 직접 조작해서 ${TERMS.auto}가 꺼졌어요.`);
       }
       if (options.full) {
         const pending = pendingControl.current[zoneId];
@@ -512,9 +566,9 @@ export default function App() {
   async function handleSetAuto(zone: ZoneConfig, enabled: boolean) {
     try {
       applyAutoView(await putAuto(zone.id, { enabled }));
-      EdgeNotice.toast(enabled ? `${zone.code} 자동 제어를 켰습니다. 서버가 ${zone.crop} 범위로 판단합니다.` : `${zone.code} 자동 제어를 껐습니다. 수동 제어만 됩니다.`);
+      EdgeNotice.toast(enabled ? `${zone.code} ${TERMS.auto}를 켰어요. ${zone.crop}에 맞춰 조절해요.` : `${zone.code} ${TERMS.auto}를 껐어요. 직접 조작할 수 있어요.`);
     } catch (error) {
-      EdgeNotice.info(`${zone.code} 자동 제어 ${enabled ? '켜기' : '끄기'} 실패`, autoErrorText(error));
+      EdgeNotice.info(`${zone.code} ${TERMS.auto} ${enabled ? '켜기' : '끄기'} 실패`, autoErrorText(error));
     }
   }
 
@@ -524,7 +578,7 @@ export default function App() {
     try {
       applyAutoView(await putCrop(zoneId, cropId));
       const name = crops.find((c) => c.id === cropId)?.name ?? cropId;
-      EdgeNotice.toast(cropId ? `${zone.code} 작물을 ${name}(으)로 정했습니다.` : `${zone.code} 작물을 해제했습니다. 자동 제어도 꺼졌습니다.`);
+      EdgeNotice.toast(cropId ? `${zone.code} 작물을 ${name}(으)로 정했습니다.` : `${zone.code} 작물을 해제했습니다. ${TERMS.auto}도 꺼졌어요.`);
     } catch (error) {
       EdgeNotice.info(`${zone.code} 작물 변경 실패`, autoErrorText(error));
     }
@@ -616,38 +670,6 @@ export default function App() {
     }, 200);
   };
 
-  const handleEmergencyStop = () => {
-    EdgeNotice.dangerAlert(
-      '전체 긴급 정지',
-      '모든 큐브에 배기팬·순환팬·LED·급수 펌프 정지 명령을 보냅니다. 가습 모듈·온열기도 끕니다.',
-      () => {
-        irrigationTimers.cancelAll();
-        for (const zone of zones) {
-          handleUpdateActuator(zone.id, {
-            outerFan: false,
-            outerFanSpeed: 0,
-            innerFan: false,
-            innerFanSpeed: 0,
-            irrigationPump: false,
-            nutrientValve: false,
-            co2Generator: false,
-            ledGrowLight: false,
-            ledIntensity: 0,
-            activePresetName: null,
-            coolingDamper: false,
-            heatingDamper: false,
-            humidifier: false,
-            humidOn: false,
-            heaterPower: 0,
-          }, { full: true });
-        }
-        EdgeNotice.toast(zones.length ? '모든 큐브에 정지 명령을 보냈습니다. 결과는 큐브별 알림으로 표시됩니다.' : '연결된 큐브가 없습니다.', 5000);
-      },
-      '전체 정지'
-    );
-  };
-
-
   // 시설 단위 시나리오 (개발자 도구에서 호출)
   const handleSimulateAlarmScenario = (scenario: string) => {
     if (scenario === 'heatwave') {
@@ -673,7 +695,6 @@ export default function App() {
 
   const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? zones[0] ?? null;
   const unhandledAlertsCount = logs.filter((l) => l.handled === false && (l.severity === 'danger' || l.severity === 'warning')).length;
-  const canStopAll = auth.canControl && zones.length > 0;
   const grantUntil = auth.me?.grant ? new Date(auth.me.grant.until * 1000).toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit' }) : null;
 
   // 로그인·접근 관문 (훅은 전부 위에서 끝났으므로 여기서 갈라져도 된다)
@@ -702,6 +723,12 @@ export default function App() {
 
   // 2026-11-25 사용자 결정: 주소를 나누지 않고 화면 폭으로 모바일 앱과 웹 대시보드를 바꾼다.
   //   기존 관제 화면(Home·큐브 상세)과 고르는 화면은 뺐다. 장치 연결·알림 이력·프리셋 등은 메뉴에서 들어가며 아래의 예전 틀을 쓴다.
+  // 메뉴의 큐브 화면 주소: 지금 보는 큐브, 없으면 이번에 본 마지막 큐브(목록에 아직 있을 때만)
+  const linkSn = route.sn ?? (lastSn && zones.some((z) => z.id === lastSn) ? lastSn : null);
+  const cubeLinks: Record<CubeView, string> | null = route.iid && linkSn
+    ? { status: pathForCube(route.iid, linkSn), records: pathForCube(route.iid, linkSn, 'records'), control: pathForCube(route.iid, linkSn, 'control') }
+    : null;
+
   if (isHome) {
     const menu = appMenu(route.iid, devMode);
     const devicesHref = route.iid ? pathForTab(route.iid, 'devices') : null;
@@ -717,7 +744,10 @@ export default function App() {
       <DeskDashboard
         zones={zones}
         zoneId={selectedZoneId}
-        onSelectZone={handleSelectZone}
+        view={cubeView}
+        cubeLinks={cubeLinks}
+        homeHref={route.iid ? instanceHome(route.iid) : '/'}
+        onSelectZone={handleSwitchZone}
         reported={reportedActuators}
         canControl={auth.canControl}
         crops={crops}
@@ -730,11 +760,11 @@ export default function App() {
         userEmail={auth.claims?.email ?? null}
         canSignOut={auth.enabled}
         onSignOut={() => void auth.signOut()}
-        onEmergencyStop={handleEmergencyStop}
         onToggleDev={toggleDev}
         onUpdate={(sn, updates) => handleUpdateActuator(sn, updates)}
         onStartIrrigation={(sn) => handleStartIrrigation(sn, false)}
         onSetCrop={(sn, cropId) => void handleSetCrop(sn, cropId)}
+        autos={autoViews}
       />
       </>
     ) : (
@@ -755,9 +785,11 @@ export default function App() {
         onUpdate={(sn, updates) => handleUpdateActuator(sn, updates)}
         onStartIrrigation={(sn) => handleStartIrrigation(sn, false)}
         onSetCrop={(sn, cropId) => void handleSetCrop(sn, cropId)}
-        onEmergencyStop={handleEmergencyStop}
         routeSn={route.sn}
+        routeView={cubeView}
+        onOpenCube={(sn) => { if (sn) setLastSn(sn); }}
         onAlertsSeen={auth.canControl ? ackSeenAlerts : undefined}
+        autos={autoViews}
       />
     );
   }
@@ -774,14 +806,15 @@ export default function App() {
     <DeskPageFrame
       activeTab={activeTab as TabId}
       homeHref={route.iid ? instanceHome(route.iid) : '/'}
+      cubeLinks={cubeLinks}
       menu={appMenu(route.iid, devMode)}
       alertsCount={unhandledAlertsCount}
       userEmail={accessText}
       instanceLabel={iidLabel}
       status={conn}
       onRefresh={() => void refreshCubes()}
-      canStop={canStopAll}
-      onEmergencyStop={handleEmergencyStop}
+      powerZone={zones.find((z) => z.id === linkSn) ?? zones[0] ?? null}
+      canControl={auth.canControl}
       devMode={devMode}
       onToggleDev={toggleDev}
       canSignOut={auth.enabled}
@@ -829,7 +862,7 @@ export default function App() {
 
         {/* 2026-11-30 사용자 결정: 카메라(최근 사진 · 지금 찍기)는 일반 사용자도 */}
         {/* 2026-12-01 사용자 결정: 생육 리포트 따로 페이지 */}
-        {activeTab === 'growth' && (authed ? <GrowthReportPage zones={zones} /> : (
+        {activeTab === 'growth' && (authed ? <GrowthReportPage zones={zones} initialSn={linkSn} /> : (
           <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
         ))}
 
@@ -845,6 +878,9 @@ export default function App() {
 
         {/* 젯슨 엣지 서버(2026-12-02 사용자 결정: 대시보드 버튼으로도 켜고 끈다) */}
         {activeTab === 'edge' && devMode && authed && <EdgeServerPanel />}
+
+        {/* 자동 돌보기 기록(2026-12-07: 서버가 지금 어떻게 판단하고 무엇을 보냈는지, 개발자 도구) */}
+        {activeTab === 'auto-log' && devMode && authed && <AutoControlLog cubes={cubes} />}
       </div>
       {askDev && <DevUnlockDialog gate={DEV_GATE} hash={DEV_HASH} onUnlock={unlockDev} onClose={() => setAskDev(false)} />}
     </DeskPageFrame>

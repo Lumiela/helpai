@@ -93,6 +93,11 @@ export interface ActuatorState {
   humidifier?: boolean; // 가습 모듈 (2026-12-04 추가)
   humidOn?: boolean; // 가습 모듈 — 장치가 보고한 켜짐(2026-12-06, 제어기 1.8.6~). 프리셋의 humidifier 와 따로 둔다
   heaterPower?: number; // 가열기 출력 0~100 % — 장치가 보고한 값(2026-12-06). 프리셋의 heatingDamper 와 따로 둔다
+  // 2026-12-07 UI 점검(docs/14 A2·A3): 장치가 heater·humid 를 보고하는지(제어기 1.8.6~) — 보고하지 않으면 조작을 숨긴다
+  heaterSupported?: boolean;
+  humidSupported?: boolean;
+  heaterOnSince?: number | null; // 화면이 본 가열 켜진 시각(epoch ms). 화면을 연 뒤 켜진 것만 정확
+  heaterSelfOffAt?: number | null; // 사람·자동 명령 없이 장치가 스스로 끈 시각(epoch ms) — 펌웨어 연속 한도로 추정
   autoMode: boolean;
   activePresetName?: string | null;
   activePresetId?: string | null;

@@ -156,8 +156,9 @@ async function latestPhoto(sn: string, date?: string): Promise<string | null> {
 const LEVEL_WORD: Record<JournalMetric['level'], string> = { ok: '알맞음', low: '낮음', high: '높음', off: '살펴봐요', none: '' };
 const fmtAvg = (v: number | null, d: number) => (v === null ? '—' : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : (Math.round(v * 10 ** d) / 10 ** d).toString());
 
-export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) => {
-  const [zoneId, setZoneId] = useState<string>(zones[0]?.id ?? '');
+// initialSn: 처음 보여 줄 큐브(2026-12-07: 큐브 화면의 잎 상태 창을 누르고 오면 그 큐브)
+export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: string | null }> = ({ zones, initialSn }) => {
+  const [zoneId, setZoneId] = useState<string>(initialSn ?? zones[0]?.id ?? '');
   useEffect(() => { if (!zones.some((z) => z.id === zoneId) && zones[0]) setZoneId(zones[0].id); }, [zones, zoneId]);
   const zone = zones.find((z) => z.id === zoneId) ?? zones[0] ?? null;
   const jobs = useReportList(zone?.id ?? '');
@@ -281,7 +282,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[] }> = ({ zones }) =
               {n.todo.length > 0 ? <ol>{n.todo.map((t) => <li key={t}>{t}</li>)}</ol> : <p className="gr-empty">오늘은 따로 할 일이 없어요.</p>}
             </section>
             <section className="dk-rd-sec"><h3>살펴볼 점</h3>
-              {n.watch.length > 0 ? <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul> : <p className="gr-empty">걱정할 점이 없어요.</p>}
+              {n.watch.length > 0 ? <ul>{n.watch.map((w) => <li key={w.text} className="is-watch">{w.text}{w.lines?.map((l) => <span key={l} className="block">{l}</span>)}{w.evidence && <small> · {w.evidence}</small>}</li>)}</ul> : <p className="gr-empty">걱정할 점이 없어요.</p>}
             </section>
             <section className="dk-rd-sec"><h3>잘된 점</h3>
               {n.good.length > 0 ? <ul>{n.good.map((g) => <li key={g} className="is-good"><Sprout aria-hidden="true" />{g}</li>)}</ul> : <p className="gr-empty">—</p>}

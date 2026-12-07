@@ -118,7 +118,8 @@ class FanRuleTests(unittest.TestCase):
 
     def test_low_goes_to_zero_and_temperature_has_priority(self):
         for t, h, want, why in ((19.0, 70.0, 0, "온도 낮음"), (23.0, 55.0, 0, "습도 낮음"),
-                                (19.0, 90.0, 0, "온도 낮음"),       # 온도 낮음 + 습도 높음 → 온도 우선(내림)
+                                (19.0, 90.0, 33, "습도 90 % > 최대 80 % — 33 % 아래로 안 내림 (온도 낮음 대신)"),
+                                # ↑ 온도 낮음 + 습도 높음 → 온도 우선(내림), 단 0.9.29 부터 습도 > 최대면 33 % 하한
                                 (27.0, 50.0, 100, "온도 높음"),     # 온도 높음 + 습도 낮음 → 온도 우선(올림)
                                 (23.0, 85.0, 100, "습도 높음")):
             st = autoctl.new_state()
@@ -611,6 +612,60 @@ class AutoRouteTests(unittest.TestCase):
         self.assertTrue(topic.endswith("/CUBE001/notify/control"))
         self.assertEqual(obj, {"session": "s9", "seq": 8, "pump": False, "led1": 40, "led2": 0, "fan1": 66, "fan2": 100})
 
+
+    def _send_and_capture(self, values, body, auto=False):
+        """FakeMqtt 로 실제 송신 경로를 돌려 보낸 제어 프레임을 돌려준다."""
+        from app import agframe
+        if auto:
+            asyncio.run(registry.update_cube_settings("CUBE001", crop_id="rose", auto_mode=True))
+        with main._state_lock:
+            main._state.pop("CUBE001", None)
+            c = main._cube("CUBE001")
+            c.update(session="s9", last_seq=7, values=values, seen=time.time(), values_at=time.time())
+        frames = []
+
+        class FakeMqtt:
+            def publish(self, topic, data, **k):
+                obj, _ = agframe.decode(data)
+                frames.append(obj)
+                main._resolve_ack("CUBE001", obj["seq"], "ok")
+        old = (main._mqtt, main._mqtt_connected, main._loop)
+
+        async def go():
+            main._loop = asyncio.get_running_loop()
+            if auto:
+                return await main._auto_send("jetson-01", "CUBE001", body, {"rules": ["시험"]})
+            return await main._send_control("jetson-01", "CUBE001", body, autoctl.ACTOR)
+        main._mqtt, main._mqtt_connected = FakeMqtt(), True
+        try:
+            asyncio.run(go())
+        finally:
+            main._mqtt, main._mqtt_connected, main._loop = old
+        return frames[0]
+
+    def test_control_humid_heater_sent_to_new_firmware(self):
+        """0.9.22: 요청의 humid·heater 가 프레임에 들어가고 나머지는 장치 보고값."""
+        obj = self._send_and_capture(tele(session="s9", fan2=100, led2=0, humid=False, heater=0),
+                                     {"humid": True, "heater": 40})
+        self.assertEqual((obj["humid"], obj["heater"], obj["seq"]), (True, 40, 8))
+        self.assertEqual((obj["fan1"], obj["fan2"], obj["led2"]), (33, 100, 0))
+
+    def test_control_keeps_reported_humid_heater(self):
+        """0.9.22: 요청에 없으면 장치가 보고한 가습·가열 값을 그대로 보낸다(자동 제어 송신도 같은 경로)."""
+        obj = self._send_and_capture(tele(session="s9", fan2=100, led2=0, humid=True, heater=55),
+                                     {"fan1": 66, "led1": 40, "pump": False}, auto=True)
+        self.assertEqual((obj["humid"], obj["heater"], obj["fan1"]), (True, 55, 66))
+
+    def test_control_old_firmware_without_keys_gets_seven_keys(self):
+        """0.9.22: 가습·가열을 보고하지 않는 큐브에 요청에도 없으면 예전 7개 키 그대로."""
+        obj = self._send_and_capture(tele(session="s9", fan2=100, led2=0), {"led1": 10})
+        self.assertEqual(sorted(obj), ["fan1", "fan2", "led1", "led2", "pump", "seq", "session"])
+
+    def test_control_heater_range_checked(self):
+        r = self.client.post("/i/jetson-01/cubes/CUBE001/control", json={"heater": 101}, headers=self.owner)
+        self.assertEqual(r.status_code, 422)
+        r = self.client.post("/i/jetson-01/cubes/CUBE001/control", json={"heater": -1}, headers=self.owner)
+        self.assertEqual(r.status_code, 422)
 
 if __name__ == "__main__":
     unittest.main()

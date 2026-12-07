@@ -38,6 +38,7 @@
     (v0.7)   GET  /i/{iid}/cubes/{sn}/auto            작물·켜짐·지금 걸린 규칙·센서 점검·이탈 상태
              PUT  /i/{iid}/cubes/{sn}/crop {crop_id}  작물 배정(null = 해제, 자동도 꺼짐)          (소유자만)
              PUT  /i/{iid}/cubes/{sn}/auto {enabled}  자동 제어 켜기/끄기(급수 포함, 작물 없으면 409)
+    (0.9.26) GET  /i/{iid}/cubes/{sn}/auto/log?limit=  최근 자동 제어 기록(보낸 명령 · 켬 · 끔 · 일시 정지 등, 최신 먼저)
              규칙은 app/autoctl.py. 사람이 /control 로 조작하면 그 큐브의 자동 제어가 꺼진다.
     알림     GET  /i/{iid}/alerts                     서버가 만든 알림 이력(최신 먼저)                  (소유자 또는 운영자 읽기)
     (v0.9.14) POST /i/{iid}/alerts/{id}/ack · DELETE /i/{iid}/alerts   확인 · 모두 지우기                (소유자만)
@@ -51,6 +52,7 @@
 기록·통신(09-28 그대로):
   · 원본 토픽을 받는 김에 InfluxDB 에 직접 기록(app/writer.py). 저장 형식은 telegraf 와 동일.
   · 제어 명령은 펌웨어 규칙대로 7개 키(session, seq, pump, led1, led2, fan1, fan2). 세션·순번 규칙 동일.
+    (v0.9.22) 선택 키 humid(bool)·heater(0~100) — 요청에 있거나 장치가 보고하는 큐브에만 넣는다(제어기 1.8.6~).
   · 로그 시각은 KST.
 """
 import asyncio
@@ -74,9 +76,9 @@ import hmac
 from fastapi import Request
 from fastapi.responses import FileResponse
 
-from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, crops, edge, leafdx, provision, registry, report, supa, writer
+from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, croplab, crops, edge, leafdx, provision, registry, report, supa, writer
 
-VERSION = "0.9.19"  # 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
+VERSION = "0.9.30"  # 2026-12-07: 히터 PWM 계단 — HEATER_PWM=1 이면 히터를 켬 100 · 끔 0 대신 duty 0 ~ 100 % 를 10 % 칸으로 올리고 내림(방향 = 기준 온도 sp ± 0.3 ℃ · sp + 1 ℃ 끔 · 10 분 예측, 처음 50 % · 20 % 아래면 0 · 칸 사이 120 초 · 에너지 한도 지난 60 분 Σ duty × 초 ≥ 2700 이면 70 % 이하(끄지 않음) · 80 % 이상 10 분이면 한 칸 내림), Laya 는 질문 판 6(4 선택지) 답만 씀, /auto heater 에 duty · sp · sp_mode · energy_s · d10. HEATER_PWM 기본 0 = 0.9.29 와 같음(app/autoctl.py, helpai-decision docs/19 v1, 사용자 "백엔드가 히터를 10 % PWM 계단으로 제어"). 12-07 시간당 45 분 한도로 15 분씩 꺼지며 22 ℃ 아래 62 % · 배기팬 0 ↔ 33 % 흔들림. 이전 0.9.29 2026-12-07: 배기팬 습도 하한 — 습도 > 최대면 배기팬을 33 % 아래로 두지 않음(온도 낮음 → 0 · Laya 끔보다 먼저, AUTO_FAN_HUMID_FLOOR 기본 1, 사용자 "배기팬 33% 하한 규칙 먼저 만들어서 올리고"). 12-07 히터 쉼 2 분마다 온도 < 최저 → 팬 0 → 5 분에 습도 79 % 반복을 막음. 이전 0.9.28 2026-12-07: 목표 추종 보완 — 온도 목표 아래라 배기팬을 내리는 것은 습도가 위쪽 끝 근처(목표 + 3 %p)가 아닐 때만(운영 01:55 내림 → 습도 범위 밖 → 올림 반복, 범위를 지키는 것이 목표보다 먼저). 이전 0.9.27 2026-12-07: 목표 추종(기본 켬) — 범위 안에서 목표값(작물표 target, 없으면 중간값) ± 허용폭으로 끌어옴. 항목마다 스위치 AUTO_TARGET_LUX · AUTO_TARGET_HUMID · AUTO_TARGET_TEMP(기본 1, 0 이면 그 항목은 0.9.26 과 같음 — 사용자 "온도까지 전부 제어하는걸로 진행해 습도도 마찬가지"), 켠 항목은 범위 안에서 Laya 답 대신 규칙(app/autoctl.py, helpai-decision docs/17, 사용자 "범위값에서 적정값으로 유지" → "지금 올려 줘"). 이전 0.9.26 2026-12-07: 자동 제어 기록 조회 — 큐브마다 최근 200건(AUTO_LOG_KEEP) 보낸 명령(시각 · 보낸 값 · 출처 · 규칙 문장 · 그때 값 · 결과)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 · 작물 바꿈 · 판정 시작)을 메모리 고리 버퍼에 두고 GET /i/{iid}/cubes/{sn}/auto/log 로(app/autoctl.py, 사용자 "지금 제어가 어떻게 돌아가는지 확인할 방법이 없다" → 개발자 메뉴 '자동 제어 기록'). 이전 0.9.25 2026-12-07: 히터 '제습 데움' — 습도 > 최대면 히터를 최저 + 3 ℃ 까지(습도 ≤ 최대 − 3 %p 면 그만) 켜 둠, HEATER_DRY 기본 1(app/autoctl.py, helpai-decision docs/15 §4, 사용자 "규칙부터 구현"). 이전 0.9.24 2026-12-07: 히터 야간 제어 기본 켬(HEATER_NIGHT 기본 1, LED 를 끄는 밤에도 온습도 제어 — 사용자 "led는 끄더라도 온습도 제어는 해야하지않나" → "바꿔서 push"). 이전 0.9.23 2026-12-07: 히터·가습 자동 제어 — 자동 제어가 켜진 큐브에서 heater·humid 를 보고하는 큐브(제어기 1.8.6~)만 규칙으로 켜고 끔(app/autoctl.py, 설계서 helpai-decision docs/13 §4). 강제 한도(온도 상한 28 °C · 연속 켬 10분 → 쉼 · 시간당 45분 · Laya 데이터 이상 끔 · 야간 HEATER_NIGHT · 보고 끊김 끔), 펌웨어 한도로 꺼진 뒤 켬 재전송 안 함, Laya 히터·가습 답 연결(LAYA_HEATER · LAYA_HUMID, 기본 0 = 꺼 둠), 알림 두 가지(히터 온도 상한 · 보고 끊김 끔). 이전 0.9.22 2026-12-06: 가습·가열 조작 — /control 에 humid(가습 모듈 켜기·끄기)·heater(가열기 0~100 %) 선택 키. 요청에 있거나 장치가 텔레메트리로 보고하는 큐브(제어기 cube-devkit-1.8.6~)에만 제어 프레임에 넣는다(예전 펌웨어는 모르는 키를 무시하므로 그대로 동작). 사용자 "서버에 기능 추가해줘. 가열/가습 스위치. 가열은 슬라이드로 조절되게 하고 가습은 on/off로". 이전 0.9.21 2026-12-04: 정기 촬영(SNAPSHOT_TIMES)을 카메라 두 대 큐브는 동시 촬영(쌍 번호, 파일 _pair)으로(사용자 "정기 촬영을 동시 촬영으로 변경" · "동시 촬영으로 저장"). AI 리포트에 작물 분석 파이프라인 결과 — 매일 21:10 에 그날 21시 동시 촬영 쌍으로 실행 서비스(crop-lab)에 이미지 처리를 맡기고(Gemini 켬, app/croplab.py run_daily), 리포트 재료에 그 기간의 자동 실행 결과를 [작물 분석](칸별 생장 단계 · 잎 정상/이상/보류 · 판정)으로 넣음(report.py · report_material.py, 사용자 "리포트에도 이미지 처리 결과가 반영되도록" · 넣을 결과 = 파이프라인 결과 · 하루 한 번 21시 · Gemini 켜기). 이전 0.9.20 2026-12-04: 카메라 점검 '이미지 처리' — 동시 촬영 쌍을 골라 작물 분석 파이프라인을 네이버 호스트 실행 서비스(crop-lab)로 돌리고 카메라별 생장 · 잎 판정 그림과 칸별 판정 표를 돌려줌(app/croplab.py: GET …/snapshot-pairs, POST …/lab/runs, GET …/lab/runs/{job}, GET …/lab/runs/{job}/images/{name}, 사용자 "카메라 점검 페이지에서 사진을 선택하고 이미지 처리를 돌려서 결과 이미지를 돌려주도록" · 고르는 단위 = 동시 촬영 쌍 · Gemini 는 돌릴 때 고름). 이전 0.9.19 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
 # 0.9.14 = 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
 # 0.9.13 = 2026-12-01: Laya 제어 — 자동 제어가 켜진 큐브에서 쓸 수 있는 Laya 답(수집기 기록, 90초 안)이 있으면 배기팬·LED·급수를 Laya 가 판단(확신 낮은 항목은 규칙, 데이터 이상이면 출력 유지, 안전 한도는 코드), 답이 없으면 규칙(app/laya.py·autoctl.py). 0.9.12 2026-11-30: 플러그 값을 kind=data · 필드 plug_<이름> 으로(그라파나 '자동 추가 필드' 행에 저절로). 0.9.11 2026-11-30: 큐브 전원 플러그 값(전력·전압·전류·켜짐·누적 전력량·온도·긴급 정지·버튼 이벤트·접속)을 InfluxDB 에(kind=plug). 0.9.10 2026-11-30: 플러그 첫 설정 — 설정 보드에 notify/plug_setup 보내기(대시보드 '플러그 추가'), 설정 보드 결과(<큐브>-AP/plug_setup) 보관·조회
 # 0.9.9 = 2026-11-28: 다른 값에서 나오는 칸 빼기(SQL v9 — 리포트 회차 날짜·간격·시작 시각·진행 단계·재료 크기·덮어쓴 횟수, 재료 크기, 잎 판정 촬영 계기·원본, 높이 꼭대기·중앙, 큐브 자동 관수, InfluxDB topic·host 태그)
@@ -127,6 +129,7 @@ broker_admin.set_logger(log)
 camera.set_logger(log)
 autoctl.set_logger(log)
 alerts.set_logger(log)
+croplab.set_logger(log)
 report.set_logger(log)
 provision.set_logger(log)
 
@@ -529,11 +532,13 @@ async def lifespan(app):
     n_alerts = await asyncio.to_thread(alerts.load)
     log("알림 이력: %d건 이어받음, 표 %s" % (n_alerts, {True: "alerts", False: "없음(메모리만)", None: "안 씀"}[alerts.stats["table"]]))
     alerts_task = asyncio.get_running_loop().create_task(alerts.run())
+    croplab_task = asyncio.get_running_loop().create_task(croplab.run_daily(alerts._cubes))   # 0.9.21 매일 21시 정기 촬영 이미지 처리
     edge.start(log)
     log("젯슨 엣지 서버 연동: %s" % (("%s%s" % (edge.URL, ", 못 넘긴 와이파이 값 있음" if edge.stats["wifi_pending"] else "")) if edge.ENABLED else "끔(EDGE_AGENT_URL 없음)"))
     yield
     edge.stop()
     alerts_task.cancel()
+    croplab_task.cancel()
     await asyncio.to_thread(alerts.flush)
     provision_task.cancel()
     report_task.cancel()
@@ -665,14 +670,20 @@ async def _camera_scheduler():
             key = camera.due_now(last_fired=_last_fired)
             if key:
                 _last_fired = key
-                cams = registry.all_cameras()
+                # 0.9.21(2026-12-04 사용자 "정기 촬영을 동시 촬영으로 변경"): 카메라 두 대인 큐브는 예약 동시 촬영과 같은
+                # 명령(쌍 번호 a/b, 파일 _pair)으로, 나머지는 지금처럼 각자 정기 촬영
+                pairs, singles = camera.periodic_groups(registry.all_cameras())
+                for cam_a, cam_b in pairs:
+                    t = asyncio.get_running_loop().create_task(_scheduled_pair(key, cam_a, cam_b))
+                    _pair_tasks.add(t)
+                    t.add_done_callback(_pair_tasks.discard)
                 n = 0
                 at_ms = camera.sync_at_ms()          # 모든 카메라에 같은 촬영 시각 → 플래시가 겹친다(0.9.15)
-                for cam in cams:
+                for cam in singles:
                     if _cam_publish(cam, _snap_cmd(cam, {"snap": 1, "trigger": "periodic"}, at_ms)):
                         n += 1
                 camera.stats["scheduled"] += n
-                log("[camera] 주기 촬영 명령 %s → 카메라 %d대" % (key, n))
+                log("[camera] 주기 촬영 명령 %s → 동시 촬영 %d쌍 · 따로 %d대" % (key, len(pairs), n))
             pkey = camera.due_now(last_fired=_last_pair_fired, times=camera.PAIR_SNAPSHOT_TIMES)
             if pkey:
                 _last_pair_fired = pkey
@@ -690,7 +701,8 @@ async def _camera_scheduler():
 
 async def _scheduled_pair(key: str, cam_a: str, cam_b: str):
     """예약 동시 촬영(2026-11-12 사용자 지시): 화면의 동시 촬영(snapshot-pair)과 같은 명령을 두 카메라에 연달아 보내고
-    두 업로드를 기다려 결과를 로그에 남긴다. 실패해도 재시도하지 않는다(하루 한 번 시도)."""
+    두 업로드를 기다려 결과를 로그에 남긴다. 실패해도 재시도하지 않는다(하루 한 번 시도).
+    0.9.21: 카메라 두 대인 큐브의 정기 촬영(SNAPSHOT_TIMES)도 이 함수로 찍는다."""
     camera.stats["pair_scheduled"] += 1
     cams = [cam_a, cam_b]
     known = set(registry.all_cameras())
@@ -1142,6 +1154,8 @@ class Control(BaseModel):
     led2: Optional[int] = Field(None, ge=0, le=100)
     fan1: Optional[int] = Field(None, ge=0, le=100)
     fan2: Optional[int] = Field(None, ge=0, le=100)
+    humid: Optional[bool] = None                          # 0.9.22 가습 모듈 켜기·끄기 (제어기 1.8.6~)
+    heater: Optional[int] = Field(None, ge=0, le=100)     # 0.9.22 가열기 출력 % (제어기 1.8.6~)
 
 
 async def _send_control(iid: str, sn: str, body: dict, user, action: str = "control",
@@ -1167,6 +1181,12 @@ async def _send_control(iid: str, sn: str, body: dict, user, action: str = "cont
             "fan1": int(cur.get("fan1", 0)) if body.get("fan1") is None else int(body["fan1"]),
             "fan2": int(cur.get("fan2", 0)) if body.get("fan2") is None else int(body["fan2"]),
         }
+        # 0.9.22 가습·가열 선택 키: 요청에 있거나 장치가 보고하는 큐브에만 넣는다(빠지면 장치가 지금 값을 유지).
+        if body.get("humid") is not None or "humid" in cur:
+            payload["humid"] = bool(cur.get("humid")) if body.get("humid") is None else bool(body["humid"])
+        if body.get("heater") is not None or "heater" in cur:
+            h = cur.get("heater") if body.get("heater") is None else body["heater"]
+            payload["heater"] = int(h) if isinstance(h, (int, float)) and not isinstance(h, bool) and 0 <= h <= 100 else 0
         c["last_seq"] = payload["seq"]
         seq = payload["seq"]
 
@@ -1204,6 +1224,7 @@ def _manual_override(iid: str, sn: str, user):
         return
     registry.override_local(sn, auto_mode=False)
     autoctl.note_manual(sn)
+    autoctl.note_event(sn, "manual_off")
     asyncio.get_running_loop().create_task(_persist_auto_off(sn))
     audit.fire(iid, user, sn, "auto_off_manual", {}, "ok")
     log("[auto] %s 사람 조작으로 자동 제어 끔 (%s)" % (sn, getattr(user, "email", "")))
@@ -1326,6 +1347,15 @@ def auto_get(iid: str, sn: str, user: auth.User = Depends(auth.reader)):
     return _auto_view(sn)
 
 
+@app.get("/i/{iid}/cubes/{sn}/auto/log")
+def auto_log(iid: str, sn: str, limit: int = Query(100, ge=1, le=1000), user: auth.User = Depends(auth.reader)):
+    """0.9.26 최근 자동 제어 기록(최신 먼저): 보낸 명령(kind command · pulse_off · stale_off — sent · source · rules ·
+    readings · result)과 사건(kind event — event · text). 서버 메모리에만 있어 서버를 다시 시작하면 since 부터 다시 모은다."""
+    _check_cube(iid, sn)
+    return {"sn": sn, "keep": autoctl.LOG_KEEP, "since": autoctl.LOG_SINCE,
+            "items": autoctl.records(sn, min(limit, autoctl.LOG_KEEP))}
+
+
 class CropSet(BaseModel):
     crop_id: Optional[str] = Field(None, max_length=40)
 
@@ -1341,11 +1371,15 @@ async def crop_set(iid: str, sn: str, body: CropSet, user: auth.User = Depends(a
     fields = {"crop_id": cid}
     if cid is None:
         fields["auto_mode"] = False
+    was_on = registry.cube_settings(sn)["auto_mode"]
     try:
         await registry.update_cube_settings(sn, **fields)
     except Exception as e:   # noqa: BLE001
         raise HTTPException(502, "저장 실패(Supabase): %s" % str(e)[:120])
     autoctl.reset(sn)
+    autoctl.note_event(sn, "crop", "작물 %s" % (cid or "해제"))          # 0.9.26 자동 제어 기록
+    if was_on and cid is None:
+        autoctl.note_event(sn, "off", "작물 해제로 자동 제어 끔")
     audit.fire(iid, user, sn, "crop_set", {"crop_id": cid}, "ok")
     log("[auto] %s 작물 %s (%s)" % (sn, cid, user.email))
     return _auto_view(sn)
@@ -1364,11 +1398,15 @@ async def auto_set(iid: str, sn: str, body: AutoSet, user: auth.User = Depends(a
     if body.enabled and crops.profile(registry.cube_settings(sn)["crop_id"]) is None:
         raise HTTPException(409, "작물을 먼저 선택하세요")
     fields = {"auto_mode": body.enabled}
+    paused = (autoctl.view(sn) or {}).get("paused")
     try:
         await registry.update_cube_settings(sn, **fields)
     except Exception as e:   # noqa: BLE001
         raise HTTPException(502, "저장 실패(Supabase): %s" % str(e)[:120])
     autoctl.reset(sn)
+    if body.enabled and paused:                                          # 0.9.26 자동 제어 기록
+        autoctl.note_event(sn, "resume")
+    autoctl.note_event(sn, "on" if body.enabled else "off")
     audit.fire(iid, user, sn, "auto_set", fields, "ok")
     log("[auto] %s 설정 %s (%s)" % (sn, fields, user.email))
     return _auto_view(sn)
@@ -2074,6 +2112,60 @@ async def snapshot_pair_request(iid: str, sn: str, body: SnapshotPairRequest, us
             "arrival_skew_ms": int(round(abs(arrived[0] - arrived[1]) * 1000)),
             "flash_overlap_ms": camera.flash_overlap_ms(a, b),     # 0.9.15: 두 플래시가 함께 켜져 있던 시간. 플래시 안 쓰면 null
             "a": {**a, "camera": cams[0]}, "b": {**b, "camera": cams[1]}}
+
+
+# ── 카메라 점검 '이미지 처리' (2026-12-04, app/croplab.py) ──
+
+class LabRunIn(BaseModel):
+    date: str = Field(..., description="동시 촬영 날짜 YYYY-MM-DD")
+    pair_id: str = Field(..., description="동시 촬영 쌍 번호(request_id 의 a/b 를 뺀 앞부분)")
+    gemini: bool = Field(False, description="Gemini 단계(봉오리 재판단 · 검수 · 누락 추가, 잎 재확인)를 켤지")
+
+
+def _lab_error(e: "croplab.LabError"):
+    raise HTTPException(e.code, str(e))
+
+
+@app.get("/i/{iid}/cubes/{sn}/snapshot-pairs")
+async def snapshot_pairs(iid: str, sn: str, limit: int = Query(20, ge=1, le=100), user: auth.User = Depends(auth.reader)):
+    """동시 촬영 쌍(두 카메라 사진이 모두 있는 것, 최신순, 최근 14일)."""
+    _check_cube(iid, sn)
+    pairs = await asyncio.to_thread(croplab.list_pairs, iid, sn, limit)
+    return {"cube": sn, "count": len(pairs), "pairs": pairs}
+
+
+@app.post("/i/{iid}/cubes/{sn}/lab/runs")
+async def lab_run_start(iid: str, sn: str, body: LabRunIn, user: auth.User = Depends(auth.owner)):
+    """고른 동시 촬영 쌍으로 이미지 처리를 시작한다(한 번에 한 건, 끝날 때까지 2~3분). 결과는 GET …/lab/runs/{job}."""
+    _check_cube(iid, sn)
+    try:
+        r = await asyncio.to_thread(croplab.start, iid, sn, body.date, body.pair_id, body.gemini)
+    except croplab.LabError as e:
+        _lab_error(e)
+    log("[croplab] %s/%s 이미지 처리 시작 %s (쌍 %s/%s, Gemini %s, %s)" % (iid, sn, r["job"], body.date, body.pair_id,
+                                                                  "켬" if body.gemini else "끔", user.email))
+    return r
+
+
+@app.get("/i/{iid}/cubes/{sn}/lab/runs/{job}")
+async def lab_run_status(iid: str, sn: str, job: str, user: auth.User = Depends(auth.reader)):
+    """진행 상태(running · done · error)와, 끝났으면 칸별 판정 표 · 볼 수 있는 그림 이름."""
+    _check_cube(iid, sn)
+    try:
+        return await asyncio.to_thread(croplab.status, iid, sn, job)
+    except croplab.LabError as e:
+        _lab_error(e)
+
+
+@app.get("/i/{iid}/cubes/{sn}/lab/runs/{job}/images/{name}")
+def lab_run_image(iid: str, sn: str, job: str, name: str, user: auth.User = Depends(auth.reader)):
+    """결과 그림: growth_CL · growth_CR(생장) · disease_CL · disease_CR(잎 판정)."""
+    _check_cube(iid, sn)
+    try:
+        p = croplab.image_file(iid, sn, job, name)
+    except croplab.LabError as e:
+        _lab_error(e)
+    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.post("/i/{iid}/cameras/{cam}/stream/start")
