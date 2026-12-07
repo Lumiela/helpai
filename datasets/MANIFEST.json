@@ -438,5 +438,65 @@
   "sha256": "bcd0369e9bb2ff0659ae99cbaa0b957482f94e78e29bb8e96eede4953d5fdc64",
   "gz_bytes": 275566,
   "gz_sha256": "cc7bb6b7172cc034c782957d165afbc17bb328b4a343de306e95b3b66e1edae9"
+ },
+ {
+  "revision": "raw",
+  "source": "data/raw/check_1day_20261128.csv",
+  "file": "raw/check_1day_20261128.csv.gz",
+  "lines": 1441,
+  "bytes": 134140,
+  "sha256": "d3f032867f0ff3a41770fdec27903fd6ddd1216704caaf69b20683b2f160a3bc",
+  "gz_bytes": 14154,
+  "gz_sha256": "4bfe6c8e2cdd5db468c33b41c811dc15a9fa140dd68855f8ff2583230930661f"
+ },
+ {
+  "revision": "raw",
+  "source": "data/raw/light_check.csv",
+  "file": "raw/light_check.csv.gz",
+  "lines": 56707,
+  "bytes": 2405602,
+  "sha256": "c80bb597a149ac650cac9b4fd4adb45bcb36e3edf08f98a2df5a4cf151792998",
+  "gz_bytes": 233523,
+  "gz_sha256": "581f01e7896ba77b93a53333c614907e4f817fae6d7464323e5525ce7ebe4dd9"
+ },
+ {
+  "revision": "raw",
+  "source": "data/raw/period_B_20261103_1119.csv",
+  "file": "raw/period_B_20261103_1119.csv.gz",
+  "lines": 23326,
+  "bytes": 2100991,
+  "sha256": "0e61d34db75eee3fb3739a3bac7ea593a346165b2df02d67603970a4c24943cb",
+  "gz_bytes": 201742,
+  "gz_sha256": "6e37f12bcef8f34f9437be1d17b31c8e760bc9ff135ff5496b9b08d011086da4"
+ },
+ {
+  "revision": "raw",
+  "source": "data/raw/period_C_20261123_1129.csv",
+  "file": "raw/period_C_20261123_1129.csv.gz",
+  "lines": 7566,
+  "bytes": 622643,
+  "sha256": "60cc2da135ec7e0abb16763ed9772d38778801593a6375256134357b0153f3ec",
+  "gz_bytes": 56542,
+  "gz_sha256": "78ce525b55d374df77b37673ac788e0ef114f5f1b19d0b02dd8e0ddceb514aeb"
+ },
+ {
+  "revision": "raw",
+  "source": "data/raw/r4_cube001_1103_1203.csv",
+  "file": "raw/r4_cube001_1103_1203.csv.gz",
+  "lines": 39209,
+  "bytes": 4164369,
+  "sha256": "a740b1f971ee30015400e362ae571113434e77dfd6745cb3686cade98f99b483",
+  "gz_bytes": 442379,
+  "gz_sha256": "f06dbc500a22cd1914ec3d68612cc09a64712b40f8535165a4cf0ce506548ded"
+ },
+ {
+  "revision": "raw",
+  "source": "data/raw/r4_export.log",
+  "file": "raw/r4_export.log.gz",
+  "lines": 9,
+  "bytes": 430,
+  "sha256": "9142c100fb8966a0315c2c4fc19447eddfffd088af815ad7a25f2bea3efaa99c",
+  "gz_bytes": 194,
+  "gz_sha256": "87a24e47c4f02b4febb5d75848e575684d7ff4fb2cb7bbd115fddb767ac3d2cb"
  }
 ]

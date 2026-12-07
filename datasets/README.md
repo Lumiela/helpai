@@ -25,7 +25,21 @@
 - r1 ~ r3 은 같은 `configs/dataset.yaml` 을 회차마다 고쳐 썼다. 그 회차의 설정은 그때 커밋을 본다(`git log -- configs/dataset.yaml`).
 - r4 · r4b 는 val · test 가 바이트까지 같고, train 만 리플레이 행의 반사실 보강으로 다르다.
 - r6 은 이 묶음을 만든 2026-12-07 에 학습이 돌고 있었다(`logs/train_2026-12-07_r6.log`). 학습 로그의 행 수(train 41,305 · val 4,991)는 이 데이터셋과 같다.
-- 리플레이 행의 원천(`data/raw/*.csv` · `data/hw/`)은 여기 넣지 않았다. 데이터셋을 처음부터 다시 만들려면 그 원천 파일이 따로 있어야 한다.
+- r6 은 저장소 코드(2851207) + `configs/dataset_r6.yaml` + `raw/r4_cube001_1103_1203.csv` 로 다시 만들면 6 파일 모두 sha256 이 같다(12-07 확인).
+
+## 원천 — `raw/` (서버 InfluxDB 에서 내보낸 1 분 CSV, 원래 자리 `data/raw/`)
+
+| 파일 | 줄 | 기간 · 내용 | 쓰는 곳 |
+|---|---|---|---|
+| `r4_cube001_1103_1203.csv` | 39,209 | CUBE001 11-03 ~ 12-03, 열 15 (조도계 두 개 · 오류값 분리) | r4 ~ r6 리플레이 행 (`configs/dataset_r4*.yaml` · `dataset_r5.yaml` · `dataset_r6.yaml`), `scripts/r4_probe.py` |
+| `r4_export.log` | 9 | 위 CSV 를 만든 `scripts/export_r4.py` 기록 | – |
+| `period_B_20261103_1119.csv` | 23,326 | CUBE001 11-03 ~ 11-19 | 실데이터 · 고장 주입 평가 (`scripts/real_eval.py` · `fault_eval.py` · `c1_candidates.py`) |
+| `period_C_20261123_1129.csv` | 7,566 | CUBE001 11-23 ~ 11-29 | 위와 같음 |
+| `light_check.csv` | 56,707 | CUBE001 · CUBE002 LED · 조도, 09-23 부터 | 조명 확인 (`configs/light_check.yaml`) |
+| `check_1day_20261128.csv` | 1,441 | CUBE001 하루 (11-28) | 내보내기 점검 |
+
+- 압축 9.4 MB → 0.9 MB. 시각은 UTC, 센서 값만 있다(토큰 · 주소 없음).
+- r1 ~ r3 은 합성 행만이라 원천이 필요 없다. `data/hw/`(12-06 이후 운영 DB · 전력 덤프)는 데이터셋에 들어가지 않아 여기 없다.
 
 ## 풀기
 
@@ -34,6 +48,9 @@
 mkdir -p data/dataset_r5
 for f in datasets/2026-12-04_r5/*.jsonl.gz; do gzip -dc "$f" > "data/dataset_r5/$(basename "$f" .gz)"; done
 cp datasets/2026-12-04_r5/dataset_info.json data/dataset_r5/
+# 원천 (r4 ~ r6 을 다시 만들거나 실데이터 평가할 때)
+mkdir -p data/raw
+for f in datasets/raw/*.gz; do gzip -dc "$f" > "data/raw/$(basename "$f" .gz)"; done
 sha256sum -c datasets/SHA256SUMS --ignore-missing
 ```
 
