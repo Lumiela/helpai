@@ -1,0 +1,22 @@
+{
+  "seconds": 56736.9,
+  "config": {
+    "epochs": 4,
+    "micro_batch": 8,
+    "grad_accum": 8,
+    "encoder_lr": 2.5e-05,
+    "head_lr": 0.0001,
+    "min_lr": 1e-06,
+    "weight_decay": 0.01,
+    "grad_clip": 1.0,
+    "loss": "rlcd",
+    "calib_frac": 0.1,
+    "calib_max": 400,
+    "seed": 0,
+    "gradient_checkpointing": false,
+    "log_every": 100,
+    "eval_data": "data\\dataset_r6\\val.jsonl"
+  },
+  "laya": "0.5.5",
+  "result": "{'train_items': 288735, 'calibration_items': 400, 'eval_items': 34937, 'skipped': {}, 'epoch_loss': [0.3877216211849894, 0.17643394788055655, 0.14601627627048838, 0.11423543901342903], 'temperature': [3.920334815979004, 1.0, 1.0], 'temperature_by_options': {}, 'n_by_bucket': {'choice:3-5': 298, 'noul:2': 102}, 'calibration': {'choice': {'items': 298, 'temperature': 3.920334815979004, 'issues': [], 'accuracy': 1.0, 'mean_confidence': 0.9572700869453535}, 'score': {'items': 0, 'temperature': 1.0, 'issues': []}, 'noul': {'items': 102, 'temperature': 1.0, 'issues': [\"the fit came back unchanged at 1.0 (accuracy 1.00, mean confidence 0.988 on the calibration items), which usually means they gave it nothing to correct; this type's confidences are uncalibrated\"], 'accuracy': 1.0, 'mean_confidence': 0.9882075068133274}}, 'abstention_thresholds': {'choice:3-5': 0.5464, 'noul:2': 0.6985}, 'train_report': {'eval_source': 'data\\\\dataset_r6\\\\val.jsonl', 'eval_mode': 'held_out', 'is_held_out': True, 'eval_items': 34937, 'note': 'Metrics reflect independent held-out evaluation.', 'before': {'items': 34937, 'loss': 1.0746, 'accuracy': 0.5228, 'mean_confidence': 0.3926, 'ece': 0.1302, 'brier': 0.5944, 'brier_top1': 0.2482, 'by_type': {'choice': {'items': 24955, 'loss': 1.2433, 'accuracy': 0.4456, 'mean_confidence': 0.3356, 'ece': 0.11, 'brier': 0.6529, 'brier_top1': 0.2555}, 'noul': {'items': 9982, 'loss': 0.6527, 'accuracy': 0.7158, 'mean_confidence': 0.535, 'ece': 0.1808, 'brier': 0.4484, 'brier_top1': 0.2299}}}, 'after': {'items': 34937, 'loss': 0.0739, 'accuracy': 0.9995, 'mean_confidence': 0.9764, 'ece': 0.0232, 'brier': 0.0068, 'brier_top1': 0.008, 'by_type': {'choice': {'items': 24955, 'loss': 0.0882, 'accuracy': 0.9998, 'mean_confidence': 0.9703, 'ece': 0.0296, 'brier': 0.0085, 'brier_top1': 0.0096}, 'noul': {'items': 9982, 'loss': 0.0383, 'accuracy': 0.9987, 'mean_confidence': 0.9917, 'ece': 0.0096, 'brier': 0.0027, 'brier_top1': 0.0038}}}, 'comparison': {'delta_accuracy': "
+}

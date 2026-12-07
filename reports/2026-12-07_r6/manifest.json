@@ -1,0 +1,73 @@
+{
+  "revision": "2026-12-07_r6",
+  "created_utc": "2026-12-07T18:08:48+00:00",
+  "base": "convaiinnovations/laya (typed-decisions)",
+  "precision": "fp16",
+  "questions_sha256": "641fae86fa55df313d43b8776ac94758c581357412de0d55dc20822eb36e48c9",
+  "feature_version": 7,
+  "kit_commit": "7d294fe",
+  "exporter_commit": "60d5ee6",
+  "dataset": {
+    "rows_synth": 47500,
+    "replay_excluded": 1508,
+    "replay_soil_stuck": 2478,
+    "replay_soil_low": 16,
+    "rows_replay": 3834,
+    "replay_counterfactual": 1839,
+    "split_train": 41305,
+    "split_val": 4991,
+    "split_test": 5038
+  },
+  "eval": {
+    "data_suspect": {
+      "n": 5038,
+      "temperature": 3.4827,
+      "accuracy": 0.9978,
+      "ece": 0.0004,
+      "brier": 0.0044
+    },
+    "fan_action": {
+      "n": 5038,
+      "temperature": 1.1149,
+      "accuracy": 1.0,
+      "ece": 0.062,
+      "brier": 0.0163
+    },
+    "heater_action": {
+      "n": 5038,
+      "temperature": 1.0214,
+      "accuracy": 1.0,
+      "ece": 0.0094,
+      "brier": 0.0052
+    },
+    "humidifier_action": {
+      "n": 5038,
+      "temperature": 1.0948,
+      "accuracy": 0.9998,
+      "ece": 0.0074,
+      "brier": 0.0051
+    },
+    "irrigate_now": {
+      "n": 5038,
+      "temperature": 0.9685,
+      "accuracy": 1.0,
+      "ece": 0.0148,
+      "brier": 0.0001
+    },
+    "light_action": {
+      "n": 5038,
+      "temperature": 0.8588,
+      "accuracy": 1.0,
+      "ece": 0.0051,
+      "brier": 0.0029
+    },
+    "plant_stress": {
+      "n": 5038,
+      "temperature": 0.4912,
+      "accuracy": 1.0,
+      "ece": 0.0619,
+      "brier": 0.0038
+    }
+  },
+  "notes": ""
+}

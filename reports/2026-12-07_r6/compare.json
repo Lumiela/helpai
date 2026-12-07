@@ -1,0 +1,54 @@
+{
+  "rows_compared": 5038,
+  "questions": {
+    "fan_action": {
+      "n": 5038,
+      "top1_same": 5038,
+      "abs_diff_max": 0.2587,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 0.00017
+    },
+    "light_action": {
+      "n": 5038,
+      "top1_same": 5038,
+      "abs_diff_max": 0.0005,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 3e-05
+    },
+    "irrigate_now": {
+      "n": 5038,
+      "top1_same": 5038,
+      "abs_diff_max": 0.0032,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 5e-05
+    },
+    "plant_stress": {
+      "n": 5038,
+      "top1_same": 5038,
+      "abs_diff_max": 0.11111,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 0.0001
+    },
+    "data_suspect": {
+      "n": 5038,
+      "top1_same": 5038,
+      "abs_diff_max": 0.0,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 0.0
+    },
+    "heater_action": {
+      "n": 5038,
+      "top1_same": 5038,
+      "abs_diff_max": 0.0014,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 3e-05
+    },
+    "humidifier_action": {
+      "n": 5038,
+      "top1_same": 5038,
+      "abs_diff_max": 0.0034,
+      "top1_agreement": 1.0,
+      "mean_max_abs_diff": 1e-05
+    }
+  }
+}

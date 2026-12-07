@@ -1,0 +1,113 @@
+{
+  "preds": "F:\\helpai-train\\helpai-decision\\runs\\2026-12-07_r6\\pred_test_fp16.jsonl",
+  "thresholds": {
+    "accuracy_min": 0.9,
+    "ece_max": 0.1
+  },
+  "questions": {
+    "data_suspect": {
+      "n": 5038,
+      "temperature": 3.4827,
+      "accuracy": 0.9978,
+      "ece": 0.0004,
+      "brier": 0.0044,
+      "mean_confidence": 0.9974,
+      "confusion": {
+        "false->false": 3910,
+        "false->true": 1,
+        "true->false": 10,
+        "true->true": 1117
+      },
+      "pass": true
+    },
+    "fan_action": {
+      "n": 5038,
+      "temperature": 1.1149,
+      "accuracy": 1.0,
+      "ece": 0.062,
+      "brier": 0.0163,
+      "mean_confidence": 0.938,
+      "confusion": {
+        "down->down": 745,
+        "hold->hold": 1999,
+        "off->off": 840,
+        "up->up": 1454
+      },
+      "pass": true
+    },
+    "heater_action": {
+      "n": 5038,
+      "temperature": 1.0214,
+      "accuracy": 1.0,
+      "ece": 0.0094,
+      "brier": 0.0052,
+      "mean_confidence": 0.9906,
+      "confusion": {
+        "down->down": 82,
+        "hold->hold": 4294,
+        "off->off": 272,
+        "up->up": 390
+      },
+      "pass": true
+    },
+    "humidifier_action": {
+      "n": 5038,
+      "temperature": 1.0948,
+      "accuracy": 0.9998,
+      "ece": 0.0074,
+      "brier": 0.0051,
+      "mean_confidence": 0.9926,
+      "confusion": {
+        "hold->hold": 4605,
+        "off->off": 263,
+        "on->hold": 1,
+        "on->on": 169
+      },
+      "pass": true
+    },
+    "irrigate_now": {
+      "n": 5038,
+      "temperature": 0.9685,
+      "accuracy": 1.0,
+      "ece": 0.0148,
+      "brier": 0.0001,
+      "mean_confidence": 0.9852,
+      "confusion": {
+        "false->false": 3869,
+        "true->true": 1169
+      },
+      "pass": true
+    },
+    "light_action": {
+      "n": 5038,
+      "temperature": 0.8588,
+      "accuracy": 1.0,
+      "ece": 0.0051,
+      "brier": 0.0029,
+      "mean_confidence": 0.9949,
+      "confusion": {
+        "decrease->decrease": 685,
+        "hold->hold": 1178,
+        "increase->increase": 2237,
+        "off->off": 938
+      },
+      "pass": true
+    },
+    "plant_stress": {
+      "n": 5038,
+      "temperature": 0.4912,
+      "accuracy": 1.0,
+      "ece": 0.0619,
+      "brier": 0.0038,
+      "mean_confidence": 0.9381,
+      "confusion": {
+        "mild->mild": 1364,
+        "moderate->moderate": 1257,
+        "none->none": 1533,
+        "severe->severe": 884
+      },
+      "pass": true
+    }
+  },
+  "all_pass": true
+}

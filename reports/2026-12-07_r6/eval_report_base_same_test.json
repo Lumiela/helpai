@@ -1,0 +1,128 @@
+{
+  "preds": "F:\\helpai-train\\helpai-decision\\runs\\2026-12-07_r6\\pred_test_base_fp16.jsonl",
+  "thresholds": {
+    "accuracy_min": 0.9,
+    "ece_max": 0.1
+  },
+  "questions": {
+    "data_suspect": {
+      "n": 5038,
+      "temperature": 0.8126,
+      "accuracy": 0.9982,
+      "ece": 0.0004,
+      "brier": 0.0035,
+      "mean_confidence": 0.9978,
+      "confusion": {
+        "false->false": 3911,
+        "true->false": 9,
+        "true->true": 1118
+      },
+      "pass": true
+    },
+    "fan_action": {
+      "n": 5038,
+      "temperature": 1.0843,
+      "accuracy": 0.7709,
+      "ece": 0.1727,
+      "brier": 0.3604,
+      "mean_confidence": 0.9332,
+      "confusion": {
+        "down->down": 160,
+        "down->hold": 414,
+        "down->off": 23,
+        "down->up": 148,
+        "hold->hold": 1589,
+        "hold->up": 410,
+        "off->hold": 35,
+        "off->off": 681,
+        "off->up": 124,
+        "up->up": 1454
+      },
+      "pass": false
+    },
+    "heater_action": {
+      "n": 5038,
+      "temperature": 0.9168,
+      "accuracy": 0.9726,
+      "ece": 0.0152,
+      "brier": 0.0531,
+      "mean_confidence": 0.9821,
+      "confusion": {
+        "down->down": 72,
+        "down->hold": 10,
+        "hold->down": 12,
+        "hold->hold": 4279,
+        "hold->off": 2,
+        "hold->up": 1,
+        "off->down": 16,
+        "off->hold": 66,
+        "off->off": 190,
+        "up->hold": 31,
+        "up->up": 359
+      },
+      "pass": true
+    },
+    "humidifier_action": {
+      "n": 5038,
+      "temperature": 0.851,
+      "accuracy": 1.0,
+      "ece": 0.0115,
+      "brier": 0.0094,
+      "mean_confidence": 0.9885,
+      "confusion": {
+        "hold->hold": 4605,
+        "off->off": 263,
+        "on->on": 170
+      },
+      "pass": true
+    },
+    "irrigate_now": {
+      "n": 5038,
+      "temperature": 0.25,
+      "accuracy": 1.0,
+      "ece": 0.0151,
+      "brier": 0.0,
+      "mean_confidence": 0.9849,
+      "confusion": {
+        "false->false": 3869,
+        "true->true": 1169
+      },
+      "pass": true
+    },
+    "light_action": {
+      "n": 5038,
+      "temperature": 0.9454,
+      "accuracy": 0.9059,
+      "ece": 0.0732,
+      "brier": 0.1689,
+      "mean_confidence": 0.9673,
+      "confusion": {
+        "decrease->decrease": 685,
+        "hold->hold": 1178,
+        "increase->hold": 474,
+        "increase->increase": 1763,
+        "off->off": 938
+      },
+      "pass": true
+    },
+    "plant_stress": {
+      "n": 5038,
+      "temperature": 0.6829,
+      "accuracy": 0.9809,
+      "ece": 0.0797,
+      "brier": 0.0403,
+      "mean_confidence": 0.9305,
+      "confusion": {
+        "mild->mild": 1360,
+        "mild->none": 4,
+        "moderate->moderate": 1257,
+        "none->mild": 91,
+        "none->moderate": 1,
+        "none->none": 1441,
+        "severe->severe": 884
+      },
+      "pass": true
+    }
+  },
+  "all_pass": false
+}
