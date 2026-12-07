@@ -62,9 +62,15 @@ class Reader:
             self.stats["bad_lines"] += 1
             return
         m = rec.get("model") if isinstance(rec.get("model"), dict) else {}
+        # 0.9.30: 히터 답의 선택지(수집기 calibrated · raw 확률 칸의 열쇠) — 4 선택지(off · down · hold · up)면 질문 판 6
+        probs = m.get("calibrated") if isinstance(m.get("calibrated"), dict) else m.get("raw")
+        choices = {q: sorted(p) for q, p in (probs or {}).items()
+                   if q in ("heater_action", "humidifier_action") and isinstance(p, dict)} if isinstance(probs, dict) else {}
+        qv = rec.get("questions_version", m.get("questions_version"))
         self._latest[sn] = {"t": t, "skipped": rec.get("skipped"), "error": m.get("error"),
                             "model_skipped": m.get("skipped"), "mismatch": m.get("mismatch") or [],
-                            "revision": m.get("revision"), "top": m.get("top"), "confidence": m.get("confidence")}
+                            "revision": m.get("revision"), "top": m.get("top"), "confidence": m.get("confidence"),
+                            "choices": choices, "questions_version": qv}
 
     def poll(self, now: Optional[float] = None):
         now = now or time.time()
@@ -134,7 +140,8 @@ class Reader:
             return None, "Laya 답 형식 이상"
         return {"t": r["t"], "age": round(age, 1), "revision": r["revision"],
                 "top": {q: top.get(q) for q in QUESTIONS},
-                "confidence": {q: conf.get(q) for q in QUESTIONS}}, None
+                "confidence": {q: conf.get(q) for q in QUESTIONS},
+                "choices": r.get("choices") or {}, "questions_version": r.get("questions_version")}, None
 
 
 _reader = Reader()

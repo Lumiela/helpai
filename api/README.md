@@ -561,3 +561,17 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거�
 - 12-07 01:27 · 01:47 · 02:14: 히터가 10 분 한도로 2 분 쉬면 온도 < 최저(22 ℃) → '온도 낮음 → 팬 0'(규칙 · Laya r3 '끔' 확신 0.94) → 5 분에 습도 74 → 79 %. 습기를 빼는 장치는 배기팬뿐.
 - `app/autoctl.py`: `AUTO_FAN_HUMID_FLOOR`(기본 1, 0 이면 0.9.28). 습도 > 그때 최대면 배기팬을 33 % 아래로 두지 않는다 — '온도 낮음 → 0' · Laya '끔' · '내림' 보다 먼저. Laya 답을 덮으면 출처 `rules`, `laya.fan_floor` 에 남김. 데이터 이상(laya-hold) · 온습도 값 없음일 때는 그대로 출력 유지. 규칙 문장 "배기팬: 습도 N % > 최대 M % — 33 % 아래로 안 내림 (원래 이유 대신)".
 - 시험 `tests/test_autoctl_fanfloor.py` 6개. `tests/test_autoctl.py` 의 '온도 낮음 + 습도 높음 → 0' 줄을 하한 33 % 로 바꿈.
+
+## 0.9.30 (2026-12-07, 집 PC helpai-decision 세션 / Opus 5.5) — 히터 PWM 계단 (기본 꺼짐)
+
+- 사용자: "백엔드가 히터를 10 % 단위 PWM 계단으로 제어, 결정 모델 Laya 는 방향(off · down · hold · up)만 배움". 사양 helpai-decision docs/19 v1, 사례 `tests/data/heater_pwm_v1.json`(= helpai-decision `configs/golden/heater_pwm_v1.json`, Laya r6 정답 시험과 같은 파일).
+- 12-07 운영: 히터가 시간당 45 분 한도에 걸려 15 분씩 꺼지고 그 사이 온도 < 22 ℃ → 배기팬 0 ↔ 33 % (0.9.29 435 분 중 22 ℃ 아래 62 %).
+- `app/autoctl.py`: 스위치 `HEATER_PWM`(**기본 0 = 0.9.29 와 같음** — 켬 `AUTO_HEATER_ON_PCT` · 끔 0). 1 이면:
+  - 방향(docs/19 §2, Laya r6 정답과 같음): 기준 온도 sp = 0.9.29 히터 끄는 점(기본 최저 + 1 · 제습 min(최저 + 3, 최대 − 1) · 목표 min(목표, 28 − 1) 중 가장 높은 것), 예측 p = 온도 + 10 분 변화(`_remember_temp` 기록, 없으면 0). 히터 칸 없음 → 유지 / 온도 불가 · 문 열림(`door_open`) · 데이터 이상 · 야간 꺼 둠 · 온도 ≥ 28 · 온도 ≥ sp + 1 → 끔 / p > sp + 0.3 → 내림 / p < sp − 0.3 → 올림(100 이면 유지) / 그 밖 유지. duty 0 이면 끔 · 내림 대신 유지. 비교는 소수 둘째 자리 반올림 값끼리, 경계값은 유지.
+  - 칸 · 한도(코드만, 환경 변수 — 바꿔도 다시 학습 없음): `HEATER_PWM_STEP` 10 · `HEATER_PWM_START` 50(0 에서 올림) · `HEATER_PWM_MIN` 20(아래로 내려가면 0) · `HEATER_PWM_MAX` 100 · `HEATER_PWM_STEP_SECONDS` 120(칸 사이, 끔은 예외) · `HEATER_HOUR_MAX_SECONDS` 2700(**에너지 한도**: 지난 60 분 Σ(duty/100 × 초) ≥ 이 값이면 duty ≤ floor(2700/3600 × 100/10) × 10 = 70 %, 끄지 않음) · `HEATER_PWM_HIGH_PCT` 80 + `HEATER_RUN_MAX_SECONDS` 600(80 % 이상 10 분 → 한 칸 내림, 10 분마다 한 칸). 28 ℃ 상한 · 25 ℃ 재개, 0 ↔ > 0 뒤 최소 유지 3 분, 펌웨어가 스스로 끄면 2 분 쉼 · 재전송 안 함은 그대로. 막으면 출처 `limit`, 규칙 문장 "히터: 올림 50 → 60 % (온도 …, 10분 … → …, 기준 26 ℃(target))".
+  - Laya(`LAYA_HEATER=1`): 히터 답이 **4 선택지**(수집기 기록 `calibrated` 확률 칸의 열쇠가 off · down · hold · up, 또는 `questions_version` ≥ 6)일 때만 방향 답을 씀 — 올림 0.9 · 그 밖 0.75 문턱(아래면 규칙), 한 답으로 한 칸. 3 선택지 r5 답(on 등)은 쓰지 않음(`laya.heater.skipped`). PWM 에서는 목표 추종 · 제습의 'Laya 건너뜀'이 없음(r6 가 sp 식을 배움).
+  - 보고 duty 가 보낸 duty 와 둘 다 > 0 인데 다르면(펌웨어 보고 방식 — docs/19 F1) 경보 문장을 남기고 같은 값은 칸 사이 간격마다 한 번만 다시 보냄.
+- `app/laya.py`: 기록에서 히터 · 가습 답의 선택지(`choices`)와 `questions_version` 을 함께 읽음.
+- `/auto` 의 `state.heater` 에 `pwm` · `duty` · `sp` · `sp_mode`(base · dry · target) · `energy_s` · `d10` · `dir` · `report_mismatch`. `HEATER_PWM=0` 에서도 보여 주기만(판단 · 송신은 0.9.29 그대로).
+- 시험 `tests/test_autoctl_pwm.py` 29개(사례 28 줄 — 함수와 evaluate 둘 다 · 에너지 한도 · 칸 간격 · 고출력 연속 · 상한 이력 · 최소 유지 · 안전 끔 · 펌웨어 끔 쉼 · Laya r6/r5 · 송신 · 보고 끊김 · 0.9.29 호환). 기존 238 개는 그대로.
+- 켜기 전 확인(docs/19 §6): F1 보고 값이 duty 인지 · PWM 주기, F2 펌웨어 연속 켬 10 분 차단이 duty > 0 을 모두 켬으로 세는지. 켜기: compose 환경 변수 `HEATER_PWM=1` → api 재시작. 끄기: `HEATER_PWM=0`.

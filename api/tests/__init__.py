@@ -5,3 +5,6 @@ import os
 
 for _k in ("AUTO_TARGET_LUX", "AUTO_TARGET_HUMID", "AUTO_TARGET_TEMP"):
     os.environ.setdefault(_k, "0")
+# 0.9.30: 히터 PWM 은 기본 0. 기존 히터 시험은 0.9.29 동작(켬 100 · 끔 0)을 확인하므로 운영 환경 변수가 1 이어도 0 으로 시작한다
+# (PWM 시험 tests/test_autoctl_pwm.py 는 모듈 상수를 시험마다 켠다).
+os.environ["HEATER_PWM"] = "0"

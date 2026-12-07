@@ -70,6 +70,22 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
     laya.fan_floor 에 남김). 데이터 이상(laya-hold) · 온습도 값 없음일 때는 그대로 출력 유지.
   · 까닭: 습기를 빼는 장치는 배기팬뿐이고, 팬 0 이면 흙 · 식물의 수분으로 5 분에 습도 +5 ~ 8 %p(12-07 실측).
 
+히터 PWM 계단 (0.9.30, helpai-decision docs/19 v1, HEATER_PWM 기본 0 = 0.9.29 와 같음)
+  · 켜면 히터를 켬(100) · 끔(0) 대신 duty 0 ~ 100 % 를 10 %(HEATER_PWM_STEP) 칸으로 올리고 내린다. 0.9.29 는 시간당 45 분
+    한도에 걸려 15 분씩 꺼졌고 그 사이 온도 < 최저 → 배기팬 0 ↔ 33 % 흔들림(12-07 운영 435 분 중 22 ℃ 아래 62 %).
+  · 방향(정답 · Laya r6 가 배움, docs/19 §2): 기준 온도 sp = 지금 히터 끄는 점(기본 최저 + 1 · 제습 · 목표 중 가장 높은 것),
+    예측 p = 온도 + 10 분 변화. 온도 ≥ 28 · 온도 ≥ sp + 1 → 끔, p > sp + 0.3 → 내림, p < sp − 0.3 → 올림, 그 밖 → 유지
+    (duty 0 이면 끔 · 내림 대신 유지). 비교는 소수 둘째 자리 반올림 값끼리, 경계값은 유지.
+  · 칸 · 한도(코드만 — 정답에 없음, 막으면 출처 limit): 처음 켤 때 50 %(HEATER_PWM_START), 20 %(HEATER_PWM_MIN) 아래로 내려가면 0,
+    최대 HEATER_PWM_MAX, 칸 사이 120 초(HEATER_PWM_STEP_SECONDS, 끔은 예외), 0 ↔ > 0 뒤 최소 유지 3 분,
+    에너지 한도 — 지난 60 분 Σ(duty/100 × 초) ≥ HEATER_HOUR_MAX_SECONDS(2700)면 duty 를 70 % 이하로 묶음(끄지 않음),
+    고출력 — duty ≥ 80 %(HEATER_PWM_HIGH_PCT)가 HEATER_RUN_MAX_SECONDS(600) 이어지면 한 칸 내림(쉼 대신).
+    28 ℃ 상한 · 25 ℃ 재개, 온도 불가 · 문 열림(door_open) · 데이터 이상 · 야간 꺼 둠 · 보고 끊김 → 바로 0.
+  · Laya: LAYA_HEATER=1 이고 답이 4 선택지(off · down · hold · up = 질문 판 6)일 때만 방향 답을 쓴다(올림 0.9 · 그 밖 0.75
+    문턱, 아래면 규칙). 3 선택지 r5 답(on 등)은 쓰지 않는다(on ≠ up). 목표 추종 · 제습의 'Laya 건너뜀'은 r6 가 배웠으므로 없음.
+  · 보고 duty 가 보낸 duty 와 둘 다 > 0 인데 다르면(펌웨어 보고 방식 — docs/19 F1) 같은 값을 칸 사이 간격마다 한 번만 다시 보냄.
+  · /auto heater 에 duty · sp · sp_mode · energy_s · d10 · pwm · dir (HEATER_PWM=0 에서도 보여 주기만).
+
 자동 제어 기록 (0.9.26, 대시보드 개발자 메뉴 '자동 제어 기록')
   · 큐브마다 최근 AUTO_LOG_KEEP(기본 200)건을 메모리 고리 버퍼에: 보낸 명령(시각 · 보낸 값 sent · 출처 source ·
     규칙 문장 rules · 그때 읽은 값 readings · 결과 result)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 ·
@@ -78,6 +94,7 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
     비므로 그 앞 이력은 Supabase audit(계정 칸 "auto")에서 본다.
 """
 import asyncio
+import math
 import os
 import threading
 import time
@@ -161,6 +178,27 @@ TARGET_LUX_BAND = _env_f("AUTO_TARGET_LUX_BAND", 0.15)       # 목표의 ±15 %
 TARGET_LED_STEP = 5                                          # 범위 안 조정은 범위 밖(10 %)보다 작게
 TARGET_LED_HOLD_S = _env_f("AUTO_TARGET_LED_HOLD_SECONDS", 60)   # 범위 안 조정 뒤 조도가 자리 잡을 때까지
 
+# ── 히터 PWM 계단 (0.9.30, helpai-decision docs/19 v1) — 0 이면 0.9.29 와 같음(켬 = AUTO_HEATER_ON_PCT · 끔 = 0) ──
+HEATER_PWM = os.environ.get("HEATER_PWM", "0").strip() == "1"
+HEATER_PWM_STEP = max(1, int(_env_f("HEATER_PWM_STEP", 10)))          # 한 칸 %
+HEATER_PWM_START = int(_env_f("HEATER_PWM_START", 50))                # duty 0 에서 올림 → 이 값
+HEATER_PWM_MIN = int(_env_f("HEATER_PWM_MIN", 20))                    # 이보다 낮게 내려가면 0
+HEATER_PWM_MAX = max(0, min(100, int(_env_f("HEATER_PWM_MAX", 100))))  # 상한(히터 2 개 · 전원 정격에 따라 낮춤)
+HEATER_PWM_STEP_S = _env_f("HEATER_PWM_STEP_SECONDS", 120)           # 칸 사이 최소 간격(끔은 예외)
+HEATER_PWM_HIGH_PCT = int(_env_f("HEATER_PWM_HIGH_PCT", 80))          # 이 duty 이상이 HEATER_RUN_MAX_SECONDS 이어지면 한 칸 내림
+# 방향 문턱(docs/19 §2 — Laya r6 정답과 같아야 함. 바꾸면 v2 · 다시 학습이라 환경 변수로 두지 않는다)
+HEATER_SP_BAND = 0.3               # 유지 폭 ± ℃
+HEATER_SP_OFF = 1.0                # sp + 1 ℃ 이상이면 끔
+HEATER_D10_S = 600.0               # 예측 창 10 분
+HEATER_D10_TOL_S = 120.0           # 10 분 전 기록을 찾는 허용 오차
+HEATER_DIRS = ("off", "down", "hold", "up")
+DOOR_FIELD = "door_open"           # 텔레메트리의 문 열림 칸(수집기 DEVICE_FIELDS 와 같은 이름)
+
+
+def pwm_energy_cap() -> int:
+    """에너지 한도에 걸렸을 때 duty 상한 = floor(한도 / 3600 × 100 / 칸) × 칸 (기본 2700 → 70 %)."""
+    return max(0, int(math.floor(HEATER_HOUR_MAX_S / 3600.0 * 100.0 / HEATER_PWM_STEP + 1e-9)) * HEATER_PWM_STEP)
+
 
 class _AutoActor:
     """audit 기록 주체. 이메일 칸 "auto", 사용자 ID 없음(AC-14)."""
@@ -237,7 +275,10 @@ def new_state() -> dict:
 def new_device() -> dict:
     """히터 · 가습 한 장치의 기억. want = 자동 제어가 원하는 켬(True)/끔(False), None = 아직 모름(첫 판정에서 보고값)."""
     return {"want": None, "changed_at": 0.0, "on_at": None, "seen_on": False, "rest_until": 0.0,
-            "runs": [], "cap": False, "laya_t": None, "reported": None, "limit": None, "dry": False}
+            "runs": [], "cap": False, "laya_t": None, "reported": None, "limit": None, "dry": False,
+            # 0.9.30 PWM(히터만 씀): duty = 자동 제어가 원하는 %, segs = 지난 60 분 (시작, 끝, duty), duty_at = 마지막 칸 바꾼 시각
+            "duty": None, "duty_since": 0.0, "duty_at": 0.0, "segs": [], "high_since": None, "pwm_sent": None,
+            "sp": None, "sp_mode": None, "d10": None, "dir": None, "energy_s": None, "report_mismatch": None}
 
 
 def _excursion(st: dict, item: str, value, rng: Optional[dict], now: float):
@@ -510,8 +551,13 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
     out["readings"]["heater"] = _num(values.get("heater")) if rep_heater is not None else None
     out["readings"]["humid"] = rep_humid
     if AUTO_HEATER and rep_heater is not None:
-        on = _heater(st, st["heater"], rep_heater, t, trng, day, suspect, lay, now, out, h, hrng)
-        out["desired"]["heater"] = HEATER_ON_PCT if on else 0
+        if HEATER_PWM:                                 # 0.9.30 PWM 계단(docs/19)
+            out["desired"]["heater"] = _heater_pwm(st, st["heater"], _reported_duty(values), values.get(DOOR_FIELD) is True,
+                                                   t, trng, day, suspect, lay, now, out, h, hrng)
+        else:
+            on = _heater(st, st["heater"], rep_heater, t, trng, day, suspect, lay, now, out, h, hrng)
+            out["desired"]["heater"] = HEATER_ON_PCT if on else 0
+            _heater_note(st, st["heater"], t, trng, now)   # 보여 주기만(sp · d10 · 에너지) — 판단은 0.9.29 그대로
     if AUTO_HUMID and rep_humid is not None:
         on = _humid(st, st["humid"], rep_humid, t, h, hrng, suspect, lay, now, out)
         out["desired"]["humid"] = on
@@ -784,6 +830,266 @@ def _humid(st: dict, d: dict, rep: bool, t, h, hrng: dict, suspect: bool, lay, n
     return on
 
 
+# ══════════════════════════════════════════════ 히터 PWM 계단 (0.9.30, helpai-decision docs/19 v1)
+#
+# 판단 순서(위에서부터): 장치가 스스로 끔 → 쉼 · 0 / 안전(온도 불가 · 문 열림 · 데이터 이상 · 28 ℃ 상한 이력 · 야간 꺼 둠) → 바로 0 /
+#   방향(Laya r6 4 선택지 답, 없거나 문턱 아래면 §2 규칙) → 다음 duty(칸 · 처음 50 % · 20 % 아래면 0 · 최대) /
+#   코드 한도: 고출력 연속 → 한 칸 내림 · 에너지 한도 → 70 % 이하(이 둘은 바로) · 쉼 중 켬 막음 · 0 ↔ > 0 뒤 3 분 · 칸 사이 120 초.
+
+def heater_sp(trng: dict, dry: bool, target_on: bool):
+    """(기준 온도 sp, 'base' | 'dry' | 'target'). 0.9.29 히터 끄는 점 — 세 기준 중 가장 높은 것(같으면 앞 것)."""
+    lo = trng["min"]
+    sp, mode = lo + HEATER_OFF_ABOVE_MIN, "base"
+    if dry:
+        v = min(lo + HEATER_DRY_OFF_ABOVE_MIN, trng["max"] - 1.0)
+        if v > sp:
+            sp, mode = v, "dry"
+    if target_on:
+        tt = target_of(trng)
+        if tt is not None and min(tt, HEATER_TEMP_CAP - 1.0) > sp:
+            sp, mode = min(tt, HEATER_TEMP_CAP - 1.0), "target"
+    return round(sp, 2), mode
+
+
+def heater_direction(duty, t, d10, sp: float, unsafe: bool = False, night_off: bool = False) -> str:
+    """docs/19 §2 방향 규칙(Laya r6 정답과 같음). duty = 보고 duty(None = 보고 칸 없음), d10 None = 0.
+    unsafe = 문 열림 · 보고 끊김 · 데이터 이상. 비교는 소수 둘째 자리 반올림 값끼리, 경계값은 hold."""
+    if duty is None:
+        return "hold"
+    on = duty > 0
+    stop = "off" if on else "hold"
+    if unsafe or t is None or not (TEMP_IMPOSSIBLE[0] < t < TEMP_IMPOSSIBLE[1]):
+        return stop
+    if night_off:
+        return stop
+    tr = round(t, 2)
+    if tr >= round(HEATER_TEMP_CAP, 2) or tr >= round(sp + HEATER_SP_OFF, 2):
+        return stop
+    p = round(t + (d10 or 0.0), 2)
+    if p > round(sp + HEATER_SP_BAND, 2):
+        return "down" if on else "hold"
+    if p < round(sp - HEATER_SP_BAND, 2):
+        return "hold" if duty >= 100 else "up"
+    return "hold"
+
+
+def next_duty(duty, direction: str):
+    """방향 → 다음 duty(§3, 에너지 · 간격 한도 없을 때). 올림: 0 이면 START, 아니면 + 칸(최대까지). 내림: − 칸, MIN 아래면 0."""
+    if duty is None:
+        return None
+    duty = int(duty)
+    if direction == "off":
+        return 0
+    if direction == "up":
+        return min(HEATER_PWM_START if duty <= 0 else duty + HEATER_PWM_STEP, HEATER_PWM_MAX)
+    if direction == "down":
+        n = duty - HEATER_PWM_STEP
+        return 0 if n < HEATER_PWM_MIN else n
+    return duty
+
+
+def temp_change_10m(st: dict, t, now: float) -> Optional[float]:
+    """지금 − 10 분 전 온도(± 2 분 안 가장 가까운 기록). 없으면 None(규칙은 0 으로 봄)."""
+    if t is None:
+        return None
+    best = None
+    for ts, x in st["temp_hist"]:
+        gap = abs((now - ts) - HEATER_D10_S)
+        if gap <= HEATER_D10_TOL_S and (best is None or gap < best[0]):
+            best = (gap, x)
+    return None if best is None else round(t - best[1], 2)
+
+
+def _reported_duty(values: dict) -> Optional[int]:
+    v = values.get("heater")
+    if isinstance(v, bool):
+        return 100 if v else 0
+    x = _num(v)
+    return None if x is None else int(round(max(0.0, min(100.0, x))))
+
+
+def _energy_s(d: dict, now: float) -> float:
+    """지난 60 분 Σ(duty/100 × 초) — 자동 제어가 원한 duty 기준."""
+    lo = now - 3600
+    e = sum(du / 100.0 * max(0.0, b - max(a, lo)) for a, b, du in d["segs"])
+    if d.get("duty"):
+        e += d["duty"] / 100.0 * max(0.0, now - max(d["duty_since"], lo))
+    return e
+
+
+def _set_duty(d: dict, duty: int, now: float):
+    """duty 를 바꾸고 에너지 기록 · 켬/끔 기억(want · on_at · changed_at — 0 ↔ > 0 일 때만)을 맞춘다."""
+    duty = int(max(0, min(100, duty)))
+    cur = int(d.get("duty") or 0)
+    if duty != cur:
+        if cur > 0:
+            d["segs"].append((d["duty_since"], now, cur))
+        d["duty"], d["duty_since"], d["duty_at"] = duty, now, now
+        if duty < HEATER_PWM_HIGH_PCT:
+            d["high_since"] = None
+        elif cur < HEATER_PWM_HIGH_PCT:
+            d["high_since"] = now
+    elif d.get("duty") is None:
+        d["duty"], d["duty_since"] = duty, now
+    d["segs"] = [s for s in d["segs"] if s[1] > now - 3600]
+    _switch(d, duty > 0, now)
+
+
+def _heater_out(d: dict) -> int:
+    """보낼 히터 값(펄스 끄기 프레임 등)."""
+    if HEATER_PWM:
+        return int(d.get("duty") or 0)
+    return HEATER_ON_PCT if d["want"] else 0
+
+
+def _laya_v6(lay: dict) -> bool:
+    """히터 답이 4 선택지(off · down · hold · up = 질문 판 6)인가. 수집기 기록의 선택지 확률 칸 또는 questions_version 으로."""
+    ch = (lay.get("choices") or {}).get("heater_action")
+    if ch:
+        return set(ch) == set(HEATER_DIRS)
+    qv = lay.get("questions_version")
+    return isinstance(qv, int) and not isinstance(qv, bool) and qv >= 6
+
+
+def _heater_laya_pwm(lay, out: dict):
+    """(쓸 방향 답 또는 None, 확신). 3 선택지(r5) 답은 쓰지 않음. 스위치가 꺼져 있으면 보여 주기만."""
+    if lay is None:
+        return None, 0.0
+    ans, c = (lay["top"] or {}).get("heater_action"), _conf(lay, "heater_action")
+    if ans is None:
+        return None, 0.0
+    v6 = _laya_v6(lay)
+    thr = laya.DEVICE_ON_MIN if ans == "up" else laya.DEVICE_OFF_MIN
+    usable = v6 and ans in HEATER_DIRS and c >= thr
+    info = {"answer": ans, "confidence": c, "enabled": laya.HEATER_ENABLED, "used": bool(laya.HEATER_ENABLED and usable),
+            "pwm": True, "v6": v6}
+    if not v6:
+        info["skipped"] = "3 선택지(r5) 답 — PWM 에서는 쓰지 않음"
+    out["laya"]["heater"] = info
+    return (ans if info["used"] else None), c
+
+
+def _heater_note(st: dict, d: dict, t, trng: dict, now: float):
+    """HEATER_PWM=0 일 때 /auto 에 보여 줄 sp · d10 · 에너지(판단에는 쓰지 않음)."""
+    sp, mode = heater_sp(trng, bool(d.get("dry")), TARGET_TEMP)
+    d["sp"], d["sp_mode"], d["d10"] = sp, mode, temp_change_10m(st, t, now)
+    d["energy_s"] = round(_on_seconds_last_hour(d, now) * HEATER_ON_PCT / 100.0)
+    d["dir"] = None
+
+
+_DIR_KO = {"off": "끔", "down": "내림", "hold": "유지", "up": "올림"}
+
+
+def _heater_pwm(st: dict, d: dict, rep: Optional[int], door: bool, t, trng: dict, day: bool, suspect: bool, lay,
+                now: float, out: dict, h=None, hrng: Optional[dict] = None) -> int:
+    rep = int(rep or 0)
+    _start(d, rep > 0, now)
+    if d["duty"] is None:                              # 첫 판정 · 자동 제어를 막 켬 → 장치 보고 duty 에서 시작
+        d["duty"], d["duty_since"], d["duty_at"] = rep, now, 0.0
+        d["high_since"] = now if rep >= HEATER_PWM_HIGH_PCT else None
+    out["source"]["heater"] = "rules"
+    d["limit"], d["dir"] = None, None
+    dry = _dry_state(d, h, hrng)
+    sp, mode = heater_sp(trng, dry, TARGET_TEMP)
+    d10 = temp_change_10m(st, t, now)
+    d["sp"], d["sp_mode"], d["d10"] = sp, mode, d10
+    lans, lconf = _heater_laya_pwm(lay, out)
+    if rep > 0 and d["duty"] > 0 and rep != d["duty"] and now - d["duty_at"] >= HEATER_PWM_STEP_S:
+        d["report_mismatch"] = {"sent": d["duty"], "reported": rep}
+        out["alerts"].append("히터 보고 %d %% 가 보낸 duty %d %% 와 다름 — 펌웨어 보고 방식 확인 필요(docs/19 F1)"
+                             % (rep, d["duty"]))
+    elif rep == d["duty"]:
+        d["report_mismatch"] = None
+
+    def done(duty_now: int) -> int:
+        d["energy_s"] = round(_energy_s(d, now))
+        return duty_now
+
+    if _device_off_itself(d, rep > 0, HEATER_REST_S, now, out, "heater", "히터"):
+        _set_duty(d, 0, now)
+        d["dir"] = "off"                               # 보고가 0 이 되기 전엔 켜져 있었음
+        return done(0)
+    if t is not None and t >= HEATER_TEMP_CAP:
+        d["cap"] = True
+    elif d["cap"] and t is not None and t < HEATER_TEMP_RESUME:
+        d["cap"] = False
+    safety = None
+    if t is None or not (TEMP_IMPOSSIBLE[0] < t < TEMP_IMPOSSIBLE[1]):
+        safety = ("온도를 믿을 수 없음", "rules")
+    elif door:
+        safety = ("문 열림", "limit")
+    elif suspect:
+        safety = ("Laya 데이터 이상", "limit")
+    elif d["cap"]:
+        safety = ("온도 상한 %g ℃ (%g ℃ 아래로 내려오면 다시)" % (HEATER_TEMP_CAP, HEATER_TEMP_RESUME), "limit")
+    elif not day and not HEATER_NIGHT:
+        safety = ("야간 가동 꺼 둠(HEATER_NIGHT=0)", "limit")
+    if safety:
+        was = int(d["duty"] or 0)
+        _force_off(d, safety[0], safety[1], now, out, "heater", "히터")
+        _set_duty(d, 0, now)
+        d["limit"], d["dir"] = safety[0], ("off" if was > 0 else "hold")   # §2: duty 0 이면 hold
+        return done(0)
+
+    cur = int(d["duty"])
+    rule_dir = heater_direction(cur, t, d10, sp)
+    dirn = rule_dir
+    if lans is not None:
+        out["source"]["heater"] = "laya"
+        dirn = lans
+        if lans in ("up", "down") and d["laya_t"] == lay["t"]:
+            dirn = "hold"                              # 이 답으로 이미 한 칸 바꿈
+    d["dir"] = dirn
+    nxt = next_duty(cur, dirn)
+    p = round(t + (d10 or 0.0), 2)
+    basis = "온도 %g, 10분 %+g → %g, 기준 %g ℃(%s)" % (t, d10 or 0.0, p, sp, mode)
+    if lans is not None:
+        basis = "Laya %s (확신 %.2f) — %s" % (_DIR_KO[lans], lconf, basis)
+    limit, forced = None, False
+    # 코드 한도 1: 고출력 연속 → 한 칸 내림(쉼 대신, 바로)
+    if (cur >= HEATER_PWM_HIGH_PCT and d["high_since"] is not None
+            and now - d["high_since"] >= HEATER_RUN_MAX_S and nxt > cur - HEATER_PWM_STEP):
+        nxt, forced = cur - HEATER_PWM_STEP, True
+        limit = "%d %% 이상 %d분 이어짐 → 한 칸 내림" % (HEATER_PWM_HIGH_PCT, HEATER_RUN_MAX_S // 60)
+    # 코드 한도 2: 에너지 한도 → duty 상한(끄지 않음). 지금 duty 가 넘으면 바로 내림
+    energy = _energy_s(d, now)
+    if energy >= HEATER_HOUR_MAX_S:
+        ecap = pwm_energy_cap()
+        if nxt > ecap:
+            forced = forced or cur > ecap
+            nxt = ecap
+            limit = "지난 60분 에너지 %d초 ≥ %d초 → %d %% 이하" % (energy, HEATER_HOUR_MAX_S, ecap)
+    if nxt != cur and not forced:
+        if cur == 0 and nxt > 0 and now < d["rest_until"]:
+            limit, nxt = "쉼 중(%d초 남음)" % int(d["rest_until"] - now), cur
+        elif (cur == 0) != (nxt == 0) and d["changed_at"] and now - d["changed_at"] < DEVICE_HOLD_S:
+            limit, nxt = "켬 · 끔 뒤 최소 유지(%d초 남음)" % int(DEVICE_HOLD_S - (now - d["changed_at"])), cur
+        elif dirn != "off" and d["duty_at"] and now - d["duty_at"] < HEATER_PWM_STEP_S:
+            limit, nxt = "칸 사이 %d초(%d초 남음)" % (HEATER_PWM_STEP_S, int(HEATER_PWM_STEP_S - (now - d["duty_at"]))), cur
+    if nxt != cur:
+        out["rules"].append("히터: %s %d → %d %% (%s)%s" % (_DIR_KO.get(dirn, dirn) if not forced else "내림", cur, nxt,
+                                                          basis, " — " + limit if limit else ""))
+        if forced:
+            out["source"]["heater"] = "limit"
+        _set_duty(d, nxt, now)
+        if forced and nxt >= HEATER_PWM_HIGH_PCT:
+            d["high_since"] = now                      # 고출력 한도는 10 분에 한 칸씩
+        if lans is not None and not forced:
+            d["laya_t"] = lay["t"]
+    elif limit and dirn != "hold":
+        out["rules"].append("히터: %s 원하지만 %s — %d %% 유지 (%s)" % (_DIR_KO.get(dirn, dirn), limit, cur, basis))
+    d["limit"] = limit
+    return done(int(d["duty"]))
+
+
+def heater_view(d: dict, now: float) -> dict:
+    """0.9.30 /auto heater 에 더하는 값."""
+    duty = d.get("duty") if HEATER_PWM else (None if d["want"] is None else (HEATER_ON_PCT if d["want"] else 0))
+    return {"pwm": HEATER_PWM, "duty": duty, "sp": d.get("sp"), "sp_mode": d.get("sp_mode"),
+            "energy_s": d.get("energy_s"), "d10": d.get("d10"), "dir": d.get("dir"),
+            "report_mismatch": d.get("report_mismatch")}
+
+
 def device_view(d: dict, now: float) -> dict:
     return {"want": d["want"], "reported": d["reported"], "on_at": d["on_at"],
             "rest_until": d["rest_until"] if d["rest_until"] > now else None,
@@ -897,6 +1203,8 @@ def view(sn: str) -> Optional[dict]:
                             "last_eval", "last_action", "pump_count", "pump_last_at", "laya", "source", "stale_off_at")}
     now = time.time()
     v["heater"] = device_view(st["heater"], now) if st["heater"]["reported"] is not None else None   # 0.9.23
+    if v["heater"] is not None:
+        v["heater"].update(heater_view(st["heater"], now))   # 0.9.30 duty · sp · sp_mode · energy_s · d10
     v["humid"] = device_view(st["humid"], now) if st["humid"]["reported"] is not None else None
     v["desired"] = st.get("desired")      # 0.9.26 마지막 판정이 원한 출력(판단 안 했으면 None)
     v["readings"] = st.get("readings")    # 0.9.26 그 판정이 읽은 값(장치 보고값 포함)
@@ -956,7 +1264,7 @@ async def _pulse_off(iid: str, sn: str, started_at: float):
         # 0.9.23: 히터 · 가습은 자동 제어가 원하는 값으로(빠지면 _send_control 이 마지막 보고값을 채워, 방금 보낸 끔을
         # 아직 보고가 따라오지 않은 사이에 되돌릴 수 있다)
         if st["heater"]["want"] is not None and st["heater"]["reported"] is not None:
-            body["heater"] = HEATER_ON_PCT if st["heater"]["want"] else 0
+            body["heater"] = _heater_out(st["heater"])     # 0.9.30: PWM 이면 원하는 duty
         if st["humid"]["want"] is not None and st["humid"]["reported"] is not None:
             body["humid"] = bool(st["humid"]["want"])
         res = {"phase": st.get("phase"), "rules": ["급수: 펄스 끝"], "readings": {}, "ranges": {}}
@@ -985,10 +1293,20 @@ def _stale_off_body(st: dict, values: Optional[dict], now: float) -> dict:
         rep = _reported_on(values, key) if values else None
         if on and (rep or d["reported"] or d["want"]):
             body[key] = 0 if key == "heater" else False
-            if d["want"]:
+            if key == "heater" and HEATER_PWM:
+                _set_duty(d, 0, now)                   # 0.9.30: duty · 에너지 기록도 0 으로
+            elif d["want"]:
                 _switch(d, False, now)
             d["limit"] = "보고 끊김"
     return body
+
+
+def _pwm_resend_hold(d: dict, want: int, readings: dict, now: float) -> bool:
+    """보낸 duty 와 보고 값이 둘 다 > 0 인데 다르면(펌웨어가 duty 를 다르게 보고 — docs/19 F1) 같은 값을
+    HEATER_PWM_STEP_SECONDS 안에 다시 보내지 않는다(15 초마다 재전송 · audit 기록이 쌓이지 않게)."""
+    rep, sent = _num(readings.get("heater")), d.get("pwm_sent")
+    return bool(want > 0 and rep is not None and rep > 0 and sent and sent[0] == want
+                and now - sent[1] < HEATER_PWM_STEP_S)
 
 
 def tick(now: Optional[float] = None) -> List[asyncio.Task]:
@@ -1046,7 +1364,13 @@ def tick(now: Optional[float] = None) -> List[asyncio.Task]:
         if (st["last_result"] == "ok" and st["last_sent"] is not None and now - st["last_sent_at"] < APPLY_GRACE_S
                 and all(st["last_sent"].get(k) == v for k, v in body.items())):
             continue                                   # 방금 보낸 값이 아직 텔레메트리에 안 나타남
+        if HEATER_PWM and "heater" in body and _pwm_resend_hold(st["heater"], body["heater"], res["readings"], now):
+            body.pop("heater")                         # 0.9.30: 보고 duty 가 달라도 같은 값은 칸 사이 간격마다 한 번만
+            if not body:
+                continue
         full = dict(res["desired"])                    # 펌프를 포함한 세 출력을 모두 직접 채운다(§6.3)
+        if HEATER_PWM and "heater" in full:
+            st["heater"]["pwm_sent"] = (full["heater"], now)
         tasks.append(asyncio.get_running_loop().create_task(_send(iid, sn, st, full, res, res["pump_start"], now)))
     return tasks
 
