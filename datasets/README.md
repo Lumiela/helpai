@@ -4,7 +4,7 @@
 여기가 git 안의 유일한 사본이다. 폴더 이름은 `runs/` · `reports/` · `logs/train_<회차>.log` 의 회차 이름과 같다.
 
 - 압축: gzip -9, 파일 이름·시각 없이 → 같은 원본이면 같은 바이트
-- `MANIFEST.json`: 파일마다 원본 경로 · 줄 수 · 원본 바이트 · 원본 sha256 · 압축 바이트 · 압축 sha256
+- `MANIFEST.json`: 파일마다 원본 경로 · 줄 수 · 원본 바이트 · 원본 sha256 · 압축 바이트 · 압축 sha256 · `stored`(`gzip` = 여기서 압축 → 풀어서 원본, `copy` = 원본이 이미 `.gz` 라 그대로 둠)
 - `SHA256SUMS`: 원본 sha256 (`data/` 기준 경로). 풀어 둔 뒤 `helpai-decision` 에서 `sha256sum -c datasets/SHA256SUMS`
 - `<회차>/dataset_info.json`: 데이터셋을 만들 때 나온 통계·라벨 분포 그대로 (`reports/<회차>/` 의 것과 같다)
 - 행 하나 = `*.jsonl` 의 학습 예 (`state` 문장 + 질문별 정답), 같은 줄 번호의 `*.meta.jsonl` = 그 행의 출처(합성 · 리플레이, 시나리오, 원래 스냅숏)
@@ -39,7 +39,24 @@
 | `check_1day_20261128.csv` | 1,441 | CUBE001 하루 (11-28) | 내보내기 점검 |
 
 - 압축 9.4 MB → 0.9 MB. 시각은 UTC, 센서 값만 있다(토큰 · 주소 없음).
-- r1 ~ r3 은 합성 행만이라 원천이 필요 없다. `data/hw/`(12-06 이후 운영 DB · 전력 덤프)는 데이터셋에 들어가지 않아 여기 없다.
+- r1 ~ r3 은 합성 행만이라 원천이 필요 없다.
+
+## 운영 DB · 재생 결과 — `hw/` (원래 자리 `data/hw/`, 학습 데이터셋에는 안 들어감)
+
+r5 히터 · 가습 실측 재생(`reports/2026-12-06_hw/`)과 히터 · 가습 운영 확인에 쓴 서버 DB 덤프와 분마다 결과. `scripts/hw_replay.py` · `scripts/hw_switch_gate.py` 의 입력 · 출력.
+
+| 파일 | 저장 | 줄 | 내용 |
+|---|---|---|---|
+| `db_1130_1206.csv.gz` | copy | 194,257 | InfluxDB CUBE001 1 분 집계(긴 형식 time · agg · field · value), 11-29 22:00 ~ 12-07 00:00 KST — `hw_replay.py run --db` |
+| `db_1206_1207.csv.gz` | copy | 29,121 | 같은 형식, 12-06 18:00 KST 부터 (12-07 12:54 에 받음) |
+| `power_1206_1207.csv.gz` | copy | 20,209 | 장치별 전력 1 분 max, 같은 기간 |
+| `replay_1130_1206_rows.jsonl.gz` | gzip | 8,963 | 위 DB 전체 재생의 분마다 규칙 · r5 답 (`--rows`) |
+| `replay_full.log.gz` | gzip | – | 그 재생 진행 기록 |
+| `seg_gpu.json.gz` · `seg_gpu_rows.jsonl.gz` | gzip | 28 | 12-06 28 분 구간, r5 묶음 CUDA |
+| `seg_ort116.log.gz` · `seg_ort116_rows.jsonl.gz` | gzip | 28 | 같은 구간, onnxruntime 1.16 CPU |
+
+- 원본 10.2 MB → 1.1 MB (`.csv.gz` 세 개는 이미 압축이라 그대로). 시각 · 센서 · 전력 값과 모델 답뿐, 토큰 · 주소 없음.
+- `data/hw/` 는 운영 확인이 이어지며 파일이 늘 수 있다. 여기는 12-07 13:56 의 사본.
 
 ## 풀기
 
@@ -51,6 +68,10 @@ cp datasets/2026-12-04_r5/dataset_info.json data/dataset_r5/
 # 원천 (r4 ~ r6 을 다시 만들거나 실데이터 평가할 때)
 mkdir -p data/raw
 for f in datasets/raw/*.gz; do gzip -dc "$f" > "data/raw/$(basename "$f" .gz)"; done
+# 운영 DB · 재생 결과 — .csv.gz 는 원래도 gzip 이라 그대로 복사, 나머지는 푼다
+mkdir -p data/hw
+cp datasets/hw/*.csv.gz data/hw/
+for f in datasets/hw/*.gz; do case "$f" in *.csv.gz) ;; *) gzip -dc "$f" > "data/hw/$(basename "$f" .gz)";; esac; done
 sha256sum -c datasets/SHA256SUMS --ignore-missing
 ```
 
