@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import type { ActuatorState, ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type AutoView, type CropProfile, type ReportJob } from '../lib/backend';
-import { autoLine, heatHumidParts, heatHumidValue, heaterInfo, humidInfo, type DeviceInfo } from '../lib/heatInfo';
+import { autoLine, heatHumidParts, heaterInfo, humidInfo, type DeviceInfo } from '../lib/heatInfo';
 import { fanWord, TERMS } from '../lib/terms';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
@@ -738,7 +738,7 @@ const StatusCard: React.FC<{
         : lv(m.temp) === 'low' && a.heaterSupported && (a.heaterPower ?? 0) === 0 ? { say: '가열로 온도를 올릴 수 있어요.', label: '가열 조절 열기', run: onHeat }
           : lv(m.light) === 'low' && led < 100 ? { say: '조명을 밝히면 빛이 늘어요.', label: '조명 100%', run: () => send('led', 100, { ledGrowLight: true, ledIntensity: 100 }) }
             : null;
-  const hh = heatHumidValue(a);
+  const heatPct = Math.round(a.heaterPower ?? 0);
   const pct = (v: number) => `${(Math.min(14, Math.max(0, v)) / 14) * 100}%`;
   return (
     <section className="dk-card dk-status" aria-labelledby="dk-status-title">
@@ -773,10 +773,17 @@ const StatusCard: React.FC<{
           <small>물 주기</small>
           <b>{!live ? '—' : a.irrigationPump ? '물 주는 중' : '대기'}</b>
         </div>
-        {hh !== null && (
-          <div className={`dk-tile ${live && ((a.heaterPower ?? 0) > 0 || a.humidOn) ? 'is-active' : ''}`}>
-            <small>가열 · 가습</small>
-            <b>{live ? hh : '—'}</b>
+        {/* 2026-12-07 사용자: '가열 · 가습' 한 칸을 둘로 나눔. 값 · 보이는 조건(장치가 보고하는 큐브만)은 예전 칸과 같다 */}
+        {a.heaterSupported && (
+          <div className={`dk-tile ${live && heatPct > 0 ? 'is-active' : ''}`}>
+            <small>{TERMS.heat}</small>
+            <b>{!live ? '—' : heatPct > 0 ? `${heatPct}%` : '끔'}</b>
+          </div>
+        )}
+        {a.humidSupported && (
+          <div className={`dk-tile ${live && a.humidOn ? 'is-active' : ''}`}>
+            <small>{TERMS.humid}</small>
+            <b>{!live ? '—' : a.humidOn ? '켜짐' : '끔'}</b>
           </div>
         )}
         {phV !== null && (
