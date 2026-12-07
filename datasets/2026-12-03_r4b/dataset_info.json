@@ -1,0 +1,101 @@
+{
+  "feature_version": 5,
+  "questions_sha256": "7949aa4c0276a64a367d3d1c7fb176437cff187b99919676b1848a4f8a5bc973",
+  "stats": {
+    "rows_synth": 30500,
+    "replay_excluded": 1508,
+    "replay_soil_stuck": 2478,
+    "replay_soil_low": 16,
+    "rows_replay": 3834,
+    "replay_counterfactual": 1839,
+    "split_train": 27733,
+    "split_val": 3236,
+    "split_test": 3365
+  },
+  "label_balance": {
+    "test": {
+      "fan_action": {
+        "up": 759,
+        "hold": 1427,
+        "off": 714,
+        "down": 465
+      },
+      "light_action": {
+        "off": 610,
+        "hold": 1382,
+        "increase": 1176,
+        "decrease": 197
+      },
+      "irrigate_now": {
+        "false": 2562,
+        "true": 803
+      },
+      "plant_stress": {
+        "severe": 805,
+        "moderate": 924,
+        "mild": 805,
+        "none": 831
+      },
+      "data_suspect": {
+        "false": 2366,
+        "true": 999
+      }
+    },
+    "train": {
+      "fan_action": {
+        "up": 5871,
+        "down": 3551,
+        "hold": 12712,
+        "off": 5599
+      },
+      "light_action": {
+        "off": 4948,
+        "decrease": 1674,
+        "increase": 9272,
+        "hold": 11839
+      },
+      "irrigate_now": {
+        "false": 21995,
+        "true": 5738
+      },
+      "plant_stress": {
+        "mild": 7448,
+        "moderate": 8263,
+        "severe": 6624,
+        "none": 5398
+      },
+      "data_suspect": {
+        "false": 19408,
+        "true": 8325
+      }
+    },
+    "val": {
+      "fan_action": {
+        "off": 668,
+        "up": 701,
+        "hold": 1407,
+        "down": 460
+      },
+      "light_action": {
+        "off": 624,
+        "increase": 1052,
+        "hold": 1346,
+        "decrease": 214
+      },
+      "irrigate_now": {
+        "false": 2621,
+        "true": 615
+      },
+      "plant_stress": {
+        "moderate": 921,
+        "mild": 793,
+        "none": 673,
+        "severe": 849
+      },
+      "data_suspect": {
+        "true": 1027,
+        "false": 2209
+      }
+    }
+  }
+}

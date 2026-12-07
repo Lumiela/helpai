@@ -1,0 +1,54 @@
+# r6 데이터셋 (docs/18 · docs/19, docs/11 E9-B3) — python -m helpai_decide dataset build --config configs/dataset_r6.yaml --out data/dataset_r6
+# r5 (configs/dataset_r5.yaml) 와 같은 행 + 목표 추종 블록 target_n (seed + 7) · 히터 PWM 블록 heater_pwm_n (seed + 8).
+# 정답은 모든 행을 새 교사(api 0.9.29 + docs/19 §2)로 다시 매긴다 — 범위 안 배기팬 · LED · 가습이 목표 기준으로 바뀐다.
+# r5 의 climate_n 8,000 → 6,000 (히터는 heater_pwm_n 이 맡는다). 학습 시간 어림: train 행 r5 × 1.17, 문장 길이 × 1.1 → 11 ~ 13 h.
+# FEATURE_VERSION 7 · 질문 판 6. 실제 토큰은 어림(state_text_len)의 약 1.28 배, 합성 최대 약 370 (max_len 1024).
+val_frac: 0.1
+test_frac: 0.1
+state_token_budget: 320            # r6 문장이 길어짐 — 어림 300 넘는 행이 1 만 행에 1 개꼴
+
+synth:
+  enabled: true
+  n: 20000
+  seed: 20261127
+  edge_frac: 0.6
+  anomaly_rate: 0.15
+  missing_rate: 0.03
+  night_frac: 0.2
+  comfort_frac: 0.15
+  midnight_frac: 0.04
+  year: 2026
+  boundary_led_lux_n: 2000     # r2
+  temp_fault_n: 3000           # r3
+  range_mix_n: 2500            # r4 C3d 범위 섞기 (seed + 3)
+  sensor_fault_n: 2000         # r4 C3c 개별 센서 (seed + 4)
+  extreme_n: 1000              # r4 C3b 극단값 (seed + 5)
+  climate_n: 6000              # r5 히터 · 가습 · 문 (seed + 6) — r6 에서 8,000 → 6,000
+  target_n: 6000               # r6 목표 ± 허용폭 경계 · 습도 하한 · 제습 이력 · 가습 목표 · 스위치 끔 · 순환팬 (seed + 7)
+  heater_pwm_n: 5000           # r6 히터 duty 0 ~ 100 × sp 세 기준 × 경계 앞뒤 0.05 ℃ · 안전 줄 (seed + 8)
+
+replay:
+  enabled: true
+  zone_config: configs/replay_r4.yaml
+  subsample_min: 5
+  csv:
+    - data/raw/r4_cube001_1103_1203.csv     # scripts/export_r4.py (11-03 ~ 12-03 KST)
+  max_frac_of_synth: 0.2       # Q16
+  counterfactual:              # r4b — synth.counterfactual_soil, val · test 는 실제 그대로
+    frac: 0.6
+    seed: 20261204
+    splits: [train]
+  drop_soil_stuck_h: 6         # 토양 ≥ 99 % 6 시간 넘게 · ≤ 2 % (보정 범위 밖 / 흙에서 뺌) — DB_ANOMALY_1127-1203 §6 규칙 4
+  exclude:                     # KST [시작, 끝). 조명을 CUBE001 로 옮기기 전(11-04 전)도 뺀다 (light-check)
+    - ["2026-11-03 00:00", "2026-11-04 00:00"]
+    - ["2026-11-16 11:05", "2026-11-16 11:30"]   # 토양 재보정 (보정 B → C)
+    - ["2026-11-20 18:40", "2026-11-24 09:30"]   # 센서 0 개 · 부팅 기본값 3 일
+    - ["2026-11-25 18:35", "2026-11-26 10:00"]   # 센서 0 개
+    - ["2026-12-01 09:18", "2026-12-01 10:00"]   # 사람 개입 추정
+    - ["2026-12-01 15:24", "2026-12-01 16:44"]   # 물컵 시험
+    - ["2026-12-02 09:34", "2026-12-02 09:50"]   # 사람 개입 추정
+    - ["2026-12-02 18:30", "2026-12-02 19:00"]   # 토양 센서 뺌 (docs/09 A)
+    - ["2026-12-03 09:07", "2026-12-04 00:00"]   # 조도계 고장 · 현장 점검 → 고장 실례 평가 세트로 (docs/09 B)
+
+shadow:
+  enabled: false

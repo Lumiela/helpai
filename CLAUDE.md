@@ -15,7 +15,7 @@ git log --oneline -10
 - **교사 라벨 기준은 서버 api 의 autoctl** (docs/05). 규칙을 바꾸면 시험 → 코드 → docs/04·05 순서.
 - `features.py` 를 바꾸면 `FEATURE_VERSION` + 1, `configs/questions.yaml` 을 바꾸면 `version` + 1. 둘 다 데이터셋부터 다시.
 - 토큰·키(`INFLUX_READ_TOKEN`, `LAYA_API_KEY`, HF 토큰, Supabase refresh token·anon 키)는 환경변수나 그 장비의 파일(0600)로만. 파일·명령 인자·커밋 금지.
-- 모델·데이터·묶음(`data/ models/ runs/ bundles/`)은 git 에 넣지 않는다. 작은 결과만 `reports/<rev>/`.
+- 모델·데이터·묶음(`data/ models/ runs/ bundles/`)은 git 에 넣지 않는다. 작은 결과만 `reports/<rev>/`. 예외: 학습에 쓴 데이터셋은 회차마다 gzip 으로 `datasets/<rev>/` 에 넣는다(12-07 결정, `datasets/README.md` · MANIFEST) — 새 회차를 학습하면 같은 방식으로 더한다.
 - 문서는 한국어, 표 위주, "확인한 것 / 못 한 것" 구분. 코드와 문서가 다르면 코드가 맞다.
 - 커밋은 시험 통과 상태로, `decision_model` 브랜치에만. 진행하면 docs/06 §2 상태표·§8 결정 기록을 같이 고친다.
 
