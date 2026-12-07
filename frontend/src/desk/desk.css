@@ -1087,7 +1087,8 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 
 /* ---------- 2026-12-07(E3) 조작 화면: 오른쪽 서랍 → 메인 영역 페이지(…/control) ---------- */
 .dk-main.is-control { display: block; overflow-y: auto; scrollbar-width: thin; }
-.dk-ctlpage { display: flex; flex-direction: column; gap: 12px; max-width: 1180px; }
+/* 2026-12-07 사용자: 조작 페이지 오른쪽이 비어 있음 → 다른 페이지(상태 · 기록)처럼 폭을 다 쓰고, 오른쪽 열 300px · 간격 20px */
+.dk-ctlpage { display: flex; flex-direction: column; gap: 12px; }
 .dk-ctlpage-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .dk-ctlpage-head h1 { font-size: 28px; font-weight: 400; letter-spacing: -0.02em; color: var(--dk-text, var(--dk-ink)); }
 .dk-ctlpage-head h1 span { font-size: 15px; color: #9AA39D; }
@@ -1096,7 +1097,7 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-ctlpage-note { font-size: 13px; line-height: 1.5; color: var(--dk-muted); }
 .dk-ctlpage-note.is-locked { color: #7a5a00; }
 .dk-ctlpage .dk-crop { max-width: 360px; margin-top: 0; }
-.dk-ctlpage-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.dk-ctlpage-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
 .dk-devgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .dk-devgrid:disabled .dk-dev { opacity: .82; } /* 잠겨도 지금 상태는 읽혀야 한다 */
 .dk-dev { display: flex; flex-direction: column; gap: 10px; scroll-margin: 80px; transition: box-shadow .3s; }
