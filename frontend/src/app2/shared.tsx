@@ -5,6 +5,7 @@ import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { chartPaths, everyMs } from '../lib/chartPath';
 import type { ChartMetric } from '../lib/extraMetrics';
 import { reportSummary } from './data';
+import { narrativeOf } from '../lib/reportNarrative';
 
 // 얇은 선 아이콘을 둥근 원 안에
 export const IconCircle: React.FC<{ icon: React.ElementType; tone?: 'white' | 'lime' | 'soft' | 'warn'; size?: 'sm' | 'md' }> = ({ icon: Icon, tone = 'white', size = 'md' }) => (
@@ -91,7 +92,9 @@ export function useTodayReport(sn: string) {
         const list = await getReports(sn, 20);
         const job = list.reports.find((r: ReportJob) => r.status === 'done' && r.date === kstToday());
         if (!job) { if (alive) setState('none'); return; }
-        const s = reportSummary((await getReport(sn, job.job_id)).result);
+        // 2026-12-01: 웹 생육 리포트 페이지와 같은 narrativeOf 로 본문을 읽는다(예전엔 period.start 같은 시각 문자열이 요약으로 잡혔다)
+        const result = (await getReport(sn, job.job_id)).result;
+        const s = narrativeOf(result)?.summary || reportSummary(result);
         if (!alive) return;
         if (s) { setText(s); setState('ok'); } else setState('none');
       } catch {

@@ -125,3 +125,21 @@ test('백엔드 이력은 시간순으로 정렬되고 숫자가 아닌 값은 �
   const klx = pointsFromRows(rows, 1 / 1000);
   assert.deepEqual(klx.map((p) => p.v), [0.6383, 0.196]);
 });
+
+// 2026-12-01: 모바일 기록 탭 '오늘의 생육 리포트'에 본문 대신 "2026-11-30T17:01:38.000Z" 가 보이던 문제
+test('리포트 요약: 시각 문자열을 본문으로 고르지 않는다', async () => {
+  const { reportSummary } = await import('../app2/data');
+  const { narrativeOf } = await import('./reportNarrative');
+  const result = {
+    schema: 'smartcube-report/v1',
+    generated_at: '2026-11-30T17:01:38.000Z',
+    period: { start: '2026-11-29T17:00:00.000Z', end: '2026-11-30T17:00:00.000Z', hours: 24 },
+    findings: ['모든 항목이 작물 허용 범위 안에 있었음'],
+    narrative: { headline: '어제 미니장미는 편안한 하루를 보냈어요', summary: '큐브 안 온도는 평균 23.9°C였어요.' },
+  };
+  assert.equal(narrativeOf(result)?.summary, '큐브 안 온도는 평균 23.9°C였어요.');
+  assert.equal(reportSummary({ generated_at: '2026-11-30T17:01:38.000Z', id: 'job_0123456789abcdefghij' }), null);
+  assert.equal(reportSummary({ at: '2026-11-30T17:01:38+09:00', job: 'reports_status_success_xx' }), null);
+  // 알려진 키가 없어도 공백 있는 문장은 그대로 요약으로 쓴다
+  assert.equal(reportSummary({ at: '2026-11-30T17:01:38.000Z', note: '흙이 조금 말라서 물을 한 번 더 줬어요' }), '흙이 조금 말라서 물을 한 번 더 줬어요');
+});

@@ -110,6 +110,7 @@ export function writeLocal(sn: string, patch: Partial<LocalData>): LocalData {
 }
 export const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD (브라우저 시간대)
 
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})?$/;
 // 리포트 결과(JSON)에서 사람이 읽을 요약을 찾는다
 export function reportSummary(result: unknown): string | null {
   if (typeof result === 'string') return result.trim() || null;
@@ -120,6 +121,7 @@ export function reportSummary(result: unknown): string | null {
     if (typeof x === 'string' && x.trim()) return x.trim();
     if (x && typeof x === 'object') { const inner = reportSummary(x); if (inner) return inner; }
   }
-  for (const x of Object.values(o)) if (typeof x === 'string' && x.trim().length > 20) return x.trim();
+  // 아무 긴 문자열이나 고르되, ISO 시각("2026-11-30T17:01:38.000Z")·식별자처럼 공백 없는 값은 요약이 아니다
+  for (const x of Object.values(o)) if (typeof x === 'string' && x.trim().length > 20 && /\s/.test(x.trim()) && !ISO_TIME.test(x.trim())) return x.trim();
   return null;
 }
