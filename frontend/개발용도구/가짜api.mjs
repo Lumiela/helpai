@@ -6,6 +6,7 @@
 //   vite 개발 서버는 SMARTCUBE_API=http://127.0.0.1:8001 로 /api, /i/<iid>/api 를 여기로 넘긴다(vite.config.ts 의 proxy).
 //
 //   시연 상황  /mock/mode/<ok|warn|critical|offline>   (화면의 '시뮬레이션' 단추도 이 경로를 부른다)
+//   큐브 전원  /plug-api/plugs/<큐브>  ·  POST /plug-api/plugs/<큐브>/<on|off>   (2026-12-07 화면의 전원 버튼 — 네이버 plug-agent 흉내)
 //              ok=전부 범위 안 · warn=조도만 부족 · critical=온도·습도·조도·수분 동시 이탈 · offline=큐브 통신 끊김
 //              상황을 고르면 아래 '센서 값 직접 바꾸기'는 풀린다
 //   센서 값    GET /mock/sensors · POST /mock/sensors/<큐브> {"temperature":35,"humidity":null,…}
@@ -425,8 +426,11 @@ const statusFrame = (c) => ({
   ina226_ok: true, ina226_addr: 64, ina226_channel: 2, soil_rs485_ok: true, soil_rs485_addr: 2, co2_ok: true, ota: 'ready', console: 'ready',
 });
 
+// 2026-12-07 큐브 전원(플러그 흉내)을 끄면 그 큐브만 통신 끊김처럼 — 값 · 상태가 멈추고 명령을 받지 않는다(카메라는 그대로)
+const cubeOff = (c) => c.w.mode === 'offline' || c.powerOffAt != null;
+const offSince = (c) => Math.min(c.w.mode === 'offline' ? (c.w.offlineSince ?? nowS()) : Infinity, c.powerOffAt ?? Infinity);
 // 큐브가 마지막으로 값을 보낸 시각(초). 통신 끊김이면 끊긴 시각에 멈춘다
-const seenOf = (c) => (c.pending ? null : c.w.mode === 'offline' ? (c.w.offlineSince ?? nowS()) : nowS() - 1.5);
+const seenOf = (c) => (c.pending ? null : cubeOff(c) ? offSince(c) : nowS() - 1.5);
 const cubeSummary = (c) => ({ sn: c.sn, session: c.pending ? null : c.session, seen: seenOf(c), has_values: !c.pending, crop_id: c.crop_id, auto_mode: c.auto.enabled });
 
 // ══════════════════════════════════════════════ 사람 제어
@@ -466,7 +470,7 @@ function applyControl(c, body) {
     if (!Number.isFinite(v) || v < 0 || v > 100) return { sn: c.sn, seq: c.seq, sent: {}, result: 'invalid_fields' };
     sent.heater = Math.round(v);
   }
-  if (c.w.mode === 'offline') return status({ detail: '큐브가 연결돼 있지 않습니다(통신 끊김)' }, 503);
+  if (cubeOff(c)) return status({ detail: '큐브가 연결돼 있지 않습니다(통신 끊김)' }, 503);
   setOutputs(c, sent);
   if (sent.humid !== undefined) c.outputs.humid = sent.humid;
   if (sent.heater !== undefined) c.outputs.heater = sent.heater;
@@ -511,7 +515,7 @@ function stressReasons(v, crop, day) {
 
 function layaAnswer(c, nowMs) {
   const w = c.w;
-  if (w.mode === 'offline' || c.pending) return { ans: null, why: '수집기 기록이 90초 넘게 없음(큐브 값 없음)' };
+  if (cubeOff(c) || c.pending) return { ans: null, why: '수집기 기록이 90초 넘게 없음(큐브 값 없음)' };
   if (LAYA_URL) return realLayaAnswer(c, nowMs);
   const minuteKey = Math.floor(nowMs / 60e3);
   if (c.laya && c.laya.key === minuteKey) {
@@ -786,9 +790,9 @@ function tickAuto(c, nowMs) {
   const now = nowMs / 1000;
   const st = (c.auto.st ??= newAutoState());
   if (st.paused) return;
-  const off = c.w.mode === 'offline';
+  const off = cubeOff(c);
   const values = off ? null : telemetry(c);
-  const age = off ? now - (c.w.offlineSince ?? now) : 1.5;
+  const age = off ? now - offSince(c) : 1.5;
   const { ans, why } = layaAnswer(c, nowMs);
   const res = evaluate(crop, values, age, st, now, ans, why);
   Object.assign(st, { last_eval: now, rules: res.rules, alerts: res.alerts, phase: res.phase, laya: res.laya, source: res.source });
@@ -1195,7 +1199,7 @@ function history(c, url) {
   let every = everyParam ? parseEvery(everyParam) : null;
   if (everyParam && every === null) return status({ detail: 'every 는 30s, 5m, 1h 꼴' }, 400);
   every = Math.max(every ?? 60e3, Math.ceil(span / 1500 / 1000) * 1000, 10e3);
-  const now = c.w.mode === 'offline' && c.w.offlineSince ? c.w.offlineSince * 1000 : Date.now();
+  const now = cubeOff(c) ? offSince(c) * 1000 : Date.now();
   const startMs = Math.ceil((Date.now() - span) / every) * every;
   const use = fields.length ? fields : HISTORY_FIELDS;
   const series = Object.fromEntries(use.map((f) => [f, []]));
@@ -1506,7 +1510,7 @@ function serveSse(req, res, c) {
     if (w.dead) return;
     w.lastSeen = Date.now();
     tickWorld(w);
-    if (w.mode !== 'offline' && !c.pending && w.cubes[c.sn] === c) {
+    if (!cubeOff(c) && !c.pending && w.cubes[c.sn] === c) {
       w.stats.valuesRx += 1;
       res.write(`data: ${JSON.stringify({ sn: c.sn, t: nowS(), values: telemetry(c) })}\n\n`);
     }
@@ -1544,7 +1548,7 @@ function serveMjpeg(req, res, cam) {
 
 function tickWorld(w) {
   const t = Date.now();
-  if (LAYA_URL && w.mode !== 'offline') for (const c of Object.values(w.cubes)) if (!c.pending) recordRecent(c, t);
+  if (LAYA_URL) for (const c of Object.values(w.cubes)) if (!c.pending && !cubeOff(c)) recordRecent(c, t);
   for (const c of Object.values(w.cubes)) tickAuto(c, t);
   checkAlerts(w, t);
 }
@@ -1595,8 +1599,31 @@ function instanceStatus(w) {
   };
 }
 
+// ══════════════════════════════════════════════ 큐브 전원 플러그 흉내 (2026-12-07)
+// 사용자 "긴급 정지 버튼을 전원 버튼으로" · AWS 시뮬레이션에서도 켜고 끌 수 있게. 네이버 plug-agent 의 /plugs/<큐브> 모양(쓰는 칸만).
+// 방문자 묶음 안의 큐브마다 따로. 등록 안 된 큐브는 plug-agent 처럼 JSON 404.
+function plugOf(w, id) {
+  const c = w.cubes[String(id).toUpperCase()];
+  return c && !c.pending ? c : null;
+}
+function plugView(c) {
+  const on = c.powerOffAt == null;
+  return { cube: c.sn, path: 'mock', reachable: true, output: on, source: c.powerBy ?? 'init', errors: [], estop: false, cube_power: on ? 'on' : 'off' };
+}
+
 const GLOBAL = [
   ['GET', /^\/health$/, (ctx) => health(ctx.w)],
+  ['GET', /^\/plug-api\/plugs\/([^/]+)$/, (ctx) => { const c = plugOf(ctx.w, sn(ctx)); return c ? plugView(c) : notFound('등록된 플러그 없음'); }],
+  ['POST', /^\/plug-api\/plugs\/([^/]+)\/(on|off)$/, (ctx) => {
+    const c = plugOf(ctx.w, sn(ctx));
+    if (!c) return notFound('등록된 플러그 없음');
+    const on = ctx.m[2] === 'on';
+    if (on) c.powerOffAt = null;
+    else if (c.powerOffAt == null) c.powerOffAt = nowS();
+    c.powerBy = String(ctx.body?.by ?? 'api').slice(0, 40);
+    log(`${c.sn} 전원 ${on ? '켬' : '끔'}(플러그 흉내)`);
+    return { ok: true, output: on };
+  }],
   ['GET', /^\/me$/, () => meGlobal()],
   ['POST', /^\/claim$/, (ctx) => ({ instance_id: IID, sn: String(ctx.body.sn ?? '').toUpperCase(), already: true })],
   ['POST', /^\/instances$/, () => ({ instance_id: IID, created: false })],
@@ -1692,7 +1719,7 @@ const INSTANCE = [
     return { instance_id: IID, sn: id, already, cubes: Object.keys(ctx.w.cubes) };
   }],
   ['GET', /^\/cubes\/([^/]+)\/values$/, withCube((c) => {
-    if (c.pending || c.w.mode === 'offline') return c.pending ? notFound('아직 값 없음') : { sn: c.sn, seen: seenOf(c), session: c.session, values: c.lastValues ?? telemetry(c) };
+    if (c.pending || cubeOff(c)) return c.pending ? notFound('아직 값 없음') : { sn: c.sn, seen: seenOf(c), session: c.session, values: c.lastValues ?? telemetry(c) };
     c.lastValues = telemetry(c);
     return { sn: c.sn, seen: seenOf(c), session: c.session, values: c.lastValues };
   })],
