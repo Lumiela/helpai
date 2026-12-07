@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Check, ChevronRight, Droplets, Eye, Fan, Lightbulb, LogOut, Sprout, WifiOff, X, Settings, OctagonAlert, Sun, Thermometer, Waves,
+  Check, ChevronRight, Droplets, Eye, Fan, Lightbulb, LogOut, Sprout, WifiOff, X, Settings, Sun, Thermometer, Waves,
 } from 'lucide-react';
 import type { NotificationLogItem } from '../types/smartfarm';
 import { getSnapshotBlob, getSnapshots, type CropProfile, type SnapshotRow } from '../lib/backend';
@@ -241,15 +241,16 @@ export const AlertsScreen: React.FC<{ ctx: Ctx; logs: NotificationLogItem[]; dev
 };
 
 // ---------- 메뉴 ----------
-export const MenuSheet: React.FC<{ onClose: () => void; onSettings: () => void; onEmergencyStop: () => void; canControl: boolean; items: AppMenuItem[]; canSignOut: boolean; onSignOut: () => void }> = ({
-  onClose, onSettings, onEmergencyStop, canControl, items, canSignOut, onSignOut,
+// 2026-12-07 사용자: 메뉴의 '긴급 정지' → 큐브 전원(power = PowerMenuItem)
+export const MenuSheet: React.FC<{ onClose: () => void; onSettings: () => void; power: React.ReactNode; items: AppMenuItem[]; canSignOut: boolean; onSignOut: () => void }> = ({
+  onClose, onSettings, power, items, canSignOut, onSignOut,
 }) => (
   <div className="a2-sheet-back" role="presentation" onClick={onClose}>
     <div className="a2-sheet" role="dialog" aria-modal="true" aria-label="메뉴" onClick={(e) => e.stopPropagation()}>
       <div className="a2-row-between"><h3>메뉴</h3><button type="button" className="a2-round a2-round-sm" onClick={onClose} aria-label="닫기"><X aria-hidden="true" /></button></div>
       <button type="button" className="a2-menu-item" onClick={onSettings}><IconCircle icon={Settings} tone="soft" size="sm" />재배 설정<small>작물 · 시작일 · 목표 환경</small></button>
       {items.map((x) => <Link key={x.key} className="a2-menu-item" to={x.to}><IconCircle icon={ChevronRight} tone="soft" size="sm" />{x.label}<small>{x.sub}</small></Link>)}
-      <button type="button" className="a2-menu-item is-danger" onClick={onEmergencyStop} disabled={!canControl}><IconCircle icon={OctagonAlert} tone="warn" size="sm" />긴급 정지<small>모든 큐브의 조명·팬·물 주기·가열·가습을 꺼요</small></button>
+      {power}
       {canSignOut && <button type="button" className="a2-menu-item" onClick={onSignOut}><IconCircle icon={LogOut} tone="soft" size="sm" />로그아웃</button>}
     </div>
   </div>

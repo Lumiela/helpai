@@ -670,65 +670,6 @@ export default function App() {
     }, 200);
   };
 
-  // 2026-12-07 긴급 정지(B3): 확인 1회(웹·모바일 같은 창). 끄는 장치 전부와 범위를 쓰고, 끝나면 결과를 한 번에 요약한다.
-  //   사람 조작이라 서버가 자동 돌보기도 끈다(api _manual_override) → 켜져 있던 큐브는 '다시 켜기'를 묻는다.
-  const STOP_UPDATES: Partial<ActuatorState> = {
-    outerFan: false, outerFanSpeed: 0, innerFan: false, innerFanSpeed: 0, irrigationPump: false, nutrientValve: false,
-    co2Generator: false, ledGrowLight: false, ledIntensity: 0, activePresetName: null, coolingDamper: false, heatingDamper: false,
-    humidifier: false, humidOn: false, heaterPower: 0,
-  };
-
-  const stopZone = (zone: ZoneConfig): Promise<'ok' | 'rejected' | 'failed'> => {
-    const current = actuatorsRef.current[zone.id] ?? DEFAULT_ACTUATOR;
-    const next = updateActuator(current, { ...STOP_UPDATES, autoMode: false }, zone);
-    actuatorsRef.current = { ...actuatorsRef.current, [zone.id]: next };
-    setActuators((prev) => ({ ...prev, [zone.id]: next }));
-    const pending = pendingControl.current[zone.id];
-    if (pending) clearTimeout(pending.timer);
-    delete pendingControl.current[zone.id];
-    if (cubeSettingsRef.current[zone.id]?.auto_mode) setCubeSettings((prev) => ({ ...prev, [zone.id]: { ...prev[zone.id], auto_mode: false } }));
-    return sendControl(zone, controlFromActuator(next), '긴급 정지', '', true).finally(() => void loadAuto(zone.id));
-  };
-
-  const runEmergencyStop = async () => {
-    irrigationTimers.cancelAll();
-    const targets = [...zones];
-    if (targets.length === 0) { EdgeNotice.toast('연결된 큐브가 없어요.'); return; }
-    const wasAuto = targets.filter((z) => cubeSettingsRef.current[z.id]?.auto_mode);
-    const results = await Promise.all(targets.map((z) => stopZone(z)));
-    const stopped = targets.filter((_, i) => results[i] === 'ok');
-    const missed = targets.filter((_, i) => results[i] !== 'ok');
-    const head = missed.length === 0
-      ? `큐브 ${targets.length}대를 모두 멈췄어요.`
-      : `큐브 ${targets.length}대 중 ${stopped.length}대를 멈췄어요. 응답 없음: ${missed.map((z) => z.code).join(', ')} — 큐브 전원을 직접 확인해 주세요.`;
-    const autoAgain = wasAuto.filter((z) => stopped.includes(z));
-    if (autoAgain.length > 0) {
-      EdgeNotice.confirm(
-        '긴급 정지 결과',
-        `${head} ${TERMS.auto}가 켜져 있던 ${autoAgain.map((z) => z.code).join(', ')}는 ${TERMS.auto}도 꺼졌어요. 다시 켜면 ${TERMS.light}·팬·${TERMS.heat}을 다시 알아서 조절해요.`,
-        () => { for (const z of autoAgain) void handleSetAuto(z, true); },
-        `${TERMS.auto} 다시 켜기`,
-      );
-    } else {
-      EdgeNotice.info('긴급 정지 결과', head, missed.length ? 10_000 : 5000);
-    }
-  };
-
-  const handleEmergencyStop = () => {
-    if (!auth.canControl) {
-      EdgeNotice.info('긴급 정지 불가', '큐브 주인만 조작할 수 있어요.');
-      return;
-    }
-    const n = zones.length;
-    EdgeNotice.dangerAlert(
-      '전체 긴급 정지',
-      `모든 큐브 ${n}대의 ${TERMS.light}·${TERMS.inner}·${TERMS.outer}·${TERMS.water}·${TERMS.heat}·${TERMS.humid}을 끄고, ${TERMS.auto}도 꺼요.`,
-      () => void runEmergencyStop(),
-      '모두 끄기',
-    );
-  };
-
-
   // 시설 단위 시나리오 (개발자 도구에서 호출)
   const handleSimulateAlarmScenario = (scenario: string) => {
     if (scenario === 'heatwave') {
@@ -754,7 +695,6 @@ export default function App() {
 
   const selectedZone = zones.find((z) => z.id === selectedZoneId) ?? zones[0] ?? null;
   const unhandledAlertsCount = logs.filter((l) => l.handled === false && (l.severity === 'danger' || l.severity === 'warning')).length;
-  const canStopAll = auth.canControl && zones.length > 0;
   const grantUntil = auth.me?.grant ? new Date(auth.me.grant.until * 1000).toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit' }) : null;
 
   // 로그인·접근 관문 (훅은 전부 위에서 끝났으므로 여기서 갈라져도 된다)
@@ -820,7 +760,6 @@ export default function App() {
         userEmail={auth.claims?.email ?? null}
         canSignOut={auth.enabled}
         onSignOut={() => void auth.signOut()}
-        onEmergencyStop={handleEmergencyStop}
         onToggleDev={toggleDev}
         onUpdate={(sn, updates) => handleUpdateActuator(sn, updates)}
         onStartIrrigation={(sn) => handleStartIrrigation(sn, false)}
@@ -846,7 +785,6 @@ export default function App() {
         onUpdate={(sn, updates) => handleUpdateActuator(sn, updates)}
         onStartIrrigation={(sn) => handleStartIrrigation(sn, false)}
         onSetCrop={(sn, cropId) => void handleSetCrop(sn, cropId)}
-        onEmergencyStop={handleEmergencyStop}
         routeSn={route.sn}
         routeView={cubeView}
         onOpenCube={(sn) => { if (sn) setLastSn(sn); }}
@@ -875,8 +813,8 @@ export default function App() {
       instanceLabel={iidLabel}
       status={conn}
       onRefresh={() => void refreshCubes()}
-      canStop={canStopAll}
-      onEmergencyStop={handleEmergencyStop}
+      powerZone={zones.find((z) => z.id === linkSn) ?? zones[0] ?? null}
+      canControl={auth.canControl}
       devMode={devMode}
       onToggleDev={toggleDev}
       canSignOut={auth.enabled}
@@ -924,7 +862,7 @@ export default function App() {
 
         {/* 2026-11-30 사용자 결정: 카메라(최근 사진 · 지금 찍기)는 일반 사용자도 */}
         {/* 2026-12-01 사용자 결정: 생육 리포트 따로 페이지 */}
-        {activeTab === 'growth' && (authed ? <GrowthReportPage zones={zones} /> : (
+        {activeTab === 'growth' && (authed ? <GrowthReportPage zones={zones} initialSn={linkSn} /> : (
           <p className="panel p-6 text-sm text-ink-muted">로그인 뒤에 볼 수 있습니다.</p>
         ))}
 

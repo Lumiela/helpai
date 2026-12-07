@@ -56,8 +56,12 @@
 .dk-circle svg { width: 19px; height: 19px; }
 .dk-badge { position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #d24a3a; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 .dk-avatar { background: var(--dk-sage); color: #fff; font-size: 15px; font-weight: 600; }
-.dk-stop { height: 44px; padding: 0 18px; border-radius: 999px; background: #d8403a; color: #fff !important; font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 12px rgba(216, 64, 58, 0.28); }
-.dk-stop:disabled { opacity: 0.5; }
+/* 2026-12-07 사용자: 긴급 정지 → 큐브 전원 버튼. 켜짐 = 초록, 꺼짐 · 모름 = 흰 바탕 */
+.dk-power { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; border: 1px solid var(--dk-border, #d7dbe0); border-radius: 999px; background: #fff; color: var(--dk-muted); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dk-power svg { width: 17px; height: 17px; }
+.dk-power b { font-weight: 800; }
+.dk-power.is-on { border-color: var(--smartcube-interior-green); background: var(--smartcube-interior-green); color: #fff; box-shadow: 0 4px 12px rgba(var(--smartcube-interior-green-rgb), .28); }
+.dk-power:disabled { opacity: 0.5; cursor: default; }
 
 /* 본문 */
 .dk-body { display: flex; flex: 1; min-height: 0; }
@@ -216,7 +220,7 @@
   .dk-top-right { width: 100%; margin-left: 0; }
   .dk-search { flex: 1; min-width: 0; }
   .dk-search input { width: 100%; min-width: 0; }
-  .dk-stop { padding: 0 14px; }
+  .dk-power { padding: 0 12px; }
   .dk-main { padding: 6px 14px 16px; }
   .dk-hero-head h1 { font-size: 30px; }
   .dk-rail { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: 10px; flex-direction: row; justify-content: space-around; width: auto; padding: 6px; border-radius: 22px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(14px); box-shadow: 0 6px 24px rgba(28, 33, 31, 0.12); }
@@ -267,6 +271,8 @@
 .dk-lens-lamp { position: absolute; left: calc(15% + 22% * .82); top: calc(32% + 1%); width: 16px; height: 16px; border-radius: 50%; background: var(--dk-red); box-shadow: 0 0 0 3px #fff, 0 0 12px 3px rgba(217, 65, 65, .7); animation: dk-blink 1s ease-in-out infinite; }
 .dk-co-leaf { min-width: 0; }
 .dk-co-leaf.is-alert b { color: var(--dk-red); font-weight: 600; }
+/* 2026-12-07 사용자: 잎 상태 창(렌즈 · 글씨)을 누르면 생육 리포트로 */
+.dk-lens.is-tap, .dk-co-leaf.is-tap { cursor: pointer; }
 .dk-co-leaf.is-alert small::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--dk-red); vertical-align: 1px; animation: dk-blink 1s ease-in-out infinite; }
 .dk-canvas.is-off .dk-canvas-svg image, .dk-canvas.is-off .dk-lens { filter: grayscale(1); }
 @keyframes dk-blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
@@ -455,7 +461,7 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .dk-logo, .dk-tabs { flex-shrink: 0; }
 .dk-tabs button { white-space: nowrap; }
 .dk-top-right, .dk-search, .dk-search input { min-width: 0; }
-.dk-circle, .dk-search button, .dk-stop { flex-shrink: 0; }
+.dk-circle, .dk-search button, .dk-power { flex-shrink: 0; }
 
 /* 분석 화면은 밝은 카드 위에 측정값과 정상 범위를 표시한다. */
 .dk-analysis {

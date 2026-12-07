@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { Bell, RefreshCw, Sprout } from 'lucide-react';
 import type { AppMenuItem } from '../lib/appMenu';
 import type { CubeView, TabId } from '../lib/routes';
+import type { ZoneConfig } from '../types/smartfarm';
 import { DeskRail } from './DeskRail';
+import { DeskPowerButton } from './DeskPower';
 import './desk.css';
 
 // 기능 페이지(장치 연결 · 알림 이력 · 프리셋 · 개발자용) 틀 (2026-11-29 사용자 결정: 옛 디자인을 빼고 웹 대시보드와 같은 틀로).
@@ -19,8 +21,8 @@ export interface DeskPageFrameProps {
   instanceLabel: string | null;
   status: { state: 'connecting' | 'ok' | 'error'; text: string; detail?: string };
   onRefresh: () => void;
-  canStop: boolean;
-  onEmergencyStop: () => void;
+  powerZone: ZoneConfig | null; // 2026-12-07 전원 버튼이 켜고 끄는 큐브(이번에 본 마지막 큐브, 없으면 첫 큐브)
+  canControl: boolean;
   devMode: boolean;
   onToggleDev: () => void;
   canSignOut: boolean;
@@ -52,7 +54,8 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
                 <Bell aria-hidden="true" />{p.alertsCount > 0 && <span className="dk-badge">{p.alertsCount}</span>}
               </Link>
             )}
-            {p.canStop && <button type="button" className="dk-stop" onClick={p.onEmergencyStop}>긴급 정지</button>}
+            {/* 2026-12-07 사용자: 긴급 정지 → 큐브 전원 버튼 */}
+            {p.canControl && p.powerZone && <DeskPowerButton zone={p.powerZone} canControl={p.canControl} />}
           </div>
         </header>
         {p.banner}

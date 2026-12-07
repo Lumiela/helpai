@@ -19,6 +19,7 @@ import { EmptyCubes, type EmptyState } from '../components/EmptyCubes';
 import type { AppMenuItem } from '../lib/appMenu';
 import type { CubeView } from '../lib/routes';
 import { DeskRail } from './DeskRail';
+import { DeskPowerButton } from './DeskPower';
 import { chartPaths, everyMs } from '../lib/chartPath';
 import { extraMetricsOf, extraText, hasChart, type ChartMetric } from '../lib/extraMetrics';
 import { LiveCameraView } from '../components/LiveCameraView';
@@ -103,7 +104,6 @@ export interface DeskDashboardProps {
   userEmail: string | null;
   canSignOut: boolean;
   onSignOut: () => void;
-  onEmergencyStop: () => void;
   onToggleDev: () => void; // 2026-12-02: 메인에도 개발자 도구(스패너) 버튼
   onUpdate: (sn: string, updates: Partial<ActuatorState>) => void;
   onStartIrrigation: (sn: string) => void;
@@ -204,6 +204,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
           <main className="dk-main">
             {view === 'status'
               ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => goControl()} crops={p.crops} canControl={p.canControl} onSetCrop={(id) => p.onSetCrop(zone.id, id)}
+                reportHref={p.menu.find((x) => x.key === 'growth')?.to ?? null}
                 quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => goControl()} camera={camera} onCamera={() => setCamera((v) => !v)} />} />
               : <Analysis zone={zone} m={m} />}
             <aside className="dk-cards">
@@ -243,7 +244,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
 
 // ---------- 상단 바 ----------
 const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: CubeView; query: string; onQuery: (q: string) => void; onSearch: () => void }> = ({
-  view, alertsCount, menu, userEmail, onEmergencyStop, canControl, zones, zone, onSelectZone,
+  view, alertsCount, menu, userEmail, canControl, zones, zone, onSelectZone,
 }) => {
   const logsHref = menu.find((x) => x.key === 'logs')?.to;
   return (
@@ -270,7 +271,8 @@ const TopBar: React.FC<DeskDashboardProps & { zone: ZoneConfig; view: CubeView; 
           <ChevronDown aria-hidden="true" />
         </label>
       )}
-      <button type="button" className="dk-stop" onClick={onEmergencyStop} disabled={!canControl} title={canControl ? undefined : '조작 권한이 없어요'}>긴급 정지</button>
+      {/* 2026-12-07 사용자: 긴급 정지 → 큐브 전원 버튼(지금 보는 큐브) */}
+      <DeskPowerButton zone={zone} canControl={canControl} />
     </div>
   </header>
   );
@@ -286,10 +288,11 @@ interface Callout { key: string; label: string; value: string; warn?: boolean; d
 const isOffM = (x: Metric) => { const lv = levelOf(x.value, x.range); return lv === 'low' || lv === 'high'; };
 const withWord = (x: Metric, unit: string) => (x.value === null ? '—' : `${val(x)}${unit} ${word(x)}`);
 
-const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onCloseCamera: () => void; onPickCrop: () => void; crops: CropProfile[]; canControl: boolean; onSetCrop: (id: string) => void; quick: React.ReactNode }> = ({
-  zone, a, m, ago, plant, subtitle, hit, off, devMode, camera, onCamera, onCloseCamera, onPickCrop, crops, canControl, onSetCrop, quick,
+const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, Metric>; ago: string | null; plant: string; subtitle: string; anyGeneral: boolean; hit: (...w: string[]) => boolean; off: Metric[]; devMode: boolean; camera: boolean; onCamera: () => void; onCloseCamera: () => void; onPickCrop: () => void; crops: CropProfile[]; canControl: boolean; onSetCrop: (id: string) => void; quick: React.ReactNode; reportHref: string | null }> = ({
+  zone, a, m, ago, plant, subtitle, hit, off, devMode, camera, onCamera, onCloseCamera, onPickCrop, crops, canControl, onSetCrop, quick, reportHref,
 }) => {
   const lensUrl = useSnapshot(zone.id);
+  const navigate = useNavigate();
   const live = zone.live;
   const scene = { live, led: reportedOf(a, 'led') as number, inner: reportedOf(a, 'inner') as number, outer: reportedOf(a, 'outer') as number, pump: a.irrigationPump };
   const sceneLabel = !live ? `${zone.code} 큐브 그림. 연결 끊김` : `${zone.code} 큐브 그림. 조명 ${scene.led > 0 ? `켜짐 ${scene.led}%` : '꺼짐'}, 순환팬 ${FAN_WORDS[scene.inner]}, 환기팬 ${FAN_WORDS[scene.outer]}, ${scene.pump ? '물 올리는 중' : '물 대기'}${heatHumidParts(a).map((x) => `, ${x}`).join('')}`;
@@ -359,12 +362,21 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
           <span className="dk-cube-hint"><Camera aria-hidden="true" />눌러서 카메라 보기</span>
         </button>
         {/* 돋보기 렌즈: 최근 촬영 사진, 없으면 큐브 그림의 화분 부분 확대. 식물에 이상이 있으면 빨간 불이 깜빡인다 */}
-        <div className={`dk-lens ${leafAlert ? 'is-alert' : ''}`} role="img" aria-label={lensUrl ? '카메라가 찍은 최근 사진 확대' : '큐브 그림의 화분 부분 확대'}
-          style={lensUrl ? { backgroundImage: `url(${lensUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
-          {!lensUrl && <span className="dk-lens-crop" />}
-        </div>
+        {/* 2026-12-07 사용자: 잎 상태 창(렌즈 · 잎 상태 글씨)을 누르면 생육 리포트 페이지로 */}
+        {reportHref ? (
+          <Link className={`dk-lens is-tap ${leafAlert ? 'is-alert' : ''}`} to={reportHref} aria-label={`잎 상태 ${leafValue} · 생육 리포트 보기`}
+            style={lensUrl ? { backgroundImage: `url(${lensUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+            {!lensUrl && <span className="dk-lens-crop" />}
+          </Link>
+        ) : (
+          <div className={`dk-lens ${leafAlert ? 'is-alert' : ''}`} role="img" aria-label={lensUrl ? '카메라가 찍은 최근 사진 확대' : '큐브 그림의 화분 부분 확대'}
+            style={lensUrl ? { backgroundImage: `url(${lensUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+            {!lensUrl && <span className="dk-lens-crop" />}
+          </div>
+        )}
         {leafAlert && <span className="dk-lens-lamp" aria-hidden="true" />}
-        <div className={`dk-co dk-co-leaf ${leafAlert ? 'is-alert' : ''}`} style={{ left: '15%', top: '66%' }} role={leafAlert ? 'status' : undefined}>
+        <div className={`dk-co dk-co-leaf ${leafAlert ? 'is-alert' : ''} ${reportHref ? 'is-tap' : ''}`} style={{ left: '15%', top: '66%' }} role={leafAlert ? 'status' : undefined}
+          onClick={reportHref ? () => navigate(reportHref) : undefined}>
           <small>잎 상태</small>
           <b>{leafValue}</b>
         </div>

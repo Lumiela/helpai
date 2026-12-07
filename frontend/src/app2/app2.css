@@ -136,8 +136,11 @@
 .a2-detail { display: flex; flex-direction: column; gap: 4px; }
 .a2-detail-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .a2-detail-name { font-size: 22px; font-weight: 500; letter-spacing: -0.01em; }
-.a2-stop-sm { height: 38px; padding: 0 12px; flex-shrink: 0; border-radius: 999px; background: #d8403a; color: #fff !important; font-size: 12.5px; font-weight: 700; }
-.a2-stop-sm:disabled { opacity: 0.45; }
+/* 2026-12-07 사용자: 긴급 정지 → 큐브 전원 버튼. 켜짐 = 초록, 꺼짐 · 모름 = 흰 바탕 */
+.a2-power-sm { display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 12px; flex-shrink: 0; border: 1px solid #dfe4e0; border-radius: 999px; background: #fff; color: var(--a2-muted); font-size: 12.5px; font-weight: 700; }
+.a2-power-sm svg { width: 15px; height: 15px; }
+.a2-power-sm.is-on { border-color: var(--a2-lime-2); background: var(--a2-lime-2); color: var(--a2-on-accent) !important; }
+.a2-power-sm:disabled { opacity: 0.45; }
 .a2-pebble { position: relative; padding: 14px; border-radius: 46% 54% 42% 58% / 38% 40% 60% 62%; background: var(--a2-glass); border: 1px solid #fff; box-shadow: 0 16px 40px rgba(28, 33, 31, 0.08); overflow: hidden; }
 .a2-pebble-img { display: block; width: 86%; margin: 6px auto 4px; height: auto; }
 .a2-pebble-cam { position: relative; height: 300px; border-radius: 40% 46% 38% 50% / 34% 36% 52% 56%; overflow: hidden; background: var(--a2-soft); }
@@ -287,7 +290,7 @@
   .a2-cube-card { grid-template-columns: 1fr 108px; }
   .a2-cube-img { width: 108px; }
   .a2-chip-float b { font-size: 17px; }
-  .a2-detail-top .a2-stop-sm { padding: 0 9px; }
+  .a2-detail-top .a2-power-sm { padding: 0 9px; }
 }
 
 /* 앱 전역 제목 색(진한 초록)을 쓰지 않는다: 본문 글자색을 물려받고, 세이지 카드 안은 흰 글자 */
@@ -333,9 +336,10 @@
 .a2-device-state { padding: 4px 10px; border-radius: 999px; background: var(--a2-soft); font-size: 12.5px; font-weight: 600; color: var(--a2-muted); white-space: nowrap; }
 .a2-device-state.is-on { background: rgba(var(--a2-accent-rgb), 0.35); color: var(--a2-lime-ink); }
 .a2-device .a2-bigs { margin-top: 0; }
-.a2-stop-wide { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; margin-top: 6px; border-radius: 999px; background: #fff; border: 1.5px solid #e4b9a4; color: #9b3d17; font-size: 15.5px; font-weight: 700; }
-.a2-stop-wide svg { width: 19px; height: 19px; }
-.a2-stop-wide:disabled { opacity: 0.5; }
+.a2-power-wide { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; margin-top: 6px; border-radius: 999px; background: #fff; border: 1.5px solid #e4b9a4; color: #9b3d17; font-size: 15.5px; font-weight: 700; }
+.a2-power-wide svg { width: 19px; height: 19px; }
+.a2-power-wide.is-off { border-color: rgba(var(--a2-accent-rgb), .45); color: var(--a2-lime-ink); }
+.a2-power-wide:disabled { opacity: 0.5; }
 
 .a2-picks { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .a2-pick { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 10px; border-radius: 22px; background: var(--a2-soft); border: 1.5px solid transparent; text-align: left; }
@@ -514,7 +518,8 @@
 .ctl2 .a2-auto { padding: 16px 18px; }
 .ctl2 .a2-auto p { font-size: 15px; }
 .ctl2 .a2-lock { background: none; padding: 4px 2px; color: #A85F1E; font-size: 12.5px; }
-.ctl2 .a2-stop-wide { margin-top: 18px; background: #fff; color: #C0392B; border: 1.5px solid rgba(192,57,43,.35); box-shadow: none; }
+.ctl2 .a2-power-wide { margin-top: 18px; background: #fff; color: #C0392B; border: 1.5px solid rgba(192,57,43,.35); box-shadow: none; }
+.ctl2 .a2-power-wide.is-off { color: var(--a2-lime-ink); border-color: rgba(var(--a2-accent-rgb), .45); }
 @media (prefers-reduced-motion: reduce) { .sc-qicon.is-waiting::after { animation: none; } }
 
 /* 2026-11-25 실시간 영상: 카메라 이름 줄이 잘리거나 '그림 보기' 버튼과 겹치지 않게 안쪽 여백 */
@@ -524,6 +529,7 @@
 /* 2026-11-29 콜아웃 글자도 누르면 열린다. 카메라 라벨은 누를 수 있다는 표시(›)를 붙인다 */
 .cx-label.cx-label-tap { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: 4px 6px; margin: -4px -6px; border-radius: 10px; }
 .cx-label.cx-label-tap:active { background: rgba(54, 84, 61, .08); }
+.cx-lens.is-tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .cx-label-camera b::after { content: ' ›'; color: var(--smartcube-interior-green); font-weight: 600; }
 
 /* 2026-11-30 연결이 끊겼을 때: 마지막 값을 흐리게(그 밖의 숫자 칸) */

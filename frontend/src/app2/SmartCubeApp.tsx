@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowUpRight, Bell, Camera, Droplets, Fan, Activity, LayoutGrid, Lightbulb, Loader2, Menu, OctagonAlert, Flame, CloudFog,
+  ArrowLeft, ArrowUpRight, Bell, Camera, Droplets, Fan, Activity, LayoutGrid, Lightbulb, Loader2, Menu, Flame, CloudFog,
   Search, SlidersHorizontal, Wind, WifiOff, CircleAlert,
   Sprout,
 } from 'lucide-react';
@@ -23,6 +23,7 @@ import {
 import { ConfirmSheet, IconCircle } from './shared';
 import { CubeCallouts, type CalloutItem } from './CubeCallouts';
 import { AlertsScreen, MenuSheet, RecordsScreen, SettingsSheet } from './Screens';
+import { PowerMenuItem, PowerSmall, PowerWide } from './Power';
 import './app2.css';
 
 // 2026-11-24 SMART CUBE 모바일 앱(4차: 사용자 지정 흐름).
@@ -49,7 +50,6 @@ export interface SmartCubeAppProps {
   onUpdate: (sn: string, updates: Partial<ActuatorState>) => void;
   onStartIrrigation: (sn: string) => void;
   onSetCrop: (sn: string, cropId: string | null) => void;
-  onEmergencyStop: () => void;
   routeSn?: string | null; // 주소의 큐브 번호(/i/<iid>/cubes/<sn>). 있으면 그 큐브 화면부터 연다(2026-12-04)
   routeView?: CubeView; // 2026-12-07(E2) 주소의 화면 종류(…/records · …/control) — 그 탭부터 연다
   onOpenCube?: (sn: string | null) => void; // 2026-12-07(E4) 연 큐브를 App 에 알린다(기능 페이지 아래 탭이 그 큐브로 간다)
@@ -103,10 +103,6 @@ export const SmartCubeApp: React.FC<SmartCubeAppProps> = (p) => {
       canControl
       onUpdate={(sn, u) => later(sn, u)}
       onStartIrrigation={(sn) => { later(sn, { irrigationPump: true }); later(sn, { irrigationPump: false }, DEMO_REPLY_MS + DEMO_WATER_MS); }}
-      onEmergencyStop={() => p.zones.forEach((z) => later(z.id, {
-        ledGrowLight: false, ledIntensity: 0, innerFan: false, innerFanSpeed: 0, outerFan: false, outerFanSpeed: 0, irrigationPump: false, nutrientValve: false, autoMode: false,
-        heaterPower: 0, humidOn: false,
-      }))}
     />
   );
 };
@@ -133,7 +129,6 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
   const [menu, setMenu] = useState(false);
   const [settings, setSettings] = useState(false);
   const [waterAsk, setWaterAsk] = useState(false);
-  const [stopAsk, setStopAsk] = useState(false);
   const [pending, setPending] = useState<PendingMap>({});
   const zone = (open && p.zones.find((z) => z.id === open)) || p.zones[0] || null;
   const a = zone ? p.reported[zone.id] ?? DEFAULT_ACTUATOR : DEFAULT_ACTUATOR;
@@ -180,8 +175,10 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
   const listAlertCount = unhandled;
   const pumpMax = zone.device?.pumpMaxMs ? Math.round(zone.device.pumpMaxMs / 1000) : null;
   const back = () => { if (window.history.state?.a2 === 'cube') window.history.back(); else setOpen(null); };
-  // 2026-12-07(B3): 긴급 정지 확인은 한 번만 — App 의 '전체 긴급 정지' 창(웹과 같은 창). 체험 모드는 서버가 없으니 이 화면의 시트로.
-  const askStop = () => (p.demo ? setStopAsk(true) : p.onEmergencyStop());
+  // 2026-12-07 사용자: 긴급 정지 → 큐브 전원 버튼(연 큐브, 없으면 첫 큐브). 끄기 확인 창은 웹과 같은 창
+  const power = { zone, canControl: p.canControl, demo: p.demo };
+  // 2026-12-07 사용자: 잎 상태 창을 누르면 생육 리포트 페이지로
+  const reportHref = p.menu.find((x) => x.key === 'growth')?.to ?? null;
 
   return (
     <div className="a2-root">
@@ -193,10 +190,10 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
             onBell={() => { setOpen(zone.id); setTab('alerts'); }} onMenu={() => setMenu(true)} />
           : (
             <>
-              <CubeHeader ctx={ctx} alertCount={alertCount} onBack={back} onAlerts={() => setTab('alerts')} onStop={askStop} />
-              {tab === 'status' && <StatusScreen ctx={ctx} devMode={p.devMode} onGo={setTab} />}
+              <CubeHeader ctx={ctx} alertCount={alertCount} onBack={back} onAlerts={() => setTab('alerts')} power={<PowerSmall {...power} />} />
+              {tab === 'status' && <StatusScreen ctx={ctx} devMode={p.devMode} onGo={setTab} reportHref={reportHref} />}
               {tab === 'control' && <ControlScreen ctx={ctx} cropAssigned={Boolean(zone.cropId)} onSettings={() => setSettings(true)} presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null}
-                onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })} onStop={askStop} />}
+                onToggleAuto={() => p.onUpdate(zone.id, { autoMode: !a.autoMode })} power={<PowerWide {...power} />} />}
               {tab === 'records' && <RecordsScreen ctx={ctx} />}
               {tab === 'alerts' && <AlertsScreen ctx={ctx} logs={p.logs} devMode={p.devMode} />}
             </>
@@ -204,7 +201,7 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
       </div>
       {open && <TabBar tab={tab} onTab={setTab} alertCount={alertCount} />}
       {menu && <MenuSheet onClose={() => setMenu(false)} onSettings={() => { setMenu(false); setSettings(true); }}
-        onEmergencyStop={() => { setMenu(false); askStop(); }} canControl={p.canControl}
+        power={<PowerMenuItem {...power} onDone={() => setMenu(false)} />}
         items={p.menu} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />}
       {settings && <SettingsSheet ctx={ctx} crops={p.crops} onClose={() => setSettings(false)} onSetCrop={(id) => p.onSetCrop(zone.id, id)} />}
       {waterAsk && (
@@ -212,12 +209,6 @@ const SmartCubeAppInner: React.FC<SmartCubeAppProps & { demo?: boolean }> = (p) 
           body={<p>아래 물통의 물을 화분 밑 트레이로 올려요(저면관수). 큐브 안 모든 화분에 함께 물이 가요.{pumpMax ? ` 펌프는 최대 ${pumpMax}초 뒤 스스로 멈춰요.` : ' 펌프는 정해진 시간이 지나면 스스로 멈춰요.'}</p>}
           onCancel={() => setWaterAsk(false)}
           onOk={() => { setWaterAsk(false); setPending((prev) => ({ ...prev, water: { target: true, at: Date.now() } })); p.onStartIrrigation(zone.id); }} />
-      )}
-      {stopAsk && (
-        <ConfirmSheet title="모두 멈출까요? (체험)" ok="모두 끄기" danger
-          body={<p>모든 큐브 {p.zones.length}대의 {TERMS.light}·{TERMS.inner}·{TERMS.outer}·{TERMS.water}·{TERMS.heat}·{TERMS.humid}을 끄고, {TERMS.auto}도 꺼요. 체험 모드라 실제 큐브는 움직이지 않아요.</p>}
-          onCancel={() => setStopAsk(false)}
-          onOk={() => { setStopAsk(false); p.onEmergencyStop(); }} />
       )}
     </div>
   );
@@ -252,7 +243,7 @@ const PlantList: React.FC<{ zones: ZoneConfig[]; crops: CropProfile[]; userEmail
         <button type="button" className="a2-round" onClick={onBell} aria-label={`알림${alertCount ? ` ${alertCount}건` : ''}`}>
           <Bell aria-hidden="true" strokeWidth={1.6} />{alertCount > 0 && <span className="a2-badge">{alertCount}</span>}
         </button>
-        <button type="button" className="a2-round" onClick={onMenu} aria-label="메뉴 (재배 설정 · 장치 연결 · 긴급 정지)"><Menu aria-hidden="true" strokeWidth={1.6} /></button>
+        <button type="button" className="a2-round" onClick={onMenu} aria-label="메뉴 (재배 설정 · 장치 연결 · 큐브 전원)"><Menu aria-hidden="true" strokeWidth={1.6} /></button>
       </div>
       <div className="a2-search-row">
         <label className="a2-search">
@@ -292,7 +283,7 @@ const PlantList: React.FC<{ zones: ZoneConfig[]; crops: CropProfile[]; userEmail
 };
 
 // ---------- ② 화분 화면 상단 ----------
-const CubeHeader: React.FC<{ ctx: Ctx; alertCount: number; onBack: () => void; onAlerts: () => void; onStop: () => void }> = ({ ctx, alertCount, onBack, onAlerts, onStop }) => {
+const CubeHeader: React.FC<{ ctx: Ctx; alertCount: number; onBack: () => void; onAlerts: () => void; power: React.ReactNode }> = ({ ctx, alertCount, onBack, onAlerts, power }) => {
   const { zone } = ctx;
   return (
     <header className="a2-detail-top">
@@ -302,7 +293,7 @@ const CubeHeader: React.FC<{ ctx: Ctx; alertCount: number; onBack: () => void; o
         <small className="a2-label">{zone.code} · {zone.live ? `연결됨 · ${relativeTime(zone.lastSeen, ctx.now)}` : `연결 끊김${zone.lastSeen ? ` · ${relativeTime(zone.lastSeen, ctx.now)} 값` : ''}`}</small>
       </div>
       <button type="button" className="a2-round" onClick={onAlerts} aria-label={`알림${alertCount ? ` ${alertCount}건` : ''}`}><Bell aria-hidden="true" strokeWidth={1.6} />{alertCount > 0 && <span className="a2-badge">{alertCount}</span>}</button>
-      <button type="button" className="a2-stop-sm" onClick={onStop} disabled={!ctx.canControl}>긴급 정지</button>
+      {power}
     </header>
   );
 };
@@ -310,7 +301,8 @@ const CubeHeader: React.FC<{ ctx: Ctx; alertCount: number; onBack: () => void; o
 // ---------- ② 상태 탭 ----------
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => void }> = ({ ctx, devMode, onGo }) => {
+const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => void; reportHref: string | null }> = ({ ctx, devMode, onGo, reportHref }) => {
+  const navigate = useNavigate();
   const { zone, m, a } = ctx;
   const [camera, setCamera] = useState(false);
   const o = overall(zone, m);
@@ -366,7 +358,7 @@ const StatusScreen: React.FC<{ ctx: Ctx; devMode: boolean; onGo: (t: Tab) => voi
         {camera
           ? <div className="a2-frame-cam"><LiveCameraView cubeSn={zone.id} devMode={devMode} /></div>
           : (
-            <CubeCallouts scene={scene} sceneLabel={sceneLabel} items={callouts} lens={leaf}
+            <CubeCallouts scene={scene} sceneLabel={sceneLabel} items={callouts} lens={reportHref ? { ...leaf, onPick: () => navigate(reportHref) } : leaf}
               offline={zone.live ? null : `연결 끊김 · ${zone.lastSeen ? `${relativeTime(zone.lastSeen, ctx.now)} 마지막 값` : '마지막 값 없음'}`} />
           )}
         {camera && (
@@ -440,8 +432,8 @@ const QuickBtn: React.FC<{ icon: React.ElementType; on: boolean; pend: 'waiting'
 );
 
 // ---------- ② 조절 탭(장치 전부 한 화면) ----------
-const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () => void; onToggleAuto: () => void; onStop: () => void; presetsHref: string | null }> = ({
-  ctx, cropAssigned, onSettings, onToggleAuto, onStop, presetsHref,
+const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () => void; onToggleAuto: () => void; power: React.ReactNode; presetsHref: string | null }> = ({
+  ctx, cropAssigned, onSettings, onToggleAuto, power, presetsHref,
 }) => {
   const { zone, a, m } = ctx;
   const led = a.ledGrowLight ? a.ledIntensity : 0;
@@ -484,9 +476,7 @@ const ControlScreen: React.FC<{ ctx: Ctx; cropAssigned: boolean; onSettings: () 
       {/* 2026-12-07: 프리셋은 장치 조작 아래(웹 조작 화면과 같은 순서) */}
       <Presets ctx={ctx} href={presetsHref} />
 
-      <button type="button" className="a2-stop-wide" onClick={onStop} disabled={!ctx.canControl}>
-        <OctagonAlert aria-hidden="true" strokeWidth={1.8} />긴급 정지 · 모두 끄기
-      </button>
+      {power}
     </section>
   );
 };
