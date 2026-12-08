@@ -1,0 +1,1017 @@
+diff --git a/api/README.md b/api/README.md
+index 28b0b87..6187c82 100644
+--- a/api/README.md
++++ b/api/README.md
+@@ -575,3 +575,20 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거
+ - `/auto` 의 `state.heater` 에 `pwm` · `duty` · `sp` · `sp_mode`(base · dry · target) · `energy_s` · `d10` · `dir` · `report_mismatch`. `HEATER_PWM=0` 에서도 보여 주기만(판단 · 송신은 0.9.29 그대로).
+ - 시험 `tests/test_autoctl_pwm.py` 29개(사례 28 줄 — 함수와 evaluate 둘 다 · 에너지 한도 · 칸 간격 · 고출력 연속 · 상한 이력 · 최소 유지 · 안전 끔 · 펌웨어 끔 쉼 · Laya r6/r5 · 송신 · 보고 끊김 · 0.9.29 호환). 기존 238 개는 그대로.
+ - 켜기 전 확인(docs/19 §6): F1 보고 값이 duty 인지 · PWM 주기, F2 펌웨어 연속 켬 10 분 차단이 duty > 0 을 모두 켬으로 세는지. 켜기: compose 환경 변수 `HEATER_PWM=1` → api 재시작. 끄기: `HEATER_PWM=0`.
++
++## 0.9.33 (2026-12-08, 집 PC helpai-decision 세션 / Opus 5.5) — Laya r6 판단 동기화 (스위치 모두 기본 꺼짐)
++
++- 사용자: "r6 판단에 근거한 제어를 서버와 프론트에서 확인하고 작동하도록" → "1+2단계로 진행". 근거 helpai-decision `reports/2026-12-07_r6/control/2026-12-08_운영평가.md`(P2 · P3 · P5) · docs/20.
++- 스위치(모두 **기본 꺼짐 = 0.9.32 와 같음**, compose 환경 변수 → api 재시작):
++
++| 스위치 | 기본 | 켜면 |
++|---|---|---|
++| `LAYA_IN_RANGE` | 0 | 범위 안에서도 배기팬 · LED · 가습에 Laya 답(확신 문턱을 넘을 때만 — 아래면 목표 추종 규칙). 쓴 항목은 `laya.in_range`. 가습은 `LAYA_HUMID=1` 도 있어야 함. 배기팬 습도 하한(0.9.29)은 그대로 먼저 |
++| `LAYA_SUSPECT_SCOPE` | 0 | Laya '데이터 이상'의 까닭(수집기 `baseline_reasons.data_suspect`)이 토양 · 조도 쪽뿐(`soil_sensor` · `missing_lux` · `no_rise_after_watering` · `led_high_lux_low`)이면 히터 · 가습을 끄지 않음(`laya.suspect_scope`). 배기팬 · LED 출력 유지는 그대로. 까닭이 없거나 온습도 쪽이 하나라도 있으면 0.9.23 처럼 끔 |
++| `HEATER_SPOT_CAP` | 0(끔) | ℃. 센서 셋(`temp_1` · `temp_2` · `temp_3`) 최고가 이 이상이면 히터 끔(켬 · 끔과 PWM 둘 다, 출처 `limit`), 상한 − `HEATER_SPOT_RESUME_BELOW`(1 ℃) 아래로 내려와야 다시. 운영 권장 28 |
++
++- 늘 켜짐(보여 주기 · 알림만): `LAYA_HEATER=1` · `HEATER_PWM=0` 인데 히터 답이 4 선택지(r6)면 켬 · 끔 판단에 쓸 수 없음(up ≠ on) — `laya.heater.skipped` · `v6`, 스위치가 켜져 있으면 알림 "HEATER_PWM=1 을 먼저 켜야 함".
++- `app/laya.py`: 기록의 `baseline_reasons.data_suspect` 를 까닭 코드 목록(`suspect_reasons`)으로 함께 읽음.
++- `/auto`: `laya.switches`(heater · humid · heater_pwm · in_range · suspect_scope · spot_cap), 데이터 이상이면 `laya.suspect_reasons`, `readings.temp_spot_max`, `heater.spot_max` · `spot_cap` · `spot_cap_c`. `/auto/status` 에 `switches`.
++- 시험 `tests/test_autoctl_laya_sync.py` 22개. `tests/__init__.py` 가 새 스위치와 `LAYA_HEATER` · `LAYA_HUMID` 를 0 으로 시작. 전체 291개 통과.
++- 켜는 순서(helpai-decision docs/11 E11): E9-A3(히터 PWM 실기 확인) → `HEATER_PWM=1` → `LAYA_HEATER=1` → `HEATER_SPOT_CAP=28` · `LAYA_SUSPECT_SCOPE=1` → `LAYA_IN_RANGE=1`, 하루씩.
+diff --git a/api/app/autoctl.py b/api/app/autoctl.py
+index bfb4e31..45bf27c 100644
+--- a/api/app/autoctl.py
++++ b/api/app/autoctl.py
+@@ -86,6 +86,18 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
+   · 보고 duty 가 보낸 duty 와 둘 다 > 0 인데 다르면(펌웨어 보고 방식 — docs/19 F1) 같은 값을 칸 사이 간격마다 한 번만 다시 보냄.
+   · /auto heater 에 duty · sp · sp_mode · energy_s · d10 · pwm · dir (HEATER_PWM=0 에서도 보여 주기만).
+ 
++Laya r6 판단 동기화 (0.9.33, helpai-decision docs/20 · reports/2026-12-07_r6/control/2026-12-08_운영평가, 스위치 모두 기본 꺼 둠)
++  · LAYA_IN_RANGE=1 → 범위 안에서도 배기팬 · LED · 가습에 Laya 답(확신 문턱을 넘을 때만, 아래면 목표 추종 규칙 그대로).
++    0 이면 0.9.27 처럼 범위 안은 목표 추종 규칙(laya.target_skip). 쓰면 laya.in_range 에 항목을 남김.
++  · LAYA_SUSPECT_SCOPE=1 → Laya '데이터 이상'의 까닭(수집기 baseline_reasons.data_suspect)이 토양 · 조도 쪽뿐
++    (soil_sensor · missing_lux · no_rise_after_watering · led_high_lux_low)이면 히터 · 가습을 끄지 않는다(배기팬 · LED 유지는
++    그대로). 까닭이 없거나 온습도 쪽이 하나라도 있으면 0.9.23 처럼 끔. 12-08 20:42 토양 까닭으로 히터가 꺼진 일(P3).
++  · HEATER_SPOT_CAP(℃, 기본 0 = 끔) → 센서 셋(temp_1 · temp_2 · temp_3) 가운데 가장 높은 값이 이 이상이면 히터 끔(출처 limit),
++    상한 − HEATER_SPOT_RESUME_BELOW(1 ℃) 아래로 내려와야 다시. 평균은 범위 안인데 히터 바람 쪽 한 자리만 28 ℃ 를 넘는 일(P2).
++    꺼 둬도 /auto readings.temp_spot_max · heater.spot_max 로 보여 줌.
++  · LAYA_HEATER=1 · HEATER_PWM=0 인데 답이 4 선택지(r6)면 켬 · 끔 판단에 쓸 수 없다(up ≠ on) — 알림 한 줄과
++    laya.heater.skipped. r6 히터 답은 HEATER_PWM=1 을 먼저 켠 뒤에만 쓰인다.
++
+ 자동 제어 기록 (0.9.26, 대시보드 개발자 메뉴 '자동 제어 기록')
+   · 큐브마다 최근 AUTO_LOG_KEEP(기본 200)건을 메모리 고리 버퍼에: 보낸 명령(시각 · 보낸 값 sent · 출처 source ·
+     규칙 문장 rules · 그때 읽은 값 readings · 결과 result)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 ·
+@@ -193,6 +205,14 @@ HEATER_D10_S = 600.0               # 예측 창 10 분
+ HEATER_D10_TOL_S = 120.0           # 10 분 전 기록을 찾는 허용 오차
+ HEATER_DIRS = ("off", "down", "hold", "up")
+ DOOR_FIELD = "door_open"           # 텔레메트리의 문 열림 칸(수집기 DEVICE_FIELDS 와 같은 이름)
++# 0.9.33 r6 판단 동기화 — 모두 기본 꺼 둠(꺼 두면 0.9.32 와 같음)
++LAYA_IN_RANGE = os.environ.get("LAYA_IN_RANGE", "0").strip() == "1"            # 범위 안에서도 배기팬 · LED · 가습에 Laya 답
++LAYA_SUSPECT_SCOPE = os.environ.get("LAYA_SUSPECT_SCOPE", "0").strip() == "1"  # 데이터 이상 까닭이 토양 · 조도뿐이면 히터 · 가습 이어서
++HEATER_SPOT_CAP = _env_f("HEATER_SPOT_CAP", 0.0)                   # ℃, 0 = 끔. 센서 셋 최고가 이 이상이면 히터 끔
++HEATER_SPOT_RESUME_BELOW = _env_f("HEATER_SPOT_RESUME_BELOW", 1.0)  # 상한 − 이 값 아래로 내려와야 다시
++SPOT_FIELDS = ("temp_1", "temp_2", "temp_3")
++# 수집기 labeler.suspect_reasons 의 까닭 가운데 온습도와 상관없는 것(이것뿐이면 히터 · 가습은 이어서, LAYA_SUSPECT_SCOPE=1)
++NON_CLIMATE_SUSPECT = frozenset(("soil_sensor", "missing_lux", "no_rise_after_watering", "led_high_lux_low"))
+ 
+ 
+ def pwm_energy_cap() -> int:
+@@ -311,11 +331,17 @@ def _conf(ans: Optional[dict], q: str) -> float:
+     return float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else 0.0
+ 
+ 
++def laya_switches() -> dict:
++    """0.9.33 Laya 답을 어디에 쓰는지(스위치) — /auto laya.switches · /auto/status 로 보여 줌."""
++    return {"heater": laya.HEATER_ENABLED, "humid": laya.HUMID_ENABLED, "heater_pwm": HEATER_PWM,
++            "in_range": LAYA_IN_RANGE, "suspect_scope": LAYA_SUSPECT_SCOPE, "spot_cap": HEATER_SPOT_CAP or None}
++
++
+ def _laya_summary(ans: Optional[dict], why: Optional[str], suspect: bool) -> dict:
+     if ans is None:
+-        return {"connected": False, "reason": why}
++        return {"connected": False, "reason": why, "switches": laya_switches()}
+     return {"connected": True, "t": ans["t"], "age": ans["age"], "revision": ans["revision"],
+-            "answers": ans["top"], "confidence": ans["confidence"], "suspect": suspect}
++            "answers": ans["top"], "confidence": ans["confidence"], "suspect": suspect, "switches": laya_switches()}
+ 
+ 
+ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], values_age: Optional[float],
+@@ -373,6 +399,16 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
+             out["laya"]["low_confidence"] = low       # 이 항목들은 규칙으로 판단
+     if suspect:
+         out["rules"].append("Laya: 데이터 이상(확신 %.2f) — 출력 유지" % _conf(lay, "data_suspect"))
++    # 0.9.33 히터 · 가습을 끄는 데이터 이상 = 까닭이 온습도 쪽이거나 모를 때(LAYA_SUSPECT_SCOPE=1). 0 이면 suspect 그대로
++    climate_suspect = suspect
++    if suspect:
++        reasons = lay.get("suspect_reasons")
++        out["laya"]["suspect_reasons"] = reasons
++        if LAYA_SUSPECT_SCOPE and not suspect_hits_climate(reasons):
++            climate_suspect = False
++            out["laya"]["suspect_scope"] = "까닭이 토양 · 조도뿐 — 히터 · 가습은 이어서"
++    spot = spot_max(values)
++    out["readings"]["temp_spot_max"] = spot
+ 
+     # ── 배기팬 ──
+     if st["fan_idx"] is None:
+@@ -396,7 +432,11 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
+         # 0.9.27 목표 추종: 온도 · 습도가 모두 범위 안이면 켠 항목의 목표로 규칙이 판단(Laya 는 범위 끝 규칙을 배움)
+         fan_tgt = (TARGET_TEMP or TARGET_HUMID) and _in(t, trng) and _in(h, hrng)
+         tt_on, ht_on = fan_tgt and TARGET_TEMP, fan_tgt and TARGET_HUMID
+-        use_laya = fa in FAN_ACTIONS and _conf(lay, "fan_action") >= laya.CHOICE_MIN and not fan_tgt
++        fan_ok = fa in FAN_ACTIONS and _conf(lay, "fan_action") >= laya.CHOICE_MIN
++        if fan_tgt and fan_ok and LAYA_IN_RANGE:       # 0.9.33 범위 안에서도 Laya(문턱 아래면 목표 추종 규칙)
++            fan_tgt = tt_on = ht_on = False
++            out["laya"].setdefault("in_range", []).append("fan")
++        use_laya = fan_ok and not fan_tgt
+         if fan_tgt and fa in FAN_ACTIONS:
+             out["laya"].setdefault("target_skip", {})["fan"] = "범위 안 — 목표 추종 규칙"
+         t_down_ok = t <= tgt["temp"] if tt_on else t <= trng["max"] - TEMP_BAND
+@@ -473,6 +513,10 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
+         elif rep_led is not None and int(rep_led) == st["led"]:   # 앞 단계가 적용된 뒤에만
+             la = (lay["top"] or {}).get("light_action") if lay is not None else None
+             led_tgt = TARGET_LUX and _in(lux, lrng)        # 0.9.27 범위 안 → 조도 목표 ± 허용폭(규칙)
++            if (led_tgt and LAYA_IN_RANGE and la in LIGHT_ACTIONS
++                    and _conf(lay, "light_action") >= laya.CHOICE_MIN):   # 0.9.33 범위 안에서도 Laya
++                led_tgt = False
++                out["laya"].setdefault("in_range", []).append("led")
+             if led_tgt and la in LIGHT_ACTIONS:
+                 out["laya"].setdefault("target_skip", {})["led"] = "범위 안 — 목표 추종 규칙"
+             if led_tgt:
+@@ -550,16 +594,17 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
+     rep_heater, rep_humid = _reported_on(values, "heater"), _reported_on(values, "humid")
+     out["readings"]["heater"] = _num(values.get("heater")) if rep_heater is not None else None
+     out["readings"]["humid"] = rep_humid
++    st["heater"]["spot_max"] = spot
+     if AUTO_HEATER and rep_heater is not None:
+         if HEATER_PWM:                                 # 0.9.30 PWM 계단(docs/19)
+             out["desired"]["heater"] = _heater_pwm(st, st["heater"], _reported_duty(values), values.get(DOOR_FIELD) is True,
+-                                                   t, trng, day, suspect, lay, now, out, h, hrng)
++                                                   t, trng, day, climate_suspect, lay, now, out, h, hrng)
+         else:
+-            on = _heater(st, st["heater"], rep_heater, t, trng, day, suspect, lay, now, out, h, hrng)
++            on = _heater(st, st["heater"], rep_heater, t, trng, day, climate_suspect, lay, now, out, h, hrng)
+             out["desired"]["heater"] = HEATER_ON_PCT if on else 0
+             _heater_note(st, st["heater"], t, trng, now)   # 보여 주기만(sp · d10 · 에너지) — 판단은 0.9.29 그대로
+     if AUTO_HUMID and rep_humid is not None:
+-        on = _humid(st, st["humid"], rep_humid, t, h, hrng, suspect, lay, now, out)
++        on = _humid(st, st["humid"], rep_humid, t, h, hrng, climate_suspect, lay, now, out)
+         out["desired"]["humid"] = on
+     return out
+ 
+@@ -724,6 +769,13 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
+         lans = None
+         out["laya"]["heater"]["used"] = False
+         out["laya"]["heater"]["skipped"] = "범위 안 — 목표 추종 규칙"
++    if lay is not None and "heater" in out["laya"] and _laya_v6(lay):   # 0.9.33 r6 방향 답은 켬 · 끔에 못 씀
++        out["laya"]["heater"]["used"] = False
++        out["laya"]["heater"]["v6"] = True
++        out["laya"]["heater"]["skipped"] = "4 선택지(r6) 답 — HEATER_PWM=0 이라 쓰지 않음"
++        if laya.HEATER_ENABLED:
++            out["alerts"].append("LAYA_HEATER=1 이지만 HEATER_PWM=0 — r6 히터 답(올림 · 내림)은 켬 · 끔에 쓸 수 없음. "
++                                 "HEATER_PWM=1 을 먼저 켜야 함")
+     if _device_off_itself(d, rep, HEATER_REST_S, now, out, "heater", "히터"):
+         return False
+     if t is not None and t >= HEATER_TEMP_CAP:
+@@ -737,6 +789,8 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
+     if d["cap"]:
+         return _force_off(d, "온도 상한 %g ℃ (%g ℃ 아래로 내려오면 다시)" % (HEATER_TEMP_CAP, HEATER_TEMP_RESUME),
+                           "limit", now, out, "heater", "히터")
++    if _spot_state(d):
++        return _force_off(d, _spot_why(d), "limit", now, out, "heater", "히터")
+     if not day and not HEATER_NIGHT:
+         return _force_off(d, "야간 가동 꺼 둠(HEATER_NIGHT=0)", "limit", now, out, "heater", "히터")
+     if d["want"] and d["on_at"] is not None and now - d["on_at"] >= HEATER_RUN_MAX_S:
+@@ -788,7 +842,9 @@ def _humid(st: dict, d: dict, rep: bool, t, h, hrng: dict, suspect: bool, lay, n
+     out["source"]["humid"] = "rules"
+     lans, lconf = _device_laya(lay, "humidifier_action", laya.HUMID_ENABLED, out, "humid")
+     d["limit"] = None
+-    if TARGET_HUMID and lans is not None and _in(h, hrng):   # 0.9.27 범위 안 → 목표 추종 규칙
++    if TARGET_HUMID and lans is not None and _in(h, hrng) and LAYA_IN_RANGE:   # 0.9.33 범위 안에서도 Laya
++        out["laya"].setdefault("in_range", []).append("humid")
++    elif TARGET_HUMID and lans is not None and _in(h, hrng):   # 0.9.27 범위 안 → 목표 추종 규칙
+         lans = None
+         out["laya"]["humid"]["used"] = False
+         out["laya"]["humid"]["skipped"] = "범위 안 — 목표 추종 규칙"
+@@ -1022,6 +1078,8 @@ def _heater_pwm(st: dict, d: dict, rep: Optional[int], door: bool, t, trng: dict
+         safety = ("Laya 데이터 이상", "limit")
+     elif d["cap"]:
+         safety = ("온도 상한 %g ℃ (%g ℃ 아래로 내려오면 다시)" % (HEATER_TEMP_CAP, HEATER_TEMP_RESUME), "limit")
++    elif _spot_state(d):
++        safety = (_spot_why(d), "limit")
+     elif not day and not HEATER_NIGHT:
+         safety = ("야간 가동 꺼 둠(HEATER_NIGHT=0)", "limit")
+     if safety:
+@@ -1082,12 +1140,44 @@ def _heater_pwm(st: dict, d: dict, rep: Optional[int], door: bool, t, trng: dict
+     return done(int(d["duty"]))
+ 
+ 
++def spot_max(values: Optional[dict]):
++    """센서 셋(temp_1 · temp_2 · temp_3) 가운데 가장 높은 값(불가능한 값 · 없음은 뺌). 하나도 없으면 None."""
++    xs = [_num((values or {}).get(k)) for k in SPOT_FIELDS]
++    xs = [x for x in xs if x is not None and TEMP_IMPOSSIBLE[0] < x < TEMP_IMPOSSIBLE[1]]
++    return max(xs) if xs else None
++
++
++def suspect_hits_climate(reasons) -> bool:
++    """데이터 이상 까닭이 온습도 쪽인가. 까닭을 모르면(없음 · 빈 목록) 그렇다고 본다(0.9.23 처럼 끔)."""
++    if not reasons:
++        return True
++    return any(r not in NON_CLIMATE_SUSPECT for r in reasons)
++
++
++def _spot_state(d: dict) -> bool:
++    """0.9.33 한 자리 상한 상태. 센서 셋 최고 ≥ HEATER_SPOT_CAP → 들어감, < 상한 − 1 ℃ → 나옴. 끔 · 값 없음 → 아님."""
++    s = d.get("spot_max")
++    if HEATER_SPOT_CAP <= 0 or s is None:
++        d["spot_cap"] = False
++    elif s >= HEATER_SPOT_CAP:
++        d["spot_cap"] = True
++    elif d.get("spot_cap") and s < HEATER_SPOT_CAP - HEATER_SPOT_RESUME_BELOW:
++        d["spot_cap"] = False
++    return bool(d.get("spot_cap"))
++
++
++def _spot_why(d: dict) -> str:
++    return "한 자리 온도 %g ℃ ≥ %g ℃ (센서 셋 최고, %g ℃ 아래로 내려오면 다시)" % (
++        d.get("spot_max"), HEATER_SPOT_CAP, HEATER_SPOT_CAP - HEATER_SPOT_RESUME_BELOW)
++
++
+ def heater_view(d: dict, now: float) -> dict:
+     """0.9.30 /auto heater 에 더하는 값."""
+     duty = d.get("duty") if HEATER_PWM else (None if d["want"] is None else (HEATER_ON_PCT if d["want"] else 0))
+     return {"pwm": HEATER_PWM, "duty": duty, "sp": d.get("sp"), "sp_mode": d.get("sp_mode"),
+             "energy_s": d.get("energy_s"), "d10": d.get("d10"), "dir": d.get("dir"),
+-            "report_mismatch": d.get("report_mismatch")}
++            "report_mismatch": d.get("report_mismatch"), "spot_max": d.get("spot_max"),
++            "spot_cap": bool(d.get("spot_cap")), "spot_cap_c": HEATER_SPOT_CAP or None}
+ 
+ 
+ def device_view(d: dict, now: float) -> dict:
+@@ -1392,4 +1482,5 @@ async def run():
+ 
+ 
+ def status():
+-    return {"interval_s": INTERVAL_S, "cubes": len(_states), **stats, "crops": crops.status(), "laya": laya.status()}
++    return {"interval_s": INTERVAL_S, "cubes": len(_states), **stats, "crops": crops.status(), "laya": laya.status(),
++            "switches": laya_switches()}
+diff --git a/api/app/laya.py b/api/app/laya.py
+index a0456d1..e289852 100644
+--- a/api/app/laya.py
++++ b/api/app/laya.py
+@@ -67,10 +67,15 @@ class Reader:
+         choices = {q: sorted(p) for q, p in (probs or {}).items()
+                    if q in ("heater_action", "humidifier_action") and isinstance(p, dict)} if isinstance(probs, dict) else {}
+         qv = rec.get("questions_version", m.get("questions_version"))
++        # 0.9.33: 같은 줄의 교사(규칙) 데이터 이상 까닭 코드 — 히터 · 가습을 끌지 가름(autoctl LAYA_SUSPECT_SCOPE)
++        br = rec.get("baseline_reasons") if isinstance(rec.get("baseline_reasons"), dict) else {}
++        ds = br.get("data_suspect") if isinstance(br.get("data_suspect"), list) else []
++        reasons = [x.get("code") if isinstance(x, dict) else x for x in ds]
++        reasons = [str(x) for x in reasons if x]
+         self._latest[sn] = {"t": t, "skipped": rec.get("skipped"), "error": m.get("error"),
+                             "model_skipped": m.get("skipped"), "mismatch": m.get("mismatch") or [],
+                             "revision": m.get("revision"), "top": m.get("top"), "confidence": m.get("confidence"),
+-                            "choices": choices, "questions_version": qv}
++                            "choices": choices, "questions_version": qv, "suspect_reasons": reasons}
+ 
+     def poll(self, now: Optional[float] = None):
+         now = now or time.time()
+@@ -141,7 +146,8 @@ class Reader:
+         return {"t": r["t"], "age": round(age, 1), "revision": r["revision"],
+                 "top": {q: top.get(q) for q in QUESTIONS},
+                 "confidence": {q: conf.get(q) for q in QUESTIONS},
+-                "choices": r.get("choices") or {}, "questions_version": r.get("questions_version")}, None
++                "choices": r.get("choices") or {}, "questions_version": r.get("questions_version"),
++                "suspect_reasons": r.get("suspect_reasons") or []}, None
+ 
+ 
+ _reader = Reader()
+diff --git a/api/app/main.py b/api/app/main.py
+index 700cf4f..dbc1188 100644
+--- a/api/app/main.py
++++ b/api/app/main.py
+@@ -78,7 +78,7 @@ from fastapi.responses import FileResponse
+ 
+ from . import agframe, alerts, audit, auth, autoctl, broker_admin, camera, cellcalib, croplab, crops, edge, leafdx, provision, registry, report, supa, writer
+ 
+-VERSION = "0.9.32"  # 2026-12-08: 기간별 작물 분석 조회 GET /i/{iid}/cubes/{sn}/lab/daily?start=&end=(ISO, 31일까지) — 리포트 기간의 매일 자동 이미지 처리 결과(리포트 재료 [작물 분석]과 같은 것, 칸별 생장 단계 · 잎 · 병해 이름)를 화면용으로(app/croplab.py daily_runs, 사용자 "카드 넣고 위에 요약에도 해당 내용이 들어가게" — 생육 리포트 화면의 작물 분석 카드 · 요약 문장). 이전 0.9.31 2026-12-08: AI 리포트 재료 [작물 분석]에 칸마다 병해 이름별 잎 수(diseases, "노균병=4 흑점병=1", 없으면 -) — 작물 분석 결과의 이상 잎 이름(leaves.anomalies[*].label)을 셈, 카메라 점검 화면 응답은 그대로(app/croplab.py · report_material.py, 사용자 "병해 이름 넣기" · 형식 "이대로" · 네이버 · AWS 둘 다). 이전 0.9.30 2026-12-07: 히터 PWM 계단 — HEATER_PWM=1 이면 히터를 켬 100 · 끔 0 대신 duty 0 ~ 100 % 를 10 % 칸으로 올리고 내림(방향 = 기준 온도 sp ± 0.3 ℃ · sp + 1 ℃ 끔 · 10 분 예측, 처음 50 % · 20 % 아래면 0 · 칸 사이 120 초 · 에너지 한도 지난 60 분 Σ duty × 초 ≥ 2700 이면 70 % 이하(끄지 않음) · 80 % 이상 10 분이면 한 칸 내림), Laya 는 질문 판 6(4 선택지) 답만 씀, /auto heater 에 duty · sp · sp_mode · energy_s · d10. HEATER_PWM 기본 0 = 0.9.29 와 같음(app/autoctl.py, helpai-decision docs/19 v1, 사용자 "백엔드가 히터를 10 % PWM 계단으로 제어"). 12-07 시간당 45 분 한도로 15 분씩 꺼지며 22 ℃ 아래 62 % · 배기팬 0 ↔ 33 % 흔들림. 이전 0.9.29 2026-12-07: 배기팬 습도 하한 — 습도 > 최대면 배기팬을 33 % 아래로 두지 않음(온도 낮음 → 0 · Laya 끔보다 먼저, AUTO_FAN_HUMID_FLOOR 기본 1, 사용자 "배기팬 33% 하한 규칙 먼저 만들어서 올리고"). 12-07 히터 쉼 2 분마다 온도 < 최저 → 팬 0 → 5 분에 습도 79 % 반복을 막음. 이전 0.9.28 2026-12-07: 목표 추종 보완 — 온도 목표 아래라 배기팬을 내리는 것은 습도가 위쪽 끝 근처(목표 + 3 %p)가 아닐 때만(운영 01:55 내림 → 습도 범위 밖 → 올림 반복, 범위를 지키는 것이 목표보다 먼저). 이전 0.9.27 2026-12-07: 목표 추종(기본 켬) — 범위 안에서 목표값(작물표 target, 없으면 중간값) ± 허용폭으로 끌어옴. 항목마다 스위치 AUTO_TARGET_LUX · AUTO_TARGET_HUMID · AUTO_TARGET_TEMP(기본 1, 0 이면 그 항목은 0.9.26 과 같음 — 사용자 "온도까지 전부 제어하는걸로 진행해 습도도 마찬가지"), 켠 항목은 범위 안에서 Laya 답 대신 규칙(app/autoctl.py, helpai-decision docs/17, 사용자 "범위값에서 적정값으로 유지" → "지금 올려 줘"). 이전 0.9.26 2026-12-07: 자동 제어 기록 조회 — 큐브마다 최근 200건(AUTO_LOG_KEEP) 보낸 명령(시각 · 보낸 값 · 출처 · 규칙 문장 · 그때 값 · 결과)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 · 작물 바꿈 · 판정 시작)을 메모리 고리 버퍼에 두고 GET /i/{iid}/cubes/{sn}/auto/log 로(app/autoctl.py, 사용자 "지금 제어가 어떻게 돌아가는지 확인할 방법이 없다" → 개발자 메뉴 '자동 제어 기록'). 이전 0.9.25 2026-12-07: 히터 '제습 데움' — 습도 > 최대면 히터를 최저 + 3 ℃ 까지(습도 ≤ 최대 − 3 %p 면 그만) 켜 둠, HEATER_DRY 기본 1(app/autoctl.py, helpai-decision docs/15 §4, 사용자 "규칙부터 구현"). 이전 0.9.24 2026-12-07: 히터 야간 제어 기본 켬(HEATER_NIGHT 기본 1, LED 를 끄는 밤에도 온습도 제어 — 사용자 "led는 끄더라도 온습도 제어는 해야하지않나" → "바꿔서 push"). 이전 0.9.23 2026-12-07: 히터·가습 자동 제어 — 자동 제어가 켜진 큐브에서 heater·humid 를 보고하는 큐브(제어기 1.8.6~)만 규칙으로 켜고 끔(app/autoctl.py, 설계서 helpai-decision docs/13 §4). 강제 한도(온도 상한 28 °C · 연속 켬 10분 → 쉼 · 시간당 45분 · Laya 데이터 이상 끔 · 야간 HEATER_NIGHT · 보고 끊김 끔), 펌웨어 한도로 꺼진 뒤 켬 재전송 안 함, Laya 히터·가습 답 연결(LAYA_HEATER · LAYA_HUMID, 기본 0 = 꺼 둠), 알림 두 가지(히터 온도 상한 · 보고 끊김 끔). 이전 0.9.22 2026-12-06: 가습·가열 조작 — /control 에 humid(가습 모듈 켜기·끄기)·heater(가열기 0~100 %) 선택 키. 요청에 있거나 장치가 텔레메트리로 보고하는 큐브(제어기 cube-devkit-1.8.6~)에만 제어 프레임에 넣는다(예전 펌웨어는 모르는 키를 무시하므로 그대로 동작). 사용자 "서버에 기능 추가해줘. 가열/가습 스위치. 가열은 슬라이드로 조절되게 하고 가습은 on/off로". 이전 0.9.21 2026-12-04: 정기 촬영(SNAPSHOT_TIMES)을 카메라 두 대 큐브는 동시 촬영(쌍 번호, 파일 _pair)으로(사용자 "정기 촬영을 동시 촬영으로 변경" · "동시 촬영으로 저장"). AI 리포트에 작물 분석 파이프라인 결과 — 매일 21:10 에 그날 21시 동시 촬영 쌍으로 실행 서비스(crop-lab)에 이미지 처리를 맡기고(Gemini 켬, app/croplab.py run_daily), 리포트 재료에 그 기간의 자동 실행 결과를 [작물 분석](칸별 생장 단계 · 잎 정상/이상/보류 · 판정)으로 넣음(report.py · report_material.py, 사용자 "리포트에도 이미지 처리 결과가 반영되도록" · 넣을 결과 = 파이프라인 결과 · 하루 한 번 21시 · Gemini 켜기). 이전 0.9.20 2026-12-04: 카메라 점검 '이미지 처리' — 동시 촬영 쌍을 골라 작물 분석 파이프라인을 네이버 호스트 실행 서비스(crop-lab)로 돌리고 카메라별 생장 · 잎 판정 그림과 칸별 판정 표를 돌려줌(app/croplab.py: GET …/snapshot-pairs, POST …/lab/runs, GET …/lab/runs/{job}, GET …/lab/runs/{job}/images/{name}, 사용자 "카메라 점검 페이지에서 사진을 선택하고 이미지 처리를 돌려서 결과 이미지를 돌려주도록" · 고르는 단위 = 동시 촬영 쌍 · Gemini 는 돌릴 때 고름). 이전 0.9.19 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
++VERSION = "0.9.33"  # 2026-12-08: Laya r6 판단 동기화(스위치 모두 기본 꺼 둠 = 0.9.32 와 같음) — LAYA_IN_RANGE=1 이면 범위 안에서도 배기팬 · LED · 가습에 Laya 답(문턱 아래면 목표 추종 규칙), LAYA_SUSPECT_SCOPE=1 이면 데이터 이상 까닭(수집기 baseline_reasons.data_suspect)이 토양 · 조도뿐일 때 히터 · 가습을 끄지 않음(12-08 20:42 토양 까닭으로 히터 꺼짐), HEATER_SPOT_CAP(℃, 0 = 끔)이면 센서 셋 temp_1~3 최고가 그 이상일 때 히터 끔(12-08 t3 28 ℃ 넘음), LAYA_HEATER=1 · HEATER_PWM=0 에서 r6(4 선택지) 히터 답은 못 씀을 알림, /auto laya.switches · laya.suspect_reasons · laya.in_range · readings.temp_spot_max · heater.spot_max(app/autoctl.py · laya.py, helpai-decision docs/20 · 2026-12-08 운영평가, 사용자 "1+2단계로 진행"). 이전 0.9.32 2026-12-08: 기간별 작물 분석 조회 GET /i/{iid}/cubes/{sn}/lab/daily?start=&end=(ISO, 31일까지) — 리포트 기간의 매일 자동 이미지 처리 결과(리포트 재료 [작물 분석]과 같은 것, 칸별 생장 단계 · 잎 · 병해 이름)를 화면용으로(app/croplab.py daily_runs, 사용자 "카드 넣고 위에 요약에도 해당 내용이 들어가게" — 생육 리포트 화면의 작물 분석 카드 · 요약 문장). 이전 0.9.31 2026-12-08: AI 리포트 재료 [작물 분석]에 칸마다 병해 이름별 잎 수(diseases, "노균병=4 흑점병=1", 없으면 -) — 작물 분석 결과의 이상 잎 이름(leaves.anomalies[*].label)을 셈, 카메라 점검 화면 응답은 그대로(app/croplab.py · report_material.py, 사용자 "병해 이름 넣기" · 형식 "이대로" · 네이버 · AWS 둘 다). 이전 0.9.30 2026-12-07: 히터 PWM 계단 — HEATER_PWM=1 이면 히터를 켬 100 · 끔 0 대신 duty 0 ~ 100 % 를 10 % 칸으로 올리고 내림(방향 = 기준 온도 sp ± 0.3 ℃ · sp + 1 ℃ 끔 · 10 분 예측, 처음 50 % · 20 % 아래면 0 · 칸 사이 120 초 · 에너지 한도 지난 60 분 Σ duty × 초 ≥ 2700 이면 70 % 이하(끄지 않음) · 80 % 이상 10 분이면 한 칸 내림), Laya 는 질문 판 6(4 선택지) 답만 씀, /auto heater 에 duty · sp · sp_mode · energy_s · d10. HEATER_PWM 기본 0 = 0.9.29 와 같음(app/autoctl.py, helpai-decision docs/19 v1, 사용자 "백엔드가 히터를 10 % PWM 계단으로 제어"). 12-07 시간당 45 분 한도로 15 분씩 꺼지며 22 ℃ 아래 62 % · 배기팬 0 ↔ 33 % 흔들림. 이전 0.9.29 2026-12-07: 배기팬 습도 하한 — 습도 > 최대면 배기팬을 33 % 아래로 두지 않음(온도 낮음 → 0 · Laya 끔보다 먼저, AUTO_FAN_HUMID_FLOOR 기본 1, 사용자 "배기팬 33% 하한 규칙 먼저 만들어서 올리고"). 12-07 히터 쉼 2 분마다 온도 < 최저 → 팬 0 → 5 분에 습도 79 % 반복을 막음. 이전 0.9.28 2026-12-07: 목표 추종 보완 — 온도 목표 아래라 배기팬을 내리는 것은 습도가 위쪽 끝 근처(목표 + 3 %p)가 아닐 때만(운영 01:55 내림 → 습도 범위 밖 → 올림 반복, 범위를 지키는 것이 목표보다 먼저). 이전 0.9.27 2026-12-07: 목표 추종(기본 켬) — 범위 안에서 목표값(작물표 target, 없으면 중간값) ± 허용폭으로 끌어옴. 항목마다 스위치 AUTO_TARGET_LUX · AUTO_TARGET_HUMID · AUTO_TARGET_TEMP(기본 1, 0 이면 그 항목은 0.9.26 과 같음 — 사용자 "온도까지 전부 제어하는걸로 진행해 습도도 마찬가지"), 켠 항목은 범위 안에서 Laya 답 대신 규칙(app/autoctl.py, helpai-decision docs/17, 사용자 "범위값에서 적정값으로 유지" → "지금 올려 줘"). 이전 0.9.26 2026-12-07: 자동 제어 기록 조회 — 큐브마다 최근 200건(AUTO_LOG_KEEP) 보낸 명령(시각 · 보낸 값 · 출처 · 규칙 문장 · 그때 값 · 결과)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 · 작물 바꿈 · 판정 시작)을 메모리 고리 버퍼에 두고 GET /i/{iid}/cubes/{sn}/auto/log 로(app/autoctl.py, 사용자 "지금 제어가 어떻게 돌아가는지 확인할 방법이 없다" → 개발자 메뉴 '자동 제어 기록'). 이전 0.9.25 2026-12-07: 히터 '제습 데움' — 습도 > 최대면 히터를 최저 + 3 ℃ 까지(습도 ≤ 최대 − 3 %p 면 그만) 켜 둠, HEATER_DRY 기본 1(app/autoctl.py, helpai-decision docs/15 §4, 사용자 "규칙부터 구현"). 이전 0.9.24 2026-12-07: 히터 야간 제어 기본 켬(HEATER_NIGHT 기본 1, LED 를 끄는 밤에도 온습도 제어 — 사용자 "led는 끄더라도 온습도 제어는 해야하지않나" → "바꿔서 push"). 이전 0.9.23 2026-12-07: 히터·가습 자동 제어 — 자동 제어가 켜진 큐브에서 heater·humid 를 보고하는 큐브(제어기 1.8.6~)만 규칙으로 켜고 끔(app/autoctl.py, 설계서 helpai-decision docs/13 §4). 강제 한도(온도 상한 28 °C · 연속 켬 10분 → 쉼 · 시간당 45분 · Laya 데이터 이상 끔 · 야간 HEATER_NIGHT · 보고 끊김 끔), 펌웨어 한도로 꺼진 뒤 켬 재전송 안 함, Laya 히터·가습 답 연결(LAYA_HEATER · LAYA_HUMID, 기본 0 = 꺼 둠), 알림 두 가지(히터 온도 상한 · 보고 끊김 끔). 이전 0.9.22 2026-12-06: 가습·가열 조작 — /control 에 humid(가습 모듈 켜기·끄기)·heater(가열기 0~100 %) 선택 키. 요청에 있거나 장치가 텔레메트리로 보고하는 큐브(제어기 cube-devkit-1.8.6~)에만 제어 프레임에 넣는다(예전 펌웨어는 모르는 키를 무시하므로 그대로 동작). 사용자 "서버에 기능 추가해줘. 가열/가습 스위치. 가열은 슬라이드로 조절되게 하고 가습은 on/off로". 이전 0.9.21 2026-12-04: 정기 촬영(SNAPSHOT_TIMES)을 카메라 두 대 큐브는 동시 촬영(쌍 번호, 파일 _pair)으로(사용자 "정기 촬영을 동시 촬영으로 변경" · "동시 촬영으로 저장"). AI 리포트에 작물 분석 파이프라인 결과 — 매일 21:10 에 그날 21시 동시 촬영 쌍으로 실행 서비스(crop-lab)에 이미지 처리를 맡기고(Gemini 켬, app/croplab.py run_daily), 리포트 재료에 그 기간의 자동 실행 결과를 [작물 분석](칸별 생장 단계 · 잎 정상/이상/보류 · 판정)으로 넣음(report.py · report_material.py, 사용자 "리포트에도 이미지 처리 결과가 반영되도록" · 넣을 결과 = 파이프라인 결과 · 하루 한 번 21시 · Gemini 켜기). 이전 0.9.20 2026-12-04: 카메라 점검 '이미지 처리' — 동시 촬영 쌍을 골라 작물 분석 파이프라인을 네이버 호스트 실행 서비스(crop-lab)로 돌리고 카메라별 생장 · 잎 판정 그림과 칸별 판정 표를 돌려줌(app/croplab.py: GET …/snapshot-pairs, POST …/lab/runs, GET …/lab/runs/{job}, GET …/lab/runs/{job}/images/{name}, 사용자 "카메라 점검 페이지에서 사진을 선택하고 이미지 처리를 돌려서 결과 이미지를 돌려주도록" · 고르는 단위 = 동시 촬영 쌍 · Gemini 는 돌릴 때 고름). 이전 0.9.19 2026-12-04: 식물 상태 알림 본문에 근거 — 플러그 에이전트 식물 스트레스 경보의 record_t 로 수집기 기록의 baseline_reasons.plant_stress(수집기 labeler.stress_reasons, 이유마다 값·경계)를 찾아 "식물이 스트레스를 받는 것 같습니다 — 온도 18.6°C, 낮 최저 22°C보다 3.4°C 낮음, 토양 수분 86%, 최대 60%보다 높음." 처럼 붙임(app/alerts.py, 사용자 "근거 붙여줘" · 출처 = 수집기가 이유 기록 · 스트레스 이유 전부 · 값까지). 알림 목록 GET /i/{iid}/alerts?sender=1 이면 항목마다 발신자(만든 곳 + 모델 판·확신, 사용자 "개발자 모드가 켜져 있다면 알림의 발신자도 표시"). 이전 0.9.18 2026-12-03: 센서·배선 점검(전원 자동 끄기) 알림 본문에 근거 — 플러그 에이전트 경보의 record_t 로 수집기 기록(LAYA_LOG_DIR)의 baseline_reasons.data_suspect 를 찾아 "센서 값이 이상합니다 — 조도 값 없음." 처럼 붙임, 이유 코드·Laya 입력 문장은 detail.basis 에만(app/alerts.py, 사용자 "알림으로 띄울 때 근거를 같이 올리게"). 이전 0.9.17 2026-12-03: 칸·높이 설정 — 대시보드 개발자 메뉴 "칸 · 높이 설정" 페이지의 서버 쪽(app/cellcalib.py, Supabase SQL v11 cube_cell_settings·cube_cell_settings_history·stereo_calibrations). 구멍 위치·식물 표·높이 계산 켜기·높이 보정을 큐브별로 Supabase 에 저장(버전 확인·이력), 계산(밝기로 구멍 찾기·AI 다듬기 Gemini·체커보드 보정)은 팀원 보정 스튜디오 코드(api/crop_monitor)로. 이전 0.9.16: 2026-12-02: 젯슨 엣지 서버 연동 — 설정 보드 등록 때 받은 현장 와이파이 값을 젯슨에 넘김(POST /dev/provision/register 의 wifi_ssid·wifi_pass), 대시보드 창구 GET /i/{iid}/edge · POST /i/{iid}/edge/mode(app/edge.py). 이전 0.9.15: 2026-12-02: 촬영 플래시 — 큐브 led1 ≤ 20% 이고 lux ≤ 300 이면(값이 없거나 30초 넘게 오래되면 끔) 촬영 명령에 flash=1, 동시 촬영·주기 촬영은 공통 촬영 시각 at(지금+3초, epoch ms)을 함께 보내 두 카메라 플래시가 겹치게(펌웨어 cube-cam-0.7.1-captime-prov4). 업로드의 flash_on·flash_off 를 사이드카에, 동시 촬영 결과에 flash_overlap_ms
+ # 0.9.14 = 2026-12-01: 알림 이력 — 서버가 알림을 만들어 Supabase alerts 표(SQL v10)에 저장(통신 끊김·복구 60초, 센서 점검, 목표 범위 이탈 10분, 식물 상태, 자동 제어 일시 정지, 같은 알림 30분 반복 제한), 화면 창구 GET /i/{iid}/alerts · POST …/alerts/{id}/ack · DELETE …/alerts(app/alerts.py)
+ # 0.9.13 = 2026-12-01: Laya 제어 — 자동 제어가 켜진 큐브에서 쓸 수 있는 Laya 답(수집기 기록, 90초 안)이 있으면 배기팬·LED·급수를 Laya 가 판단(확신 낮은 항목은 규칙, 데이터 이상이면 출력 유지, 안전 한도는 코드), 답이 없으면 규칙(app/laya.py·autoctl.py). 0.9.12 2026-11-30: 플러그 값을 kind=data · 필드 plug_<이름> 으로(그라파나 '자동 추가 필드' 행에 저절로). 0.9.11 2026-11-30: 큐브 전원 플러그 값(전력·전압·전류·켜짐·누적 전력량·온도·긴급 정지·버튼 이벤트·접속)을 InfluxDB 에(kind=plug). 0.9.10 2026-11-30: 플러그 첫 설정 — 설정 보드에 notify/plug_setup 보내기(대시보드 '플러그 추가'), 설정 보드 결과(<큐브>-AP/plug_setup) 보관·조회
+ # 0.9.9 = 2026-11-28: 다른 값에서 나오는 칸 빼기(SQL v9 — 리포트 회차 날짜·간격·시작 시각·진행 단계·재료 크기·덮어쓴 횟수, 재료 크기, 잎 판정 촬영 계기·원본, 높이 꼭대기·중앙, 큐브 자동 관수, InfluxDB topic·host 태그)
+diff --git a/api/tests/__init__.py b/api/tests/__init__.py
+index e43a2ea..3b2c5e8 100644
+--- a/api/tests/__init__.py
++++ b/api/tests/__init__.py
+@@ -8,3 +8,6 @@ for _k in ("AUTO_TARGET_LUX", "AUTO_TARGET_HUMID", "AUTO_TARGET_TEMP"):
+ # 0.9.30: 히터 PWM 은 기본 0. 기존 히터 시험은 0.9.29 동작(켬 100 · 끔 0)을 확인하므로 운영 환경 변수가 1 이어도 0 으로 시작한다
+ # (PWM 시험 tests/test_autoctl_pwm.py 는 모듈 상수를 시험마다 켠다).
+ os.environ["HEATER_PWM"] = "0"
++# 0.9.33: r6 판단 동기화 스위치도 운영 기본(꺼짐)으로 시작한다(tests/test_autoctl_laya_sync.py 가 시험마다 켬)
++for _k in ("LAYA_IN_RANGE", "LAYA_SUSPECT_SCOPE", "HEATER_SPOT_CAP", "LAYA_HEATER", "LAYA_HUMID"):
++    os.environ[_k] = "0"
+diff --git a/api/tests/test_autoctl_laya_sync.py b/api/tests/test_autoctl_laya_sync.py
+new file mode 100644
+index 0000000..9f02ecb
+--- /dev/null
++++ b/api/tests/test_autoctl_laya_sync.py
+@@ -0,0 +1,268 @@
++# -*- coding: utf-8 -*-
++"""
++Laya r6 판단 동기화 시험 (0.9.33, helpai-decision docs/20 · reports/2026-12-07_r6/control/2026-12-08_운영평가).
++
++    cd api && python -m unittest -v tests.test_autoctl_laya_sync
++
++  · 스위치(LAYA_IN_RANGE · LAYA_SUSPECT_SCOPE · HEATER_SPOT_CAP)는 운영 기본이 꺼짐. 시험은 tests/__init__.py 가 모두 꺼서
++    시작하고(나머지 시험 = 0.9.32 와 같은지), 여기서 시험마다 켠다.
++  · 작물 값은 test_autoctl 의 가짜 값(FAKE: 낮 온도 20 ~ 26 → 목표 23, 낮 습도 60 ~ 80 → 목표 70, 조도 1000 ~ 2000 → 목표 1500).
++"""
++import os
++import shutil
++import tempfile
++import unittest
++from datetime import datetime, timezone
++
++from app import autoctl, laya
++from tests.test_autoctl import CAL_OK, NOON, PROF, lay, tele
++from tests.test_autoctl_heater import Patch, hv, lay2
++from tests.test_autoctl_pwm import lay6
++
++
++def ev(values, st, now=NOON, ans=None):
++    return autoctl.evaluate(PROF, values, CAL_OK, 1.0, st, now, False, ans, None if ans else "없음")
++
++
++def sus(reasons, t=NOON + 20, **kw):
++    """데이터 이상(확신 0.98) 답 + 수집기 교사 까닭."""
++    a = lay2(t=t, suspect="true", **kw)
++    a["suspect_reasons"] = reasons
++    return a
++
++
++class DefaultTests(unittest.TestCase):
++    def test_switches_off_by_default(self):
++        self.assertFalse(autoctl.LAYA_IN_RANGE)
++        self.assertFalse(autoctl.LAYA_SUSPECT_SCOPE)
++        self.assertEqual(autoctl.HEATER_SPOT_CAP, 0.0)
++        sw = autoctl.laya_switches()
++        self.assertEqual(sw, {"heater": False, "humid": False, "heater_pwm": False, "in_range": False,
++                              "suspect_scope": False, "spot_cap": None})
++        self.assertEqual(autoctl.status()["switches"], sw)
++
++    def test_summary_carries_switches(self):
++        r = ev(tele(), autoctl.new_state())
++        self.assertFalse(r["laya"]["connected"])
++        self.assertIn("switches", r["laya"])
++        r = ev(tele(), autoctl.new_state(), NOON, lay())
++        self.assertTrue(r["laya"]["connected"])
++        self.assertFalse(r["laya"]["switches"]["in_range"])
++
++    def test_climate_reason_sets(self):
++        self.assertTrue(autoctl.suspect_hits_climate(None))
++        self.assertTrue(autoctl.suspect_hits_climate([]))
++        self.assertTrue(autoctl.suspect_hits_climate(["stale"]))
++        self.assertTrue(autoctl.suspect_hits_climate(["soil_sensor", "temp_humidity_mismatch"]))
++        self.assertFalse(autoctl.suspect_hits_climate(["soil_sensor"]))
++        self.assertFalse(autoctl.suspect_hits_climate(["missing_lux", "led_high_lux_low", "no_rise_after_watering"]))
++
++    def test_spot_max_ignores_missing_and_impossible(self):
++        self.assertIsNone(autoctl.spot_max(None))
++        self.assertIsNone(autoctl.spot_max({"temperature": 23.0}))
++        self.assertEqual(autoctl.spot_max({"temp_1": 22.0, "temp_2": 130.0, "temp_3": 27.4}), 27.4)
++        self.assertEqual(autoctl.spot_max({"temp_1": -45.0, "temp_2": None, "temp_3": "x", "temp_4": 40.0}), None)
++
++
++class ReaderTests(unittest.TestCase):
++    """수집기 기록의 baseline_reasons.data_suspect 를 까닭 코드 목록으로."""
++
++    def setUp(self):
++        self.dir = tempfile.mkdtemp(prefix="laya-log-")
++        self.path = os.path.join(self.dir, "shadow-%s.jsonl" % autoctl.kst_day(NOON))
++
++    def tearDown(self):
++        shutil.rmtree(self.dir, ignore_errors=True)
++
++    def _write(self, **kw):
++        import json
++        r = {"t": datetime.fromtimestamp(NOON - 20, timezone.utc).isoformat(timespec="seconds"), "sn": "CUBE001",
++             "model": {"revision": "r6", "mismatch": [], "top": {"data_suspect": "true"},
++                       "confidence": {"data_suspect": 0.95}}}
++        r.update(kw)
++        with open(self.path, "a", encoding="utf-8") as f:
++            f.write(json.dumps(r, ensure_ascii=False) + "\n")
++
++    def test_codes_from_dicts_and_strings(self):
++        self._write(baseline_reasons={"data_suspect": [{"code": "soil_sensor", "value": None}, "missing_lux", {}],
++                                      "plant_stress": [{"code": "temp_low"}]})
++        ans, why = laya.Reader(self.dir).latest("CUBE001", NOON)
++        self.assertIsNone(why)
++        self.assertEqual(ans["suspect_reasons"], ["soil_sensor", "missing_lux"])
++
++    def test_no_reasons_is_empty_list(self):
++        self._write()
++        ans, _ = laya.Reader(self.dir).latest("CUBE001", NOON)
++        self.assertEqual(ans["suspect_reasons"], [])
++        self._write(t=datetime.fromtimestamp(NOON - 10, timezone.utc).isoformat(timespec="seconds"),
++                    baseline_reasons={"data_suspect": "soil_sensor"})            # 모양이 다르면 빈 목록
++        ans, _ = laya.Reader(self.dir).latest("CUBE001", NOON)
++        self.assertEqual(ans["suspect_reasons"], [])
++
++
++class SuspectScopeTests(unittest.TestCase):
++    """P3 — 12-08 20:42 토양 까닭의 데이터 이상으로 히터가 꺼짐."""
++
++    def _both_on(self):
++        st = autoctl.new_state()
++        ev(hv(temperature=19.0, humidity=50.0), st)                           # 히터 · 가습 켬
++        return st
++
++    def _after(self, st, a):
++        return ev(hv(temperature=19.0, humidity=50.0, heater=100, humid=True, fan1=33, led1=50), st, NOON + 30, a)
++
++    def test_switch_off_soil_reason_still_turns_off(self):
++        r = self._after(self._both_on(), sus(["soil_sensor"]))
++        self.assertEqual((r["desired"]["heater"], r["desired"]["humid"]), (0, False))
++        self.assertEqual(r["laya"]["suspect_reasons"], ["soil_sensor"])
++        self.assertNotIn("suspect_scope", r["laya"])
++
++    def test_soil_or_lux_only_keeps_heater_and_humid(self):
++        with Patch(autoctl, LAYA_SUSPECT_SCOPE=True):
++            for reasons in (["soil_sensor"], ["missing_lux"], ["soil_sensor", "no_rise_after_watering"]):
++                with self.subTest(reasons):
++                    r = self._after(self._both_on(), sus(reasons))
++                    self.assertEqual((r["desired"]["heater"], r["desired"]["humid"]), (100, True))
++                    self.assertNotEqual(r["source"]["heater"], "limit")
++                    self.assertEqual(r["laya"]["suspect_scope"], "까닭이 토양 · 조도뿐 — 히터 · 가습은 이어서")
++                    self.assertEqual((r["desired"]["fan1"], r["source"]["fan"]), (33, "laya-hold"))  # 팬은 그대로 유지
++                    self.assertEqual(r["source"]["led"], "laya-hold")
++
++    def test_climate_or_unknown_reason_turns_off(self):
++        with Patch(autoctl, LAYA_SUSPECT_SCOPE=True):
++            for reasons in (["soil_sensor", "temp_humidity_mismatch"], ["stale"], [], None):
++                with self.subTest(reasons):
++                    r = self._after(self._both_on(), sus(reasons))
++                    self.assertEqual((r["desired"]["heater"], r["desired"]["humid"]), (0, False))
++                    self.assertEqual((r["source"]["heater"], r["source"]["humid"]), ("limit", "limit"))
++                    self.assertNotIn("suspect_scope", r["laya"])
++
++    def test_pwm_path(self):
++        with Patch(autoctl, HEATER_PWM=True, LAYA_SUSPECT_SCOPE=True):
++            r = ev(hv(temperature=19.0, heater=60), autoctl.new_state(), NOON, sus(["soil_sensor"], t=NOON - 10))
++            self.assertGreater(r["desired"]["heater"], 0)
++            r = ev(hv(temperature=19.0, heater=60), autoctl.new_state(), NOON, sus(["temp_spike"], t=NOON - 10))
++            self.assertEqual(r["desired"]["heater"], 0)
++            self.assertIn("Laya 데이터 이상", r["rules"][-1] if r["rules"] else "")
++
++
++class SpotCapTests(unittest.TestCase):
++    """P2 — 센서 셋 가운데 한 자리(t3)가 28 ℃ 를 넘음."""
++
++    def test_off_by_default_but_shown(self):
++        st = autoctl.new_state()
++        r = ev(hv(temperature=19.0, temp_1=18.0, temp_2=19.0, temp_3=28.5), st)
++        self.assertEqual(r["desired"]["heater"], 100)                         # 꺼 둠 → 평균 규칙 그대로
++        self.assertEqual(r["readings"]["temp_spot_max"], 28.5)
++        v = autoctl.heater_view(st["heater"], NOON)
++        self.assertEqual((v["spot_max"], v["spot_cap"], v["spot_cap_c"]), (28.5, False, None))
++
++    def test_cap_off_and_resume_with_gap(self):
++        with Patch(autoctl, HEATER_SPOT_CAP=28.0):
++            st = autoctl.new_state()
++            r = ev(hv(temperature=19.0, temp_3=24.0), st)
++            self.assertEqual(r["desired"]["heater"], 100)
++            r = ev(hv(temperature=19.0, heater=100, temp_3=28.2), st, NOON + 30)
++            self.assertEqual(r["desired"]["heater"], 0)
++            self.assertEqual(r["source"]["heater"], "limit")
++            self.assertTrue(any("한 자리 온도 28.2" in x for x in r["rules"]))
++            self.assertTrue(autoctl.heater_view(st["heater"], NOON + 30)["spot_cap"])
++            r = ev(hv(temperature=19.0, temp_3=27.5), st, NOON + 400)            # 27 ℃ 아래로 내려와야 다시
++            self.assertEqual(r["desired"]["heater"], 0)
++            r = ev(hv(temperature=19.0, temp_3=26.8), st, NOON + 800)
++            self.assertEqual(r["desired"]["heater"], 100)
++            self.assertFalse(st["heater"]["spot_cap"])
++
++    def test_no_spot_fields_no_cap(self):
++        with Patch(autoctl, HEATER_SPOT_CAP=28.0):
++            r = ev(hv(temperature=19.0), autoctl.new_state())
++            self.assertEqual(r["desired"]["heater"], 100)
++            self.assertIsNone(r["readings"]["temp_spot_max"])
++
++    def test_pwm_path(self):
++        with Patch(autoctl, HEATER_PWM=True, HEATER_SPOT_CAP=28.0):
++            st = autoctl.new_state()
++            r = ev(hv(temperature=19.0, heater=60, temp_2=28.4), st)
++            self.assertEqual(r["desired"]["heater"], 0)
++            self.assertEqual(st["heater"]["limit"][:5], "한 자리 ")
++            self.assertEqual(st["heater"]["dir"], "off")
++
++
++class InRangeTests(unittest.TestCase):
++    """LAYA_IN_RANGE — 범위 안에서도 배기팬 · LED · 가습에 Laya 답(문턱 아래면 목표 추종 규칙)."""
++
++    def test_fan(self):
++        with Patch(autoctl, TARGET_TEMP=True, TARGET_HUMID=True, LAYA_IN_RANGE=True):
++            r = ev(tele(fan1=0, temperature=23.0, humidity=65.0), autoctl.new_state(), NOON, lay(fan="up"))
++            self.assertEqual((r["desired"]["fan1"], r["source"]["fan"]), (33, "laya"))
++            self.assertEqual(r["laya"]["in_range"], ["fan"])
++            self.assertNotIn("target_skip", r["laya"])
++            r = ev(tele(fan1=0, temperature=23.0, humidity=65.0), autoctl.new_state(), NOON,
++                   lay(fan="up", fan_action=0.6))                                # 확신 모자람 → 목표 추종 규칙
++            self.assertEqual((r["desired"]["fan1"], r["source"]["fan"]), (0, "rules"))
++            self.assertIn("fan", r["laya"]["target_skip"])
++
++    def test_fan_switch_off_is_0_9_32(self):
++        with Patch(autoctl, TARGET_TEMP=True, TARGET_HUMID=True):
++            r = ev(tele(fan1=0, temperature=23.0, humidity=65.0), autoctl.new_state(), NOON, lay(fan="up"))
++            self.assertEqual((r["desired"]["fan1"], r["source"]["fan"]), (0, "rules"))
++            self.assertNotIn("in_range", r["laya"])
++
++    def test_fan_floor_still_first(self):
++        with Patch(autoctl, TARGET_HUMID=True, LAYA_IN_RANGE=True, FAN_HUMID_FLOOR=True):
++            r = ev(tele(fan1=33, temperature=23.0, humidity=85.0), autoctl.new_state(), NOON, lay(fan="off"))
++            self.assertEqual(r["desired"]["fan1"], 33)                          # 범위 밖(습도 > 최대) → 하한 그대로
++
++    def test_led(self):
++        with Patch(autoctl, TARGET_LUX=True, LAYA_IN_RANGE=True):
++            st = autoctl.new_state()
++            ev(tele(led1=50, lux=1500.0), st)
++            r = ev(tele(led1=50, lux=1500.0), st, NOON + 10, lay(light="increase"))
++            self.assertEqual((r["desired"]["led1"], r["source"]["led"]), (60, "laya"))
++            self.assertEqual(r["laya"]["in_range"], ["led"])
++            st = autoctl.new_state()
++            ev(tele(led1=50, lux=1500.0), st)
++            r = ev(tele(led1=50, lux=1500.0), st, NOON + 10, lay(light="increase", light_action=0.5))
++            self.assertEqual(r["desired"]["led1"], 50)                          # 확신 모자람 → 목표 안이라 그대로
++            self.assertIn("led", r["laya"]["target_skip"])
++
++    def test_humid(self):
++        with Patch(autoctl, TARGET_HUMID=True), Patch(laya, HUMID_ENABLED=True):
++            r = ev(hv(temperature=23.0, humidity=72.0), autoctl.new_state(), NOON, lay2(humid="on"))
++            self.assertFalse(r["desired"]["humid"])
++            self.assertEqual(r["laya"]["humid"]["skipped"], "범위 안 — 목표 추종 규칙")
++            with Patch(autoctl, LAYA_IN_RANGE=True):
++                r = ev(hv(temperature=23.0, humidity=72.0), autoctl.new_state(), NOON, lay2(humid="on"))
++                self.assertTrue(r["desired"]["humid"])
++                self.assertEqual(r["source"]["humid"], "laya")
++                self.assertTrue(r["laya"]["humid"]["used"])
++                self.assertIn("humid", r["laya"]["in_range"])
++
++
++class V6OnOffTests(unittest.TestCase):
++    """LAYA_HEATER=1 · HEATER_PWM=0 에서 r6(4 선택지) 히터 답 — 쓸 수 없음을 알림."""
++
++    def test_alert_when_enabled(self):
++        with Patch(laya, HEATER_ENABLED=True):
++            r = ev(hv(temperature=19.0), autoctl.new_state(), NOON, lay6(heater="up"))
++            self.assertEqual(r["desired"]["heater"], 100)                     # 규칙(온도 < 최저)
++            self.assertEqual(r["source"]["heater"], "rules")
++            self.assertFalse(r["laya"]["heater"]["used"])
++            self.assertTrue(r["laya"]["heater"]["v6"])
++            self.assertIn("4 선택지", r["laya"]["heater"]["skipped"])
++            self.assertTrue(any("HEATER_PWM=1 을 먼저" in x for x in r["alerts"]))
++
++    def test_note_only_when_switch_off(self):
++        r = ev(hv(temperature=19.0), autoctl.new_state(), NOON, lay6(heater="off", hc=0.99))
++        self.assertIn("4 선택지", r["laya"]["heater"]["skipped"])
++        self.assertFalse(any("HEATER_PWM" in x for x in r["alerts"]))
++
++    def test_r5_answers_unchanged(self):
++        with Patch(laya, HEATER_ENABLED=True):
++            r = ev(hv(temperature=19.0), autoctl.new_state(), NOON, lay2(heater="on"))
++            self.assertEqual(r["source"]["heater"], "laya")
++            self.assertNotIn("v6", r["laya"]["heater"])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/frontend/src/components/AutoControlLog.tsx b/frontend/src/components/AutoControlLog.tsx
+index 58ce451..e3d3ae7 100644
+--- a/frontend/src/components/AutoControlLog.tsx
++++ b/frontend/src/components/AutoControlLog.tsx
+@@ -3,14 +3,16 @@
+ //   위: 상태 띠(켜짐 · 일시 정지 · 꺼짐, 마지막 판정, 지금 걸린 규칙, 장치별 원하는 값 ↔ 보고값) — GET /cubes/{sn}/auto
+ //   아래: 명령 표 — 서버 기록(api 0.9.26 GET /cubes/{sn}/auto/log, 서버 시작 이후) · 이전 이력(Supabase audit 계정 "auto")
+ //   10초마다 새로 고침. 서버 원본 로그 파일은 보이지 않는다(플러그 MAC 등).
++//   2026-12-08 'Laya 판단' 칸 — 질문 7개의 답 · 확신 · 제어에 썼는지(까닭), 서버 스위치(api 0.9.33), 가열 세부(duty · 기준 · 센서 셋).
++//   사용자: "r6 판단에 근거한 제어를 서버와 프론트에서 확인하고 작동하도록" → "1+2단계로 진행".
+ import React, { useCallback, useEffect, useState } from 'react';
+ import { RefreshCw } from 'lucide-react';
+ import { supabase } from '../lib/auth';
+ import { useAuth } from '../lib/AuthContext';
+ import { BackendError, getAuto, getAutoLog, type AutoLog, type AutoLogItem, type AutoView } from '../lib/backend';
+ import {
+-  EVENT_LABEL, KIND_LABEL, agoText, auditToItem, autoMode, deviceRows, evalLate, readingsText, resultOk, resultText,
+-  rulesText, sentText, sourceText, type AuditRowLike,
++  EVENT_LABEL, KIND_LABEL, agoText, auditToItem, autoMode, deviceRows, evalLate, heaterDetail, layaHeadText, layaRows,
++  layaSwitchItems, readingsText, resultOk, resultText, rulesText, sentText, sourceText, type AuditRowLike, type LayaUse,
+ } from '../lib/autoLog';
+ import { TERMS } from '../lib/terms';
+ 
+@@ -26,6 +28,13 @@ function when(t: number): string {
+ 
+ const MODE_BADGE = { on: 'badge badge-ok', paused: 'badge badge-danger', off: 'badge badge-warn', unknown: 'badge' } as const;
+ 
++const USE_BADGE: Record<LayaUse, { cls: string; text: string }> = {
++  used: { cls: 'badge badge-info', text: '씀' },
++  skip: { cls: 'badge badge-warn', text: '안 씀' },
++  info: { cls: 'badge', text: '참고' },
++  none: { cls: 'badge', text: '없음' },
++};
++
+ function LogTable({ items, empty }: { items: AutoLogItem[]; empty: string }) {
+   if (items.length === 0) return <p className="text-sm text-ink-muted">{empty}</p>;
+   return (
+@@ -144,6 +153,9 @@ export const AutoControlLog: React.FC<{ cubes: string[] }> = ({ cubes }) => {
+   const rows = deviceRows(st, now);
+   const rules = rulesText(st?.rules);
+   const laya = st?.laya;
++  const lrows = layaRows(st);
++  const switches = layaSwitchItems(laya?.switches);
++  const heat = heaterDetail(st);
+ 
+   return (
+     <section className="panel p-6 space-y-5" aria-labelledby="autolog-title">
+@@ -215,6 +227,52 @@ export const AutoControlLog: React.FC<{ cubes: string[] }> = ({ cubes }) => {
+           {view.enabled && st && !st.desired && rows.length > 0 && (
+             <p className="text-xs text-ink-muted">원하는 값은 api 0.9.26 부터 보입니다.</p>
+           )}
++
++          {heat.length > 0 && (
++            <div className="text-sm">
++              <span className="text-ink-muted">{TERMS.heat} 세부 </span>{heat.join(' · ')}
++            </div>
++          )}
++
++          {st && (
++            <div className="text-sm space-y-2" aria-labelledby="autolog-laya">
++              <div className="flex items-center gap-2 flex-wrap">
++                <span id="autolog-laya" className="font-semibold">Laya 판단</span>
++                <span className="text-ink-muted">{layaHeadText(laya)}</span>
++              </div>
++              {switches.length > 0 && (
++                <div className="flex items-center gap-1 flex-wrap text-xs">
++                  <span className="text-ink-muted">서버 스위치</span>
++                  {switches.map((w) => (
++                    <span key={w.name} className={w.on ? 'badge badge-info' : 'badge'} title={w.name}>
++                      {w.text} {w.on ? '켬' : '꺼짐'}
++                    </span>
++                  ))}
++                </div>
++              )}
++              {lrows.length > 0 && (
++                <div className="overflow-x-auto">
++                  <table className="w-full text-sm">
++                    <thead>
++                      <tr className="text-ink-muted text-left"><th className="pr-3">질문</th><th className="pr-3">답</th><th className="pr-3">확신</th><th className="pr-3">제어</th><th>까닭</th></tr>
++                    </thead>
++                    <tbody>
++                      {lrows.map((r) => (
++                        <tr key={r.key} className="border-t border-line">
++                          <td className="pr-3 py-1 font-semibold whitespace-nowrap">{r.name}</td>
++                          <td className="pr-3 py-1 whitespace-nowrap">{r.answer}</td>
++                          <td className="pr-3 py-1 whitespace-nowrap">{r.confidence == null ? '—' : r.confidence.toFixed(2)}</td>
++                          <td className="pr-3 py-1 whitespace-nowrap"><span className={USE_BADGE[r.use].cls}>{USE_BADGE[r.use].text}</span></td>
++                          <td className="py-1">{r.why}</td>
++                        </tr>
++                      ))}
++                    </tbody>
++                  </table>
++                  <p className="text-xs text-ink-muted mt-1">마지막 판정이 본 답. '씀' = 그 판정에서 Laya 답으로 정함, '안 씀' = 규칙 · 한도가 정함.</p>
++                </div>
++              )}
++            </div>
++          )}
+         </div>
+       )}
+ 
+diff --git a/frontend/src/lib/autoLog.test.ts b/frontend/src/lib/autoLog.test.ts
+index 62239bd..55869c0 100644
+--- a/frontend/src/lib/autoLog.test.ts
++++ b/frontend/src/lib/autoLog.test.ts
+@@ -89,3 +89,83 @@ test('audit 줄 → 기록 항목 (계정 "auto" 명령 · 사람 사건)', () =
+   assert.equal(auditToItem({ id: 7, at: '2026-12-07T01:00:00Z', email: 'a@b', sn: 'C', action: 'crop_set', result: 'ok', payload: { crop_id: null } })?.text, '작물 해제');
+   assert.equal(auditToItem({ id: 8, at: '2026-12-07T01:00:00Z', email: 'a@b', sn: 'C', action: 'control', result: 'ok', payload: {} }), null);
+ });
++
++// ── Laya 판단 (2026-12-08) ──
++import { heaterDetail, layaHeadText, layaRows, layaSwitchItems, suspectReasonsText } from './autoLog';
++import type { AutoLayaView } from './backend';
++
++const ANS = { fan_action: 'up', light_action: 'hold', irrigate_now: 'false', heater_action: 'up', humidifier_action: 'on', data_suspect: 'false', plant_stress: 'none' };
++const CONF = { fan_action: 0.97, light_action: 0.6, irrigate_now: 0.99, heater_action: 0.95, humidifier_action: 0.93, data_suspect: 0.99, plant_stress: 0.9 };
++const SW = { heater: false, humid: false, heater_pwm: false, in_range: false, suspect_scope: false, spot_cap: null };
++
++function laya(over: Partial<AutoLayaView> = {}): AutoLayaView {
++  return {
++    connected: true, t: NOW - 20, age: 12.4, revision: '2026-12-07_r6', answers: { ...ANS }, confidence: { ...CONF }, suspect: false,
++    low_confidence: { light_action: 0.6 }, switches: { ...SW },
++    heater: { answer: 'up', confidence: 0.95, enabled: false, used: false, v6: true, skipped: '4 선택지(r6) 답 — HEATER_PWM=0 이라 쓰지 않음' },
++    humid: { answer: 'on', confidence: 0.93, enabled: false, used: false, skipped: '범위 안 — 목표 추종 규칙' },
++    ...over,
++  };
++}
++
++test('Laya 판단 — 질문 7개 답 · 확신 · 씀 / 안 씀 까닭', () => {
++  const rows = layaRows(state({ source: { fan: 'laya', led: 'rules', pump: 'rules', heater: 'rules', humid: 'rules' }, laya: laya() }));
++  const by = Object.fromEntries(rows.map((r) => [r.key, r]));
++  assert.equal(rows.length, 7);
++  assert.deepEqual([by.fan_action.name, by.fan_action.answer, by.fan_action.use, by.fan_action.why], ['환기팬', '올림', 'used', '씀']);
++  assert.deepEqual([by.light_action.use, by.light_action.why], ['skip', '확신 0.60 < 0.75 — 규칙']);
++  assert.deepEqual([by.irrigate_now.answer, by.irrigate_now.why], ['안 줌', '규칙이 판단']);
++  assert.equal(by.heater_action.why, '스위치 꺼짐(LAYA_HEATER=0) — 보여 주기만 · 4 선택지(r6) 답 — HEATER_PWM=0 이라 쓰지 않음');
++  assert.equal(by.humidifier_action.why, '스위치 꺼짐(LAYA_HUMID=0) — 보여 주기만 · 범위 안 — 목표 추종 규칙');
++  assert.deepEqual([by.data_suspect.answer, by.data_suspect.use, by.data_suspect.why], ['정상', 'info', '이상 없음']);
++  assert.deepEqual([by.plant_stress.use, by.plant_stress.why], ['info', '알림에만 — 제어에 안 씀']);
++  assert.equal(layaHeadText(laya()), '판 2026-12-07_r6 · 12초 전 답');
++  assert.equal(layaHeadText({ connected: false, reason: 'Laya 답이 90초 넘게 없음' }), '연결 안 됨 — Laya 답이 90초 넘게 없음');
++  assert.equal(layaHeadText(null), 'Laya 정보 없음(예전 api)');
++  assert.deepEqual(layaRows(state({ laya: { connected: false } })), []);
++});
++
++test('Laya 판단 — 범위 안 · 습도 하한 · 데이터 이상 · 밤', () => {
++  const ts = layaRows(state({ source: { fan: 'rules', led: 'rules', pump: 'rules' }, laya: laya({ target_skip: { fan: '범위 안 — 목표 추종 규칙' } }) }));
++  assert.equal(ts[0].why, '범위 안 — 목표 추종 규칙');
++  const ff = layaRows(state({ source: { fan: 'rules' }, laya: laya({ fan_floor: "습도 최대 초과 — Laya 'off' 대신 하한 33 %" }) }));
++  assert.equal(ff[0].why, "습도 최대 초과 — Laya 'off' 대신 하한 33 %");
++  const ir = layaRows(state({ source: { fan: 'laya' }, laya: laya({ in_range: ['fan'] }) }));
++  assert.equal(ir[0].why, '씀 (범위 안 — LAYA_IN_RANGE)');
++  const sus = layaRows(state({
++    source: { fan: 'laya-hold', led: 'laya-hold', pump: 'rules' },
++    laya: laya({ suspect: true, answers: { ...ANS, data_suspect: 'true' }, suspect_reasons: ['soil_sensor'], suspect_scope: '까닭이 토양 · 조도뿐 — 히터 · 가습은 이어서' }),
++  }));
++  const s = Object.fromEntries(sus.map((r) => [r.key, r]));
++  assert.equal(s.fan_action.why, '데이터 이상 — 출력 유지');
++  assert.equal(s.data_suspect.why, '출력 유지 · 가열 · 가습 끔 — 까닭: 토양 센서 · 까닭이 토양 · 조도뿐 — 히터 · 가습은 이어서');
++  const weak = layaRows(state({ source: {}, laya: laya({ answers: { ...ANS, data_suspect: 'true' }, confidence: { ...CONF, data_suspect: 0.7 } }) }));
++  assert.equal(weak.find((r) => r.key === 'data_suspect')!.why, '확신 0.70 < 0.8 — 무시');
++  const night = layaRows(state({ phase: 'night', source: { led: 'rules' }, laya: laya({ low_confidence: {} }) }));
++  assert.equal(night[1].why, '밤 — 조명은 시각 규칙');
++  const used = layaRows(state({ source: { heater: 'laya' }, laya: laya({ heater: { answer: 'up', confidence: 0.95, enabled: true, used: true, pwm: true, v6: true } }) }));
++  assert.deepEqual([used[3].use, used[3].why], ['used', '씀']);
++  const r3 = layaRows(state({ laya: laya({ answers: { fan_action: 'hold' }, heater: undefined, humid: undefined }) }));
++  assert.equal(r3.find((r) => r.key === 'heater_action')!.use, 'none');
++  assert.equal(suspectReasonsText([]), '까닭 모름');
++  assert.equal(suspectReasonsText(['stale', 'new_code']), '보고 끊김 · new_code');
++});
++
++test('서버 스위치 · 가열 세부', () => {
++  assert.deepEqual(layaSwitchItems(undefined), []);
++  const sw = layaSwitchItems({ ...SW, heater_pwm: true, spot_cap: 28 });
++  assert.equal(sw.length, 6);
++  assert.deepEqual(sw.filter((x) => x.on).map((x) => x.name), ['HEATER_PWM', 'HEATER_SPOT_CAP']);
++  assert.equal(sw[5].text, '한 자리 28 ℃ 상한');
++  const st = state({
++    heater: { want: true, reported: true, on_at: NOW - 60, rest_until: null, hour_on_min: 5, cap: false, limit: null,
++      pwm: false, duty: 100, sp: 23, sp_mode: 'target', d10: 0.34, energy_s: 1800, dir: null, spot_max: 28.46, spot_cap: false, spot_cap_c: null },
++  });
++  assert.deepEqual(heaterDetail(st), ['켬 · 끔(PWM 꺼짐)', '원하는 100 %', '기준 23.0 ℃(목표)', '10분 +0.3 ℃', '지난 60분 에너지 30분어치', '센서 셋 최고 28.5 ℃']);
++  const pw = state({
++    heater: { want: true, reported: true, on_at: null, rest_until: null, hour_on_min: 0, cap: false, limit: null,
++      pwm: true, duty: 0, dir: 'off', spot_max: 28.2, spot_cap: true, spot_cap_c: 28, report_mismatch: { sent: 60, reported: 100 } },
++  });
++  assert.deepEqual(heaterDetail(pw), ['10 % 계단(PWM)', '방향 끔', '원하는 0 %', '센서 셋 최고 28.2 ℃ / 상한 28 ℃', '한 자리 상한으로 끔', '보고 100 % ≠ 보낸 60 %']);
++  assert.deepEqual(heaterDetail(state()), []);
++});
+diff --git a/frontend/src/lib/autoLog.ts b/frontend/src/lib/autoLog.ts
+index 53c5808..52ce84d 100644
+--- a/frontend/src/lib/autoLog.ts
++++ b/frontend/src/lib/autoLog.ts
+@@ -1,7 +1,7 @@
+ // 자동 돌보기 기록 화면(개발자 메뉴, 2026-12-07)의 순수 함수 — node:test 로 검사한다.
+ //   서버(api 0.9.26) GET /cubes/{sn}/auto/log 의 항목과 Supabase audit(계정 "auto") 줄을 같은 꼴(AutoLogItem)로 맞추고,
+ //   보낸 값 · 출처 · 장치별 원하는 값 ↔ 보고값을 화면 문구로 바꾼다. 장치 이름은 terms.ts(사용자 결정 B1).
+-import type { AutoAction, AutoDeviceView, AutoLogItem, AutoLogKind, AutoReadings, AutoState, AutoView } from './backend';
++import type { AutoAction, AutoDeviceView, AutoLayaDevice, AutoLayaSwitches, AutoLayaView, AutoLogItem, AutoLogKind, AutoReadings, AutoState, AutoView } from './backend';
+ import { TERMS, fanWord, friendlyRule } from './terms';
+ 
+ export const FAN_STEPS = [0, 33, 66, 100] as const;
+@@ -212,3 +212,163 @@ export function auditToItem(row: AuditRowLike): AutoLogItem | null {
+   if (row.action === 'crop_set') return { t, kind: 'event', event: 'crop', text: `작물 ${typeof p.crop_id === 'string' ? p.crop_id : '해제'}` };
+   return null;
+ }
++
++// ── Laya 판단 (2026-12-08, api 0.9.23~ state.laya · 0.9.33 switches) ──
++// 질문 7개마다 답 · 확신 · 그 답을 제어에 썼는지(안 썼으면 까닭). 정답 기준과 문턱은 서버 app/laya.py · autoctl.py.
++export const LAYA_QUESTIONS = ['fan_action', 'light_action', 'irrigate_now', 'heater_action', 'humidifier_action', 'data_suspect', 'plant_stress'] as const;
++export type LayaQuestion = (typeof LAYA_QUESTIONS)[number];
++
++export const LAYA_Q_NAME: Record<LayaQuestion, string> = {
++  fan_action: TERMS.outer,
++  light_action: TERMS.light,
++  irrigate_now: TERMS.water,
++  heater_action: TERMS.heat,
++  humidifier_action: TERMS.humid,
++  data_suspect: '데이터 이상',
++  plant_stress: '식물 스트레스',
++};
++
++const LAYA_ANSWER: Record<LayaQuestion, Record<string, string>> = {
++  fan_action: { off: '끔', down: '내림', hold: '유지', up: '올림' },
++  light_action: { off: '끔', decrease: '줄임', hold: '유지', increase: '올림' },
++  irrigate_now: { true: '물 줌', false: '안 줌' },
++  heater_action: { off: '끔', down: '내림', hold: '유지', up: '올림', on: '켬' },
++  humidifier_action: { off: '끔', hold: '유지', on: '켬' },
++  data_suspect: { true: '이상', false: '정상' },
++  plant_stress: { none: '없음', mild: '약함', moderate: '중간', severe: '심함' },
++};
++
++// 서버 문턱(app/laya.py) — 배기팬 · LED 0.75, 급수 0.9, 데이터 이상 0.8
++const LAYA_MIN: Partial<Record<LayaQuestion, number>> = { fan_action: 0.75, light_action: 0.75, irrigate_now: 0.9, data_suspect: 0.8 };
++const LAYA_SOURCE: Partial<Record<LayaQuestion, string>> = { fan_action: 'fan', light_action: 'led', irrigate_now: 'pump' };
++
++// 수집기 교사(labeler.suspect_reasons) 까닭 코드
++export const SUSPECT_REASON: Record<string, string> = {
++  stale: '보고 끊김',
++  missing_temp_humidity: '온습도 없음',
++  missing_lux: '조도 없음',
++  soil_sensor: '토양 센서',
++  stuck_temperature: '온도 멈춤',
++  no_rise_after_watering: '물 준 뒤 안 오름',
++  led_high_lux_low: '조명 켬인데 어두움',
++  temp_spike: '온도 튐',
++  temp_humidity_mismatch: '온습도 어긋남',
++  temp_no_response: '온도 반응 없음',
++  temp_impossible: '불가능한 온도',
++};
++
++export type LayaUse = 'used' | 'skip' | 'info' | 'none';
++export interface LayaRow {
++  key: LayaQuestion;
++  name: string;
++  answer: string; // 화면 말(모르는 값은 그대로)
++  confidence: number | null;
++  use: LayaUse; // used = 제어에 씀 · skip = 안 씀(까닭) · info = 제어 대상 아님 · none = 이 판에 없음
++  why: string;
++}
++
++const conf2 = (c: number) => c.toFixed(2);
++
++export function layaAnswerText(q: LayaQuestion, a: string | null | undefined): string {
++  if (a == null) return '—';
++  return LAYA_ANSWER[q][a] ?? a;
++}
++
++export function suspectReasonsText(rs: string[] | null | undefined): string {
++  if (!rs || rs.length === 0) return '까닭 모름';
++  return rs.map((r) => SUSPECT_REASON[r] ?? r).join(' · ');
++}
++
++function deviceUse(q: LayaQuestion, d: AutoLayaDevice | undefined, sw: string): Pick<LayaRow, 'use' | 'why'> {
++  if (!d) return { use: 'none', why: '이 판 답에는 없음' };
++  if (d.used) return { use: 'used', why: '씀' };
++  const extra = d.skipped ? ` · ${d.skipped}` : '';
++  if (!d.enabled) return { use: 'skip', why: `스위치 꺼짐(${sw}=0) — 보여 주기만${extra}` };
++  if (d.skipped) return { use: 'skip', why: d.skipped };
++  const min = q === 'heater_action' ? (d.answer === 'up' || d.answer === 'on' ? 0.9 : 0.75) : d.answer === 'on' ? 0.9 : 0.75;
++  return { use: 'skip', why: d.confidence < min ? `확신 ${conf2(d.confidence)} < ${min} — 규칙` : '규칙이 판단' };
++}
++
++export function layaRows(st: AutoState | null | undefined): LayaRow[] {
++  const L = st?.laya;
++  if (!L || !L.connected || !L.answers) return [];
++  const src = st?.source ?? {};
++  const night = st?.phase === 'night';
++  return LAYA_QUESTIONS.map((q) => {
++    const a = L.answers?.[q] ?? null;
++    const c = L.confidence?.[q] ?? null;
++    const base = { key: q, name: LAYA_Q_NAME[q], answer: layaAnswerText(q, a), confidence: c };
++    if (q === 'heater_action') return { ...base, ...deviceUse(q, L.heater, 'LAYA_HEATER') };
++    if (q === 'humidifier_action') return { ...base, ...deviceUse(q, L.humid, 'LAYA_HUMID') };
++    if (a == null) return { ...base, use: 'none' as LayaUse, why: '이 판 답에는 없음' };
++    if (q === 'plant_stress') return { ...base, use: 'info' as LayaUse, why: '알림에만 — 제어에 안 씀' };
++    if (q === 'data_suspect') {
++      if (L.suspect) {
++        const scope = L.suspect_scope ? ` · ${L.suspect_scope}` : '';
++        return { ...base, use: 'used' as LayaUse, why: `출력 유지 · 가열 · 가습 끔 — 까닭: ${suspectReasonsText(L.suspect_reasons)}${scope}` };
++      }
++      if (a === 'true') return { ...base, use: 'skip' as LayaUse, why: `확신 ${c == null ? '—' : conf2(c)} < 0.8 — 무시` };
++      return { ...base, use: 'info' as LayaUse, why: '이상 없음' };
++    }
++    const dev = LAYA_SOURCE[q]!;
++    const s = src[dev];
++    if (s === 'laya') {
++      const inRange = (L.in_range ?? []).includes(dev);
++      return { ...base, use: 'used' as LayaUse, why: inRange ? '씀 (범위 안 — LAYA_IN_RANGE)' : '씀' };
++    }
++    if (s === 'laya-hold') return { ...base, use: 'skip' as LayaUse, why: '데이터 이상 — 출력 유지' };
++    if (q === 'light_action' && night) return { ...base, use: 'skip' as LayaUse, why: '밤 — 조명은 시각 규칙' };
++    const min = LAYA_MIN[q]!;
++    if (L.low_confidence?.[q] != null || (c != null && c < min)) {
++      return { ...base, use: 'skip' as LayaUse, why: `확신 ${c == null ? '—' : conf2(c)} < ${min} — 규칙` };
++    }
++    if (q === 'fan_action' && L.fan_floor) return { ...base, use: 'skip' as LayaUse, why: L.fan_floor };
++    const ts = L.target_skip?.[dev];
++    if (ts) return { ...base, use: 'skip' as LayaUse, why: ts };
++    return { ...base, use: 'skip' as LayaUse, why: s === 'limit' ? '한도가 먼저' : '규칙이 판단' };
++  });
++}
++
++// Laya 머리 줄. 예: "r6 2026-12-07_r6 · 12초 전 답"
++export function layaHeadText(L: AutoLayaView | null | undefined): string {
++  if (!L) return 'Laya 정보 없음(예전 api)';
++  if (!L.connected) return `연결 안 됨${L.reason ? ` — ${L.reason}` : ''}`;
++  const p = [`판 ${L.revision ?? '—'}`];
++  if (L.age != null) p.push(`${Math.round(L.age)}초 전 답`);
++  if (L.suspect) p.push('데이터 이상');
++  return p.join(' · ');
++}
++
++// 서버 스위치(api 0.9.33~). 없으면 빈 목록
++export function layaSwitchItems(sw: AutoLayaSwitches | null | undefined): Array<{ name: string; on: boolean; text: string }> {
++  if (!sw) return [];
++  return [
++    { name: 'LAYA_HEATER', on: sw.heater, text: `${TERMS.heat} 답 씀` },
++    { name: 'HEATER_PWM', on: sw.heater_pwm, text: `${TERMS.heat} 10 % 계단` },
++    { name: 'LAYA_HUMID', on: sw.humid, text: `${TERMS.humid} 답 씀` },
++    { name: 'LAYA_IN_RANGE', on: sw.in_range, text: '범위 안에서도 답 씀' },
++    { name: 'LAYA_SUSPECT_SCOPE', on: sw.suspect_scope, text: '토양 · 조도 이상은 가열 · 가습 이어서' },
++    { name: 'HEATER_SPOT_CAP', on: sw.spot_cap != null, text: sw.spot_cap != null ? `한 자리 ${sw.spot_cap} ℃ 상한` : '한 자리 상한' },
++  ];
++}
++
++const DIR_KO: Record<string, string> = { off: '끔', down: '내림', hold: '유지', up: '올림' };
++const SP_MODE_KO: Record<string, string> = { base: '기본', dry: '제습', target: '목표' };
++
++// 가열 세부(api 0.9.30~ PWM 값 · 0.9.33 센서 셋). 예: ["10 % 계단 꺼짐(켬 · 끔)", "원하는 100 %", "기준 23 ℃(목표)", ...]
++export function heaterDetail(st: AutoState | null | undefined): string[] {
++  const h = st?.heater;
++  if (!h) return [];
++  const p: string[] = [];
++  if (h.pwm != null) p.push(h.pwm ? '10 % 계단(PWM)' : '켬 · 끔(PWM 꺼짐)');
++  if (h.dir) p.push(`방향 ${DIR_KO[h.dir] ?? h.dir}`);
++  if (h.duty != null) p.push(`원하는 ${Math.round(h.duty)} %`);
++  if (h.sp != null) p.push(`기준 ${h.sp.toFixed(1)} ℃${h.sp_mode ? `(${SP_MODE_KO[h.sp_mode] ?? h.sp_mode})` : ''}`);
++  if (h.d10 != null) p.push(`10분 ${h.d10 >= 0 ? '+' : ''}${h.d10.toFixed(1)} ℃`);
++  if (h.energy_s != null) p.push(`지난 60분 에너지 ${Math.round(h.energy_s / 60)}분어치`);
++  const spot = h.spot_max ?? st?.readings?.temp_spot_max;
++  if (spot != null) p.push(`센서 셋 최고 ${spot.toFixed(1)} ℃${h.spot_cap_c ? ` / 상한 ${h.spot_cap_c} ℃` : ''}`);
++  if (h.spot_cap) p.push('한 자리 상한으로 끔');
++  if (h.report_mismatch) p.push(`보고 ${h.report_mismatch.reported} % ≠ 보낸 ${h.report_mismatch.sent} %`);
++  return p;
++}
+diff --git a/frontend/src/lib/backend.ts b/frontend/src/lib/backend.ts
+index e8e50fc..b6b5986 100644
+--- a/frontend/src/lib/backend.ts
++++ b/frontend/src/lib/backend.ts
+@@ -270,6 +270,60 @@ export interface AutoDeviceView {
+   cap: boolean; // 온도 상한으로 꺼진 상태(내려올 때까지 다시 켜지 않음)
+   limit: string | null; // 마지막으로 끈 한도 이유(예: '장치가 끔')
+   dry?: boolean; // 2026-12-07 api 0.9.25~ 히터 '제습 데움' 중(습도가 최대를 넘어 문턱을 올림). 예전 api 에는 없다
++  // 2026-12-08 api 0.9.30~ 히터만: PWM 계단 값(HEATER_PWM=0 이어도 보여 주기만)
++  pwm?: boolean;
++  duty?: number | null; // 원하는 duty %
++  sp?: number | null; // 기준 온도 ℃
++  sp_mode?: 'base' | 'dry' | 'target' | null;
++  energy_s?: number | null; // 지난 60분 Σ duty × 초
++  d10?: number | null; // 10분 온도 변화 ℃
++  dir?: 'off' | 'down' | 'hold' | 'up' | null; // 이번 판정 방향
++  report_mismatch?: { sent: number; reported: number } | null;
++  // api 0.9.33~ 센서 셋 최고 온도 · 한 자리 상한(HEATER_SPOT_CAP, 0 이면 null)
++  spot_max?: number | null;
++  spot_cap?: boolean;
++  spot_cap_c?: number | null;
++}
++
++// 2026-12-08 api 0.9.23~ /auto state.laya — 마지막 판정이 본 Laya 답과 그 답을 어디에 썼는지
++export interface AutoLayaDevice {
++  answer: string;
++  confidence: number;
++  enabled: boolean; // LAYA_HEATER · LAYA_HUMID 스위치
++  used: boolean;
++  skipped?: string; // 안 쓴 까닭(범위 안 · 제습 · 3/4 선택지)
++  pwm?: boolean;
++  v6?: boolean; // 4 선택지(r6) 답
++}
++
++export interface AutoLayaSwitches {
++  heater: boolean;
++  humid: boolean;
++  heater_pwm: boolean;
++  in_range: boolean;
++  suspect_scope: boolean;
++  spot_cap: number | null;
++}
++
++export interface AutoLayaView {
++  connected: boolean;
++  reason?: string | null; // 연결 안 됨 까닭
++  t?: number;
++  age?: number;
++  revision?: string;
++  answers?: Record<string, string | null>;
++  confidence?: Record<string, number | null>;
++  suspect?: boolean;
++  low_confidence?: Record<string, number>; // 문턱 아래 → 그 항목만 규칙
++  fan_floor?: string; // 습도 하한이 Laya 답을 덮음
++  target_skip?: Record<string, string>; // 범위 안 → 목표 추종 규칙
++  heater?: AutoLayaDevice;
++  humid?: AutoLayaDevice;
++  // api 0.9.33~
++  switches?: AutoLayaSwitches;
++  in_range?: string[]; // LAYA_IN_RANGE 로 범위 안에서 쓴 항목
++  suspect_reasons?: string[] | null;
++  suspect_scope?: string;
+ }
+ 
+ // 2026-12-07 api 0.9.26 마지막 판정이 원한 출력 · 그 판정이 읽은 값(장치 보고값 포함)
+@@ -291,6 +345,7 @@ export interface AutoReadings {
+   pump?: boolean | null;
+   heater?: number | null;
+   humid?: boolean | null;
++  temp_spot_max?: number | null; // api 0.9.33~ 센서 셋(temp_1~3) 최고
+ }
+ 
+ // 2026-12-07 api 0.9.26 GET /cubes/{sn}/auto/log — 서버 메모리 고리 버퍼(서버를 다시 시작하면 since 부터)
+@@ -334,7 +389,7 @@ export interface AutoState {
+   humid?: AutoDeviceView | null;
+   desired?: AutoDesired | null; // api 0.9.26~
+   readings?: AutoReadings | null; // api 0.9.26~
+-  laya?: { connected: boolean; reason?: string | null; revision?: string; age?: number; suspect?: boolean } | null;
++  laya?: AutoLayaView | null;
+ }
+ 
+ export interface AutoView {
