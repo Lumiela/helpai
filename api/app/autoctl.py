@@ -98,6 +98,25 @@ Laya r6 판단 동기화 (0.9.33, helpai-decision docs/20 · reports/2026-12-07_
   · LAYA_HEATER=1 · HEATER_PWM=0 인데 답이 4 선택지(r6)면 켬 · 끔 판단에 쓸 수 없다(up ≠ on) — 알림 한 줄과
     laya.heater.skipped. r6 히터 답은 HEATER_PWM=1 을 먼저 켠 뒤에만 쓰인다.
 
+내 조작이 설명하는 온습도 불일치 (0.9.34, 2026-12-09 운영 사고 — 23:55 플러그 자동 끄기)
+  · 수집기 규칙 temp_humidity_mismatch = "온도가 60 분에 3 ℃(120 분에 4.5 ℃) 넘게 변했는데 상대습도가 반대로 안 움직임".
+    닫힌 상자 가정이라, 배기팬이 바깥 마른 공기를 넣거나 가습 · 히터가 돌면 맞지 않는다(12-08 밤: 조명 꺼진 뒤 온도 −4 ℃,
+    팬 0 ↔ 33 % 마다 습도 70 → 56 % → 데이터 이상 3 분 연속 → 히터 · 가습 끔 + 전원 끔 → 온도 19.5 ℃ 로 더 내려감).
+  · Laya '데이터 이상'의 까닭(수집기 baseline_reasons.data_suspect)이 temp_humidity_mismatch 뿐이고, 지난
+    LAYA_SUSPECT_ACTUATED_MIN(기본 120 분, 0 = 끔) 안에 큐브가 보고한 배기팬 · 가습 · 히터 값이 바뀌었으면 데이터 이상으로 보지
+    않는다(출력 유지 · 히터 · 가습 끔 둘 다 안 함). /auto laya.suspect_ignored 에 까닭. stale 등 다른 까닭이 하나라도 있으면 그대로.
+  · 서버를 다시 시작한 직후에는 이력을 모르므로 '방금 움직였다'로 본다(데이터 이상으로 꺼 둔 채 아무것도 안 움직여
+    영영 못 풀리는 일을 막음). 히터의 강제 한도(온도 상한 · 연속 켬 · 시간당 · 한 자리 상한)는 그대로.
+
+밤 보정 — LED 열 빠짐 (0.9.34, AUTO_NIGHT_COMP 기본 1, 0 = 0.9.33 과 같음. 사용자 "시험 없이 우선 적용")
+  · 12-08 밤: LED 100 % ≈ 55 W 가 23:00 에 꺼지면 열원은 히터(≈ 65 W)뿐인데 10 분 켬 · 2 분 쉼 · 시간당 45 분 한도로 평균
+    ≈ 49 W → 온도 24 → 19 ℃. 그 사이 배기팬 0 ↔ 33 % · 가습이 1 ~ 2 분마다 바뀌어 습도 70 ↔ 56 %.
+  · 미리 데움: 광주기 끝 AUTO_PREHEAT_MIN(30) 분 전부터 온도 목표를 +AUTO_PREHEAT_PLUS(1) ℃ (상한 − 1 ℃ 넘지 않게).
+  · 밤 온도 목표: AUTO_NIGHT_TEMP_TARGET(22.5 ℃, 밤 범위 안으로 자름) — 히터만으로 닿을 수 있는 값.
+  · 밤 히터 시간당 한도: HEATER_HOUR_MAX_NIGHT_SECONDS(3600) — LED 전력이 빈 만큼. 연속 켬 10 분 → 쉼은 그대로.
+  · 밤 배기팬: 습도 > 최대 또는 온도 > 최대일 때만(습도 하한 0.9.29 는 그대로), 바꾼 뒤 FAN_HOLD_NIGHT_SECONDS(600) 유지.
+    바람은 순환팬(fan2)이 맡는다.
+
 자동 제어 기록 (0.9.26, 대시보드 개발자 메뉴 '자동 제어 기록')
   · 큐브마다 최근 AUTO_LOG_KEEP(기본 200)건을 메모리 고리 버퍼에: 보낸 명령(시각 · 보낸 값 sent · 출처 source ·
     규칙 문장 rules · 그때 읽은 값 readings · 결과 result)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 ·
@@ -174,6 +193,13 @@ HEATER_REST_S = _env_f("HEATER_REST_SECONDS", 120)
 HUMID_RUN_MAX_S = _env_f("HUMID_RUN_MAX_SECONDS", 600)
 HUMID_REST_S = _env_f("HUMID_REST_SECONDS", 300)
 HEATER_HOUR_MAX_S = _env_f("HEATER_HOUR_MAX_SECONDS", 2700)   # 지난 60 분 동안 켜진 시간 상한 45 분
+# 0.9.34 밤 보정(LED 열 빠짐) — 0 이면 0.9.33 과 같음
+NIGHT_COMP = os.environ.get("AUTO_NIGHT_COMP", "1").strip() != "0"
+NIGHT_TEMP_TARGET = _env_f("AUTO_NIGHT_TEMP_TARGET", 22.5)                 # ℃, 밤 온도 목표(밤 범위 안으로 자름)
+HEATER_HOUR_MAX_NIGHT_S = _env_f("HEATER_HOUR_MAX_NIGHT_SECONDS", 3600)   # 밤 히터 시간당 상한(LED 전력이 빈 만큼)
+PREHEAT_MIN = _env_f("AUTO_PREHEAT_MIN", 30.0)                            # 광주기 끝 이 분 전부터 미리 데움
+PREHEAT_PLUS = _env_f("AUTO_PREHEAT_PLUS", 1.0)                           # 미리 데움 동안 온도 목표 + ℃
+FAN_HOLD_NIGHT_S = _env_f("FAN_HOLD_NIGHT_SECONDS", 600)                  # 밤 배기팬 바꾼 뒤 최소 유지
 TEMP_HIST_STEP_S = 50.0            # 60 분 온도 변화용 기록 간격
 DEVICE_ACTIONS = ("off", "hold", "on")
 
@@ -213,6 +239,9 @@ HEATER_SPOT_RESUME_BELOW = _env_f("HEATER_SPOT_RESUME_BELOW", 1.0)  # 상한 −
 SPOT_FIELDS = ("temp_1", "temp_2", "temp_3")
 # 수집기 labeler.suspect_reasons 의 까닭 가운데 온습도와 상관없는 것(이것뿐이면 히터 · 가습은 이어서, LAYA_SUSPECT_SCOPE=1)
 NON_CLIMATE_SUSPECT = frozenset(("soil_sensor", "missing_lux", "no_rise_after_watering", "led_high_lux_low"))
+# 0.9.34 공기 조작(배기팬 · 가습 · 히터)이 설명할 수 있는 데이터 이상 까닭 — 이것뿐이고 최근에 움직였으면 무시
+SELF_EXPLAINED_SUSPECT = frozenset(("temp_humidity_mismatch",))
+LAYA_SUSPECT_ACTUATED_S = max(0.0, _env_f("LAYA_SUSPECT_ACTUATED_MIN", 120.0)) * 60.0
 
 
 def pwm_energy_cap() -> int:
@@ -269,6 +298,26 @@ def target_of(rng: Optional[dict]) -> Optional[float]:
     return (rng["min"] + rng["max"]) / 2.0
 
 
+def night_temp_range(profile: dict, trng: dict, day: bool, minute: int):
+    """0.9.34 밤 보정 — 그때 쓸 온도 범위(목표만 바꾼 복사본)와 까닭. 끔 · 해당 없음이면 (trng, None)."""
+    if not NIGHT_COMP or not trng:
+        return trng, None
+    if not day:
+        x = min(max(NIGHT_TEMP_TARGET, trng["min"]), trng["max"])
+        return dict(trng, target=x), "밤 목표 %g ℃" % x
+    off = profile["photoperiod"]["off_min"]
+    left = (off - minute) % 1440
+    if PREHEAT_MIN > 0 and 0 < left <= PREHEAT_MIN:
+        x = min(target_of(trng) + PREHEAT_PLUS, HEATER_TEMP_CAP - 1.0, trng["max"])
+        return dict(trng, target=x), "조명 꺼지기 %d분 전 — 미리 데움(목표 %g ℃)" % (left, x)
+    return trng, None
+
+
+def heater_hour_max(day: bool) -> float:
+    """0.9.34 히터 시간당 상한 — 밤 보정이 켜져 있으면 밤에는 LED 전력이 빈 만큼 늘림."""
+    return HEATER_HOUR_MAX_NIGHT_S if (NIGHT_COMP and not day) else HEATER_HOUR_MAX_S
+
+
 def _in(x, rng: Optional[dict]) -> bool:
     return x is not None and rng is not None and rng["min"] <= x <= rng["max"]
 
@@ -289,7 +338,8 @@ def new_state() -> dict:
             "manual_at": 0.0,
             "laya_fan_t": None, "laya_led_t": None, "laya_pump_t": None, "laya": None, "source": None,
             "led_target_at": 0.0, "target": None,
-            "heater": new_device(), "humid": new_device(), "temp_hist": [], "stale_off_at": None}
+            "heater": new_device(), "humid": new_device(), "temp_hist": [], "stale_off_at": None,
+            "air_last": None, "air_moved_at": None}
 
 
 def new_device() -> dict:
@@ -334,7 +384,27 @@ def _conf(ans: Optional[dict], q: str) -> float:
 def laya_switches() -> dict:
     """0.9.33 Laya 답을 어디에 쓰는지(스위치) — /auto laya.switches · /auto/status 로 보여 줌."""
     return {"heater": laya.HEATER_ENABLED, "humid": laya.HUMID_ENABLED, "heater_pwm": HEATER_PWM,
-            "in_range": LAYA_IN_RANGE, "suspect_scope": LAYA_SUSPECT_SCOPE, "spot_cap": HEATER_SPOT_CAP or None}
+            "in_range": LAYA_IN_RANGE, "suspect_scope": LAYA_SUSPECT_SCOPE, "spot_cap": HEATER_SPOT_CAP or None,
+            "suspect_actuated_min": round(LAYA_SUSPECT_ACTUATED_S / 60.0) or None}
+
+
+def note_air(st: dict, values: dict, now: float) -> None:
+    """0.9.34 큐브가 보고한 배기팬 · 가습 · 히터 값이 바뀐 시각을 기억한다. 처음 보는 값이면(서버 시작 직후) 이력을
+    모르므로 지금 움직인 것으로 본다."""
+    air = (values.get("fan1"), values.get("humid"), values.get("heater"))
+    if st.get("air_last") is None or st["air_last"] != air:
+        st["air_moved_at"] = now
+    st["air_last"] = air
+
+
+def suspect_self_explained(reasons, st: dict, now: float) -> bool:
+    """0.9.34 데이터 이상 까닭이 온습도 불일치뿐이고, 그 창 안에 공기 조작이 있었나(그러면 데이터 이상이 아님)."""
+    if LAYA_SUSPECT_ACTUATED_S <= 0 or not reasons:
+        return False
+    if any(r not in SELF_EXPLAINED_SUSPECT for r in reasons):
+        return False
+    moved = st.get("air_moved_at")
+    return moved is not None and now - moved <= LAYA_SUSPECT_ACTUATED_S
 
 
 def _laya_summary(ans: Optional[dict], why: Optional[str], suspect: bool) -> dict:
@@ -358,6 +428,7 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
     day = is_day(profile, minute)
     phase = "day" if day else "night"
     trng = profile["temp_day"] if day else profile["temp_night"]
+    trng, night_why = night_temp_range(profile, trng, day, minute)     # 0.9.34 밤 보정 · 미리 데움
     hrng = profile["humidity_day"] if day else profile["humidity_night"]
     srng = profile["soil_moisture"]
     lrng = profile["lux_day"]
@@ -385,12 +456,22 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
     _excursion(st, "soil_moisture", soil, srng, now)
     _excursion(st, "lux", lux if day else None, lrng if day else None, now)
     tgt = {"temp": target_of(trng), "humidity": target_of(hrng), "lux": target_of(lrng) if day else None}
+    if night_why:
+        out["night_comp"] = night_why
+        out["rules"].append("밤 보정: " + night_why)
     out["target"] = {"values": tgt, "enabled": {"temp": TARGET_TEMP, "humidity": TARGET_HUMID, "lux": TARGET_LUX},
                      "band": {"temp": TARGET_TEMP_BAND, "humidity": TARGET_HUM_BAND, "lux": TARGET_LUX_BAND}}
+
+    note_air(st, values, now)
 
     # ── Laya 데이터 이상 → 출력 유지 (사용자 판정 2026-12-01) ──
     suspect = (lay is not None and (lay["top"] or {}).get("data_suspect") == "true"
                and _conf(lay, "data_suspect") >= laya.SUSPECT_MIN)
+    if suspect and suspect_self_explained(lay.get("suspect_reasons"), st, now):
+        suspect = False                                # 0.9.34 내 공기 조작이 설명하는 온습도 불일치
+        mins = int((now - st["air_moved_at"]) // 60)
+        out["laya"]["suspect_ignored"] = {"reasons": lay.get("suspect_reasons"), "air_moved_min_ago": mins}
+        out["rules"].append("Laya: 데이터 이상 무시 — 까닭이 온습도 불일치뿐이고 %d분 전 배기팬 · 가습 · 히터가 바뀜" % mins)
     if lay is not None:
         out["laya"]["suspect"] = suspect
         low = {q: _conf(lay, q) for q, m in (("fan_action", laya.CHOICE_MIN), ("light_action", laya.CHOICE_MIN),
@@ -426,7 +507,8 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             st["fan_idx"] = nearest_step(rep_fan)
     else:
         applied = rep_fan is not None and int(rep_fan) == FAN_STEPS[idx]
-        held = st["fan_changed_at"] and now - st["fan_changed_at"] < FAN_HOLD_S
+        night_fan = NIGHT_COMP and not day
+        held = st["fan_changed_at"] and now - st["fan_changed_at"] < (FAN_HOLD_NIGHT_S if night_fan else FAN_HOLD_S)
         want, why = idx, None
         fa = (lay["top"] or {}).get("fan_action") if lay is not None else None
         # 0.9.27 목표 추종: 온도 · 습도가 모두 범위 안이면 켠 항목의 목표로 규칙이 판단(Laya 는 범위 끝 규칙을 배움)
@@ -473,6 +555,13 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             want, why = min(idx + 1, len(FAN_STEPS) - 1), "습도 목표 위(목표 %g %%)" % tgt["humidity"]
         elif idx > 0 and t_down_ok and h_down_ok:
             want, why = idx - 1, "목표로 돌아옴" if fan_tgt else "범위 안으로 돌아옴"
+        # 0.9.34 밤 보정: 밤에는 습도 · 온도가 최대를 넘을 때만 배기팬(바람은 순환팬). 출렁임(습도 70 ↔ 56 %)을 막음
+        if night_fan and want > 0 and h <= hrng["max"] and t <= trng["max"]:
+            if use_laya:
+                out["source"]["fan"] = "rules"
+                out["laya"]["night_fan"] = "밤 보정 — Laya '%s' 대신 끔" % fa
+                use_laya = False
+            want, why = 0, "밤 — 습도 %g %% ≤ 최대 %g %% · 온도 ≤ 최대라 끔%s" % (h, hrng["max"], " (%s 대신)" % why if why else "")
         # 0.9.29 습도 하한: 습도 > 최대면 배기팬을 33 % 아래로 두지 않는다 — Laya · '온도 낮음 → 0' 보다 먼저.
         # (12-07 01:27 · 01:47 · 02:14: 히터 쉼 2 분에 온도 < 최저 → 팬 0 → 5 분에 습도 79 %. 습기를 빼는 장치는 배기팬뿐)
         if FAN_HUMID_FLOOR and h > hrng["max"] and want < FAN_FLOOR_IDX:
@@ -797,13 +886,14 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
         return _force_off(d, "연속 켬 %d분 → %d분 쉼" % (HEATER_RUN_MAX_S // 60, HEATER_REST_S // 60), "limit",
                           now, out, "heater", "히터", HEATER_REST_S)
     hour = _on_seconds_last_hour(d, now)
-    if d["want"] and hour >= HEATER_HOUR_MAX_S:
-        return _force_off(d, "지난 60분 켬 %d분" % (HEATER_HOUR_MAX_S // 60), "limit", now, out, "heater", "히터")
+    hour_max = heater_hour_max(day)                   # 0.9.34 밤에는 LED 전력이 빈 만큼
+    if d["want"] and hour >= hour_max:
+        return _force_off(d, "지난 60분 켬 %d분" % (hour_max // 60), "limit", now, out, "heater", "히터")
     blocked = None
     if now < d["rest_until"]:
         blocked = "쉼 중(%d초 남음)" % int(d["rest_until"] - now)
-    elif hour >= HEATER_HOUR_MAX_S:
-        blocked = "지난 60분 켬 %d분" % (HEATER_HOUR_MAX_S // 60)
+    elif hour >= hour_max:
+        blocked = "지난 60분 켬 %d분" % (hour_max // 60)
     lo = trng["min"]
     if dry:
         off_at = min(lo + HEATER_DRY_OFF_ABOVE_MIN, trng["max"] - 1.0)

@@ -576,6 +576,15 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거�
 - 시험 `tests/test_autoctl_pwm.py` 29개(사례 28 줄 — 함수와 evaluate 둘 다 · 에너지 한도 · 칸 간격 · 고출력 연속 · 상한 이력 · 최소 유지 · 안전 끔 · 펌웨어 끔 쉼 · Laya r6/r5 · 송신 · 보고 끊김 · 0.9.29 호환). 기존 238 개는 그대로.
 - 켜기 전 확인(docs/19 §6): F1 보고 값이 duty 인지 · PWM 주기, F2 펌웨어 연속 켬 10 분 차단이 duty > 0 을 모두 켬으로 세는지. 켜기: compose 환경 변수 `HEATER_PWM=1` → api 재시작. 끄기: `HEATER_PWM=0`.
 
+## 0.9.34 (2026-12-09, 집 PC 세션 / Opus 5.5) — 내 조작이 설명하는 온습도 불일치는 데이터 이상이 아님
+
+- 사고: 12-08 23:53 ~ 23:55 조명이 꺼진 뒤 온도가 1 시간에 4 ℃ 내려가고(LED 열 약 50 W 빠짐), 배기팬 0 ↔ 33 % 마다 바깥 마른 공기로 습도가 70 → 56 % 로 흔들려 수집기 규칙 `temp_humidity_mismatch`(온도가 크게 변했는데 상대습도가 반대로 안 움직임 — 닫힌 상자 가정)가 걸림 → Laya r6 데이터 이상 0.997 3 분 연속 → 히터 · 가습 끔(온도 19.5 ℃ 까지) + 플러그 에이전트가 전원 끔(`AUTO_OFF_LAYA=1`). 사용자 "해당 내용 수정해봐".
+- `LAYA_SUSPECT_ACTUATED_MIN`(기본 **120** 분, 0 = 끔 = 0.9.33): Laya 데이터 이상의 까닭(`suspect_reasons`)이 `temp_humidity_mismatch` 뿐이고, 그 시간 안에 큐브가 보고한 배기팬(`fan1`) · 가습(`humid`) · 히터(`heater`) 값이 바뀌었으면 데이터 이상으로 보지 않음 — 출력 유지 · 히터 · 가습 끔 둘 다 안 함. `/auto` 에 `laya.suspect_ignored`(`reasons` · `air_moved_min_ago`), 규칙 문장 "Laya: 데이터 이상 무시 — …". `stale` 등 다른 까닭이 하나라도 있거나 까닭을 모르면 그대로.
+- 서버를 다시 시작한 직후(이력 없음)에는 '방금 움직였다'로 봄 — 데이터 이상으로 출력을 묶어 둔 채 아무것도 안 움직여 영영 못 풀리는 일을 막음. 히터 강제 한도(온도 상한 · 연속 켬 · 시간당 · 한 자리 상한)는 그대로.
+- `laya.switches` 에 `suspect_actuated_min`. 시험 `tests/test_autoctl_suspect_air.py` 9 개(기억 · 창 · 다른 까닭 · 끔 · 재시작), 전체 300 개 통과.
+- **밤 보정(LED 열 빠짐)** `AUTO_NIGHT_COMP`(기본 **1**, 0 = 0.9.33): 12-08 밤 LED ≈ 55 W 가 23:00 에 꺼지면 히터(≈ 65 W, 10 분 켬 · 2 분 쉼 · 시간당 45 분 → 평균 ≈ 49 W)만으로는 24 → 19 ℃. ① 광주기 끝 `AUTO_PREHEAT_MIN`(30) 분 전부터 온도 목표 + `AUTO_PREHEAT_PLUS`(1) ℃ 미리 데움 ② 밤 온도 목표 `AUTO_NIGHT_TEMP_TARGET`(22.5 ℃) ③ 밤 히터 시간당 한도 `HEATER_HOUR_MAX_NIGHT_SECONDS`(3600) ④ 밤 배기팬은 습도 · 온도가 최대를 넘을 때만, 바꾼 뒤 `FAN_HOLD_NIGHT_SECONDS`(600) 유지(바람은 순환팬). `/auto` 에 `night_comp` · 규칙 문장 "밤 보정: …". 사용자 "시험 없이 우선 적용" — 새 시험 없음(기존 시험은 `tests/__init__.py` 가 끄고 시작).
+- 플러그 전원 자동 끄기는 서버 `~/helpai-plug/.env` 에서 `AUTO_OFF_LAYA=0` 으로 꺼 둠(12-09 00:06, 백업 `.env.bak-20261209-before-autooff0`). 플러그 에이전트도 같은 기준을 갖기 전까지는 다시 켜지 않음.
+
 ## 0.9.33 (2026-12-08, 집 PC helpai-decision 세션 / Opus 5.5) — Laya r6 판단 동기화 (스위치 모두 기본 꺼짐)
 
 - 사용자: "r6 판단에 근거한 제어를 서버와 프론트에서 확인하고 작동하도록" → "1+2단계로 진행". 근거 helpai-decision `reports/2026-12-07_r6/control/2026-12-08_운영평가.md`(P2 · P3 · P5) · docs/20.

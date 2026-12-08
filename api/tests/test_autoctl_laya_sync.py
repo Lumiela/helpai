@@ -38,7 +38,7 @@ class DefaultTests(unittest.TestCase):
         self.assertEqual(autoctl.HEATER_SPOT_CAP, 0.0)
         sw = autoctl.laya_switches()
         self.assertEqual(sw, {"heater": False, "humid": False, "heater_pwm": False, "in_range": False,
-                              "suspect_scope": False, "spot_cap": None})
+                              "suspect_scope": False, "spot_cap": None, "suspect_actuated_min": 120})
         self.assertEqual(autoctl.status()["switches"], sw)
 
     def test_summary_carries_switches(self):

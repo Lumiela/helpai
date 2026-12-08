@@ -11,3 +11,5 @@ os.environ["HEATER_PWM"] = "0"
 # 0.9.33: r6 판단 동기화 스위치도 운영 기본(꺼짐)으로 시작한다(tests/test_autoctl_laya_sync.py 가 시험마다 켬)
 for _k in ("LAYA_IN_RANGE", "LAYA_SUSPECT_SCOPE", "HEATER_SPOT_CAP", "LAYA_HEATER", "LAYA_HUMID"):
     os.environ[_k] = "0"
+# 0.9.34: 밤 보정(LED 열 빠짐)은 운영 기본 켬. 기존 시험은 0.9.33 동작을 확인하므로 꺼서 시작한다
+os.environ["AUTO_NIGHT_COMP"] = "0"
