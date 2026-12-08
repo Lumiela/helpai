@@ -525,7 +525,11 @@ class Collector:
         rec["snapshot"] = snap.to_dict()
         rec["state"] = state
         rec["baseline"] = {q: labeler.HARD[q][1](snap, profile) for q in self.questions if q in labeler.HARD}
-        st = (auto or {}).get("state") or {}
+        # 2026-12-03 · 12-04 네이버 서버 사용자 지시 "알림으로 띄울 때 근거를 같이" · "근거 붙여줘" — 서버 수집기에만 있던 것을
+        # 2026-12-08 r6 교체 때 옮김. 서버 api alerts.py 가 전원 자동 끄기 · 식물 상태 알림에 붙인다(빈 목록 = 이상 없음).
+        rec["baseline_reasons"] = {"data_suspect": labeler.suspect_reasons(snap, profile),
+                                   "plant_stress": labeler.stress_reasons(snap, profile)}
+        st =(auto or {}).get("state") or {}
         rec["autoctl"] = {"enabled": (auto or {}).get("enabled"), "crop_id": (auto or {}).get("crop_id"),
                           "phase": st.get("phase"), "rules": st.get("rules"), "alerts": st.get("alerts"),
                           "paused": st.get("paused"), "last_eval": st.get("last_eval"),

@@ -161,6 +161,42 @@ class StressSuspectTest(unittest.TestCase):
         self.assertEqual(hard("plant_stress", temperature=33.5), "severe")
         self.assertEqual(hard("plant_stress", temperature=18.5), "severe")
 
+    def test_stress_reasons(self):
+        R = lambda **kw: labeler.stress_reasons(snap(**kw), P)
+        self.assertEqual(R(), [])
+        self.assertEqual(R(temperature=18.5),
+                         [{"code": "temp_low", "level": "severe", "value": 18.5, "limit": 22.0, "phase": "day"}])
+        self.assertEqual(R(temperature=31.0)[0]["code"], "temp_high")
+        self.assertEqual(R(temperature=31.0)[0]["level"], "moderate")
+        self.assertEqual(R(temperature=19.0, local_time=NIGHT)[0]["phase"], "night")
+        self.assertEqual([x["code"] for x in R(temperature=18.6, soil_moisture=86.0)], ["temp_low", "soil_wet"])
+        self.assertEqual(R(soil_moisture=86.0, soil_calibrated=None), [])         # 보정 모르면 과습으로 안 봄
+        self.assertEqual(R(soil_moisture=25.0, irrigations_today=4)[0],
+                         {"code": "dry_no_water_left", "level": "moderate", "value": 25.0, "limit": 70.0,
+                          "irrigations_today": 4})
+        self.assertEqual(R(humidity=75.0)[0]["code"], "humidity_high")
+        self.assertEqual(R(humidity=50.0)[0]["code"], "humidity_low")
+        self.assertEqual(R(lux=3000, led_pct=100)[0]["code"], "lux_low_led_max")
+        self.assertEqual(R(lux=14000, led_pct=0)[0]["code"], "lux_high_led_off")
+        self.assertEqual(R(lux=3000, led_pct=100, local_time=NIGHT), [])          # 밤에는 조도를 안 본다
+        json.dumps(R(temperature=18.6, humidity=50.0, soil_moisture=86.0, lux=3000, led_pct=100))
+
+    def test_stress_reasons_match_stress_of(self):
+        """이유 목록의 가장 높은 단계 == stress_of (정답 라벨과 근거가 어긋나지 않게)."""
+        rnd = random.Random(20261204)                      # 2026-12-08: 서버 수집기 시험을 옮김 (r6 교체)
+        rank = {v: i for i, v in enumerate(labeler.STRESS)}
+        for _ in range(2000):
+            s = snap(local_time=rnd.choice([DAY, NIGHT]),
+                     temperature=rnd.choice([None, round(rnd.uniform(14, 38), 1), 18.99, 19.0, 22.0, 30.0, 33.0, 33.01]),
+                     humidity=rnd.choice([None, round(rnd.uniform(40, 90), 1), 60.0, 70.0]),
+                     lux=rnd.choice([None, rnd.uniform(0, 16000), 6000, 12000]),
+                     soil_moisture=rnd.choice([None, round(rnd.uniform(10, 95), 1), 30.0, 60.0]),
+                     soil_calibrated=rnd.choice([True, False, None]),
+                     led_pct=rnd.choice([None, 0, 50, 100]), irrigations_today=rnd.choice([0, 3, 4, 5]))
+            rs = labeler.stress_reasons(s, P)
+            got = max((rank[x["level"]] for x in rs), default=0)
+            self.assertEqual(labeler.STRESS[got], labeler.stress_of(s, P), (s, rs))
+
     def test_suspect(self):
         R = lambda **kw: labeler.suspect_reasons(snap(**kw), P)
         self.assertEqual(R(), [])

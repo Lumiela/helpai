@@ -166,6 +166,46 @@ def stress_of(s, p):
     return STRESS[lvl]
 
 
+def stress_reasons(s, p):
+    """stress_of 의 판단 이유 목록 — 조건은 stress_of 와 같고(정답 라벨은 stress_of 그대로), 이유마다 값을 함께 준다.
+    2026-12-04 네이버 서버 사용자 지시 "근거 붙여줘"(식물 상태 알림) — 서버 수집기에만 있던 것을 2026-12-08 r6 교체 때 옮김.
+    서버 api alerts.py STRESS_WORDS 가 이 코드로 알림 본문을 만든다.
+    항목 = {"code", "level"(STRESS 이름), "value", "limit"(넘은 경계), …}. 가장 높은 level == stress_of(s, p)."""
+    trng, hrng = ranges_at(s.local_time, p)
+    phase = "day" if is_light_period(s.local_time, p) else "night"
+    r = []
+    t = None if temp_impossible(s) else s.temperature
+    if t is not None:
+        if t > trng["max"]:
+            r.append({"code": "temp_high", "level": STRESS[3 if t > trng["max"] + FAR_C else 2],
+                      "value": t, "limit": trng["max"], "phase": phase})
+        elif t < trng["min"]:
+            r.append({"code": "temp_low", "level": STRESS[3 if t < trng["min"] - FAR_C else 2],
+                      "value": t, "limit": trng["min"], "phase": phase})
+    sr = p["soil_moisture"]
+    M = s.soil_moisture
+    if M is not None and s.soil_calibrated is True and M < sr["min"] and s.irrigations_today >= PUMP_MAX_PER_DAY:
+        r.append({"code": "dry_no_water_left", "level": STRESS[2], "value": M, "limit": sr["min"],
+                  "irrigations_today": s.irrigations_today})
+    h = s.humidity
+    if h is not None and h > hrng["max"]:
+        r.append({"code": "humidity_high", "level": STRESS[1], "value": h, "limit": hrng["max"], "phase": phase})
+    elif h is not None and h < hrng["min"]:
+        r.append({"code": "humidity_low", "level": STRESS[1], "value": h, "limit": hrng["min"], "phase": phase})
+    if M is not None and s.soil_calibrated is True and M > sr["max"]:
+        r.append({"code": "soil_wet", "level": STRESS[1], "value": M, "limit": sr["max"]})
+    L = effective_lux(s)
+    if phase == "day" and L is not None and s.led_pct is not None:
+        lr = p["lux_day"]
+        if L < lr["min"] and s.led_pct >= 100:
+            r.append({"code": "lux_low_led_max", "level": STRESS[1], "value": L, "limit": lr["min"],
+                      "led_pct": s.led_pct})
+        elif L > lr["max"] and s.led_pct <= 0:
+            r.append({"code": "lux_high_led_off", "level": STRESS[1], "value": L, "limit": lr["max"],
+                      "led_pct": s.led_pct})
+    return r
+
+
 def suspect_reasons(s, p):
     r = []
     L = effective_lux(s)                                 # 조도계 하나 고장은 이유가 아니다 (12-03 결정) — 모두 못 쓰면 결측

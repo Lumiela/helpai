@@ -157,6 +157,8 @@ class CollectorTest(unittest.TestCase):
                                            "plant_stress": "moderate", "data_suspect": "false",
                                            "heater_action": "hold", "humidifier_action": "hold"})   # r5: 히터 칸 없음 → hold
         self.assertIn("above max 30.0", rec["state"]["temperature"])
+        self.assertEqual(rec["baseline_reasons"]["data_suspect"], [])
+        self.assertEqual([x["code"] for x in rec["baseline_reasons"]["plant_stress"]][:1], ["temp_high"])
         self.assertTrue(rec["autoctl"]["enabled"])
         self.assertEqual(rec["autoctl"]["rules"], ["배기팬: 온도 높음"])
         # 모델 답 (묶음이 없으니 mismatch 에 manifest 없음)
