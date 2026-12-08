@@ -15,6 +15,7 @@ import type { AlertKind } from '../types/smartfarm';
 import { apiBaseFor, currentInstance } from './instancePath';
 import { boundaryFromHeaders, MjpegParser } from './mjpeg';
 import { openFetchStream } from './sse';
+import type { CropDailyRun } from './cropDaily';
 
 function readBase(): string {
   try {
@@ -600,6 +601,12 @@ export function postLabRun(cube: string, date: string, pairId: string, gemini: b
 
 export function getLabRun(cube: string, job: string) {
   return request<LabRun>(`/cubes/${encodeURIComponent(cube)}/lab/runs/${encodeURIComponent(job)}`);
+}
+
+// 기간 [start, end) 의 매일 자동 이미지 처리 결과(리포트 재료 [작물 분석]과 같은 것) — 생육 리포트의 작물 분석 카드(2026-12-08)
+export function getCropDaily(cube: string, start: string, end: string) {
+  const q = `start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
+  return request<{ cube: string; runs: CropDailyRun[] }>(`/cubes/${encodeURIComponent(cube)}/lab/daily?${q}`);
 }
 
 export async function getLabImageBlob(cube: string, job: string, name: string): Promise<Blob> {

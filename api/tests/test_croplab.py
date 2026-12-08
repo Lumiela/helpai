@@ -277,6 +277,35 @@ class DailyTests(Base):
         self.assertNotIn("[작물 분석]", rm.build(period_start=start, period_end=end, every="10m", fields=[], series={},
                                                  crop=None, records=[], records_error=None)["text"])
 
+    def test_daily_route_for_report_period(self):
+        """생육 리포트 화면의 작물 분석 카드 · 요약 문장(2026-12-08): 리포트 기간의 자동 실행 결과를 화면용으로."""
+        self.done_job("lab-20261204-141500-abcdef")                                # 사람이 돌린 것은 안 나옴
+        auto = self.done_job("lab-20261204-211000-bbbbbb")
+        sp = os.path.join(self.lab, "jetson-01", "CUBE001", auto, "status.json")
+        with open(sp, encoding="utf-8") as f:
+            st = json.load(f)
+        st.update(auto=True, pair="2026-12-04/p21aaa")
+        with open(sp, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+        c = TestClient(main.app)
+        owner = bearer("11111111-2222-3333-4444-555555555555", ["jetson-01"])
+        q = {"start": "2026-12-04T02:00:00+09:00", "end": "2026-12-05T02:00:00+09:00"}
+        r = c.get("/i/jetson-01/cubes/CUBE001/lab/daily", params=q, headers=owner)
+        self.assertEqual(r.status_code, 200, r.text)
+        runs = r.json()["runs"]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["at"], "2026-12-04T21:00:03+09:00")
+        self.assertEqual((runs[0]["status"], runs[0]["status_label"]), ("warning", "주의"))
+        cell = [x for x in runs[0]["cells"] if x["cell"] == "R1C2"][0]
+        self.assertEqual((cell["stage"], cell["diseases"], cell["leaves"]["ANOMALY"]), ("3단계 (반쯤 핌)", {"흑점병": 1}, 1))
+        q2 = {"start": "2026-12-05T02:00:00+09:00", "end": "2026-12-06T02:00:00+09:00"}
+        self.assertEqual(c.get("/i/jetson-01/cubes/CUBE001/lab/daily", params=q2, headers=owner).json()["runs"], [])
+        other = bearer("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ["x"])
+        self.assertEqual(c.get("/i/jetson-01/cubes/CUBE001/lab/daily", params=q, headers=other).status_code, 403)
+        for bad in ({"start": "어제", "end": q["end"]}, {"start": "2026-12-04T02:00:00", "end": "2026-12-05T02:00:00"},
+                    {"start": q["end"], "end": q["start"]}, {"start": "2026-10-01T00:00:00+09:00", "end": q["end"]}):
+            self.assertEqual(c.get("/i/jetson-01/cubes/CUBE001/lab/daily", params=bad, headers=owner).status_code, 400, bad)
+
     def test_disease_counts_by_name(self):
         c = {"leaves": {"anomalies": [{"label": "노균병"}, {"label": "흑점병"}, {"label": "노균병"},
                                       {"type": "pest"}, {"label": ""}, "x"]}}
