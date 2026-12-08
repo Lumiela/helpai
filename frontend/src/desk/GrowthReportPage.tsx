@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, Printer, Sprout } from 'lucide-react';
 import type { ValueRange, ZoneConfig } from '../types/smartfarm';
-import { getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type ReportJob } from '../lib/backend';
+import { getCropDaily, getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type ReportJob } from '../lib/backend';
+import { cropRows, cropSentence, latestRun, runTimeLabel, type CropDailyRun } from '../lib/cropDaily';
 import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
 import { averageMetric, buildJournal, type JournalMetric, type MetricKey as JKey } from '../lib/reportJournal';
 import { pointsFromRows } from '../lib/history';
@@ -172,11 +173,14 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: strin
   const { n, stats, period, raw } = detail;
   const [measured, setMeasured] = useState<Partial<Record<JKey, JournalMetric>>>({});
   const [photo, setPhoto] = useState<string | null>(null);
+  const [cropRun, setCropRun] = useState<CropDailyRun | null>(null); // 리포트 기간의 21시 사진 분석(2026-12-08)
   const [printing, setPrinting] = useState(false);
   const [note, setNote] = useState('');
   const [playing, setPlaying] = useState(false);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const crop = zone?.cropId ? zone.crop : null;
+  const cropLine = cropRun ? cropSentence(cropRun) : ''; // 요약 끝에 붙는 한 문장(칸 이름 없이)
+  const cropTable = cropRun ? cropRows(cropRun) : [];
 
   // 리포트를 받으면 하루 평균(센서 기록)과 최근 사진도 받는다
   useEffect(() => {
@@ -186,6 +190,11 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: strin
     setMeasured({});
     setPhoto(null);
     void latestPhoto(zone.id, observedDay(raw.periodEnd).iso).then((u) => { if (alive) setPhoto(u); });
+    // 작물 분석: 리포트 재료와 같은 결과. 못 받으면(분석 없음 · 오류) 카드와 요약 문장을 보이지 않는다
+    setCropRun(null);
+    void getCropDaily(zone.id, raw.periodStart, raw.periodEnd)
+      .then((r) => { if (alive) setCropRun(latestRun(r.runs)); })
+      .catch(() => { if (alive) setCropRun(null); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zone?.id, raw]);
@@ -267,7 +276,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: strin
           <div className="gr-hero">
             <div>
               <h3>{n.headline}</h3>
-              <p>{n.summary}</p>
+              <p>{n.summary}{cropLine ? ` ${cropLine}` : ''}</p>
             </div>
             {photo ? <img className="gr-photo" src={photo} alt="큐브 카메라가 찍은 최근 사진" /> : <div className="gr-photo">사진 없음</div>}
           </div>
@@ -288,11 +297,28 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: strin
               {n.good.length > 0 ? <ul>{n.good.map((g) => <li key={g} className="is-good"><Sprout aria-hidden="true" />{g}</li>)}</ul> : <p className="gr-empty">—</p>}
             </section>
           </div>
+          {cropRun && cropTable.length > 0 && (
+            <section className="dk-rd-sec gr-crop" aria-labelledby="gr-crop-title">
+              <h3 id="gr-crop-title">작물 분석 <small>· {runTimeLabel(cropRun.at)} 사진</small></h3>
+              <table aria-label="칸별 작물 분석">
+                <thead><tr><th scope="col">칸</th><th scope="col">생장 단계</th><th scope="col">이상 잎</th><th scope="col">판정</th></tr></thead>
+                <tbody>
+                  {cropTable.map((r) => (
+                    <tr key={r.cell}>
+                      <td className="gr-crop-cell">{r.cell}</td><td>{r.stage}</td><td>{r.anomaly}</td>
+                      <td><span className={r.warn ? 'gr-crop-st is-warn' : 'gr-crop-st'}>{r.status}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
           {stats && Object.values(stats).some((v) => v !== null) && (
             <p className="gr-foot">리포트 기록: 온도 범위 안 {stats.tempInRange ?? '—'}% · 흙 범위 안 {stats.soilInRange ?? '—'}% · 조명 {stats.ledHours ?? '—'}시간 · 물 주기 {stats.pumpRuns ?? '—'}회</p>
           )}
           {n.compare && <p className="gr-foot">{n.compare}</p>}
-          <p className="gr-foot">{n.source === 'llm' ? 'AI가 큐브 기록을 바탕으로 쓴 요약이에요. 숫자는 센서 기록 그대로예요.' : '큐브 기록으로 만든 요약이에요.'}</p>
+          {/* 2026-12-08 사용자 "AI가 큐브 기록을 바탕으로 쓴 요약이에요 … 문구도 빼줘" → LLM 요약일 때 문구 없음 */}
+          {n.source !== 'llm' && <p className="gr-foot">큐브 기록으로 만든 요약이에요.</p>}
         </>
       )}
       </div>

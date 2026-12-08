@@ -785,6 +785,18 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .gr-grid .dk-rd-sec li.is-watch { background: var(--dk-warn-bg); }
 .gr-empty { font-size: 13px; color: var(--dk-muted); }
 .gr-foot { font-size: 12px; color: var(--dk-muted); }
+/* 2026-12-08 작물 분석 카드(매일 21시 사진 분석, 칸별 표) — 세 카드(.gr-grid .dk-rd-sec)와 같은 모양으로 한 줄 전체 */
+.gr-crop { margin: 0; padding: 18px; border-radius: 20px; background: var(--dk-card); border: 1px solid var(--dk-border); }
+.gr-crop h3 { font-size: 15px; color: var(--dk-ink); }
+.gr-crop h3 small { font-size: 12.5px; font-weight: 500; color: var(--dk-muted); }
+.gr-crop table { width: 100%; border-collapse: separate; border-spacing: 0 4px; font-size: 13.5px; color: var(--dk-ink); }
+.gr-crop th { padding: 2px 12px 4px; text-align: left; font-size: 12px; font-weight: 600; color: var(--dk-muted); }
+.gr-crop td { padding: 8px 12px; background: #fff; }
+.gr-crop td:first-child { border-radius: 12px 0 0 12px; }
+.gr-crop td:last-child { border-radius: 0 12px 12px 0; }
+.gr-crop-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+.gr-crop-st { font-weight: 700; color: var(--dk-interior-green); }
+.gr-crop-st.is-warn { color: var(--dk-warn); }
 @media (max-width: 1023px) { .gr-hero { grid-template-columns: 1fr; } .gr-grid { grid-template-columns: 1fr; } .gr-metrics { grid-template-columns: 1fr 1fr; } }
 /* 2026-12-01: 마우스를 올리면 펼쳐지는 왼쪽 줄은 640px 이상에서만. 휴대폰에서는 예전처럼 아래 탭 바 */
 @media (min-width: 640px) {

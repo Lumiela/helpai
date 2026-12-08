@@ -387,3 +387,17 @@ def report_runs(iid: str, cube: str, start_ts: float, end_ts: float) -> List[dic
             continue
         out.append({"at": at, "status": data.get("status"), "cells": _cells(data, diseases=True)})
     return sorted(out, key=lambda r: r["at"])
+
+
+DAILY_MAX_S = 31 * 86400              # 기간별 조회(GET …/lab/daily) 한 번에 볼 수 있는 최대 기간
+
+
+def daily_runs(iid: str, cube: str, start_ts: float, end_ts: float) -> List[dict]:
+    """report_runs 를 화면용(JSON)으로: 시각은 ISO 문자열, 종합 판정 말 붙임. 생육 리포트 화면의 작물 분석 카드 ·
+    요약 문장(2026-12-08 사용자 "카드 넣고 위에 요약에도 해당 내용이 들어가게")이 리포트 재료와 같은 값을 보게 한다."""
+    if not end_ts > start_ts:
+        raise LabError(400, "기간이 맞지 않음(끝 > 시작)")
+    if end_ts - start_ts > DAILY_MAX_S:
+        raise LabError(400, "기간은 31일까지")
+    return [{"at": r["at"].isoformat(), "status": r["status"], "status_label": STATUS_WORD.get(r["status"], r["status"]),
+             "cells": r["cells"]} for r in report_runs(iid, cube, start_ts, end_ts)]
