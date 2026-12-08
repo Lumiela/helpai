@@ -67,10 +67,15 @@ class Reader:
         choices = {q: sorted(p) for q, p in (probs or {}).items()
                    if q in ("heater_action", "humidifier_action") and isinstance(p, dict)} if isinstance(probs, dict) else {}
         qv = rec.get("questions_version", m.get("questions_version"))
+        # 0.9.33: 같은 줄의 교사(규칙) 데이터 이상 까닭 코드 — 히터 · 가습을 끌지 가름(autoctl LAYA_SUSPECT_SCOPE)
+        br = rec.get("baseline_reasons") if isinstance(rec.get("baseline_reasons"), dict) else {}
+        ds = br.get("data_suspect") if isinstance(br.get("data_suspect"), list) else []
+        reasons = [x.get("code") if isinstance(x, dict) else x for x in ds]
+        reasons = [str(x) for x in reasons if x]
         self._latest[sn] = {"t": t, "skipped": rec.get("skipped"), "error": m.get("error"),
                             "model_skipped": m.get("skipped"), "mismatch": m.get("mismatch") or [],
                             "revision": m.get("revision"), "top": m.get("top"), "confidence": m.get("confidence"),
-                            "choices": choices, "questions_version": qv}
+                            "choices": choices, "questions_version": qv, "suspect_reasons": reasons}
 
     def poll(self, now: Optional[float] = None):
         now = now or time.time()
@@ -141,7 +146,8 @@ class Reader:
         return {"t": r["t"], "age": round(age, 1), "revision": r["revision"],
                 "top": {q: top.get(q) for q in QUESTIONS},
                 "confidence": {q: conf.get(q) for q in QUESTIONS},
-                "choices": r.get("choices") or {}, "questions_version": r.get("questions_version")}, None
+                "choices": r.get("choices") or {}, "questions_version": r.get("questions_version"),
+                "suspect_reasons": r.get("suspect_reasons") or []}, None
 
 
 _reader = Reader()

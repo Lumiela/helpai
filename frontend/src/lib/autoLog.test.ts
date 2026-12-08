@@ -89,3 +89,83 @@ test('audit 줄 → 기록 항목 (계정 "auto" 명령 · 사람 사건)', () =
   assert.equal(auditToItem({ id: 7, at: '2026-12-07T01:00:00Z', email: 'a@b', sn: 'C', action: 'crop_set', result: 'ok', payload: { crop_id: null } })?.text, '작물 해제');
   assert.equal(auditToItem({ id: 8, at: '2026-12-07T01:00:00Z', email: 'a@b', sn: 'C', action: 'control', result: 'ok', payload: {} }), null);
 });
+
+// ── Laya 판단 (2026-12-08) ──
+import { heaterDetail, layaHeadText, layaRows, layaSwitchItems, suspectReasonsText } from './autoLog';
+import type { AutoLayaView } from './backend';
+
+const ANS = { fan_action: 'up', light_action: 'hold', irrigate_now: 'false', heater_action: 'up', humidifier_action: 'on', data_suspect: 'false', plant_stress: 'none' };
+const CONF = { fan_action: 0.97, light_action: 0.6, irrigate_now: 0.99, heater_action: 0.95, humidifier_action: 0.93, data_suspect: 0.99, plant_stress: 0.9 };
+const SW = { heater: false, humid: false, heater_pwm: false, in_range: false, suspect_scope: false, spot_cap: null };
+
+function laya(over: Partial<AutoLayaView> = {}): AutoLayaView {
+  return {
+    connected: true, t: NOW - 20, age: 12.4, revision: '2026-12-07_r6', answers: { ...ANS }, confidence: { ...CONF }, suspect: false,
+    low_confidence: { light_action: 0.6 }, switches: { ...SW },
+    heater: { answer: 'up', confidence: 0.95, enabled: false, used: false, v6: true, skipped: '4 선택지(r6) 답 — HEATER_PWM=0 이라 쓰지 않음' },
+    humid: { answer: 'on', confidence: 0.93, enabled: false, used: false, skipped: '범위 안 — 목표 추종 규칙' },
+    ...over,
+  };
+}
+
+test('Laya 판단 — 질문 7개 답 · 확신 · 씀 / 안 씀 까닭', () => {
+  const rows = layaRows(state({ source: { fan: 'laya', led: 'rules', pump: 'rules', heater: 'rules', humid: 'rules' }, laya: laya() }));
+  const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+  assert.equal(rows.length, 7);
+  assert.deepEqual([by.fan_action.name, by.fan_action.answer, by.fan_action.use, by.fan_action.why], ['환기팬', '올림', 'used', '씀']);
+  assert.deepEqual([by.light_action.use, by.light_action.why], ['skip', '확신 0.60 < 0.75 — 규칙']);
+  assert.deepEqual([by.irrigate_now.answer, by.irrigate_now.why], ['안 줌', '규칙이 판단']);
+  assert.equal(by.heater_action.why, '스위치 꺼짐(LAYA_HEATER=0) — 보여 주기만 · 4 선택지(r6) 답 — HEATER_PWM=0 이라 쓰지 않음');
+  assert.equal(by.humidifier_action.why, '스위치 꺼짐(LAYA_HUMID=0) — 보여 주기만 · 범위 안 — 목표 추종 규칙');
+  assert.deepEqual([by.data_suspect.answer, by.data_suspect.use, by.data_suspect.why], ['정상', 'info', '이상 없음']);
+  assert.deepEqual([by.plant_stress.use, by.plant_stress.why], ['info', '알림에만 — 제어에 안 씀']);
+  assert.equal(layaHeadText(laya()), '판 2026-12-07_r6 · 12초 전 답');
+  assert.equal(layaHeadText({ connected: false, reason: 'Laya 답이 90초 넘게 없음' }), '연결 안 됨 — Laya 답이 90초 넘게 없음');
+  assert.equal(layaHeadText(null), 'Laya 정보 없음(예전 api)');
+  assert.deepEqual(layaRows(state({ laya: { connected: false } })), []);
+});
+
+test('Laya 판단 — 범위 안 · 습도 하한 · 데이터 이상 · 밤', () => {
+  const ts = layaRows(state({ source: { fan: 'rules', led: 'rules', pump: 'rules' }, laya: laya({ target_skip: { fan: '범위 안 — 목표 추종 규칙' } }) }));
+  assert.equal(ts[0].why, '범위 안 — 목표 추종 규칙');
+  const ff = layaRows(state({ source: { fan: 'rules' }, laya: laya({ fan_floor: "습도 최대 초과 — Laya 'off' 대신 하한 33 %" }) }));
+  assert.equal(ff[0].why, "습도 최대 초과 — Laya 'off' 대신 하한 33 %");
+  const ir = layaRows(state({ source: { fan: 'laya' }, laya: laya({ in_range: ['fan'] }) }));
+  assert.equal(ir[0].why, '씀 (범위 안 — LAYA_IN_RANGE)');
+  const sus = layaRows(state({
+    source: { fan: 'laya-hold', led: 'laya-hold', pump: 'rules' },
+    laya: laya({ suspect: true, answers: { ...ANS, data_suspect: 'true' }, suspect_reasons: ['soil_sensor'], suspect_scope: '까닭이 토양 · 조도뿐 — 히터 · 가습은 이어서' }),
+  }));
+  const s = Object.fromEntries(sus.map((r) => [r.key, r]));
+  assert.equal(s.fan_action.why, '데이터 이상 — 출력 유지');
+  assert.equal(s.data_suspect.why, '출력 유지 · 가열 · 가습 끔 — 까닭: 토양 센서 · 까닭이 토양 · 조도뿐 — 히터 · 가습은 이어서');
+  const weak = layaRows(state({ source: {}, laya: laya({ answers: { ...ANS, data_suspect: 'true' }, confidence: { ...CONF, data_suspect: 0.7 } }) }));
+  assert.equal(weak.find((r) => r.key === 'data_suspect')!.why, '확신 0.70 < 0.8 — 무시');
+  const night = layaRows(state({ phase: 'night', source: { led: 'rules' }, laya: laya({ low_confidence: {} }) }));
+  assert.equal(night[1].why, '밤 — 조명은 시각 규칙');
+  const used = layaRows(state({ source: { heater: 'laya' }, laya: laya({ heater: { answer: 'up', confidence: 0.95, enabled: true, used: true, pwm: true, v6: true } }) }));
+  assert.deepEqual([used[3].use, used[3].why], ['used', '씀']);
+  const r3 = layaRows(state({ laya: laya({ answers: { fan_action: 'hold' }, heater: undefined, humid: undefined }) }));
+  assert.equal(r3.find((r) => r.key === 'heater_action')!.use, 'none');
+  assert.equal(suspectReasonsText([]), '까닭 모름');
+  assert.equal(suspectReasonsText(['stale', 'new_code']), '보고 끊김 · new_code');
+});
+
+test('서버 스위치 · 가열 세부', () => {
+  assert.deepEqual(layaSwitchItems(undefined), []);
+  const sw = layaSwitchItems({ ...SW, heater_pwm: true, spot_cap: 28 });
+  assert.equal(sw.length, 6);
+  assert.deepEqual(sw.filter((x) => x.on).map((x) => x.name), ['HEATER_PWM', 'HEATER_SPOT_CAP']);
+  assert.equal(sw[5].text, '한 자리 28 ℃ 상한');
+  const st = state({
+    heater: { want: true, reported: true, on_at: NOW - 60, rest_until: null, hour_on_min: 5, cap: false, limit: null,
+      pwm: false, duty: 100, sp: 23, sp_mode: 'target', d10: 0.34, energy_s: 1800, dir: null, spot_max: 28.46, spot_cap: false, spot_cap_c: null },
+  });
+  assert.deepEqual(heaterDetail(st), ['켬 · 끔(PWM 꺼짐)', '원하는 100 %', '기준 23.0 ℃(목표)', '10분 +0.3 ℃', '지난 60분 에너지 30분어치', '센서 셋 최고 28.5 ℃']);
+  const pw = state({
+    heater: { want: true, reported: true, on_at: null, rest_until: null, hour_on_min: 0, cap: false, limit: null,
+      pwm: true, duty: 0, dir: 'off', spot_max: 28.2, spot_cap: true, spot_cap_c: 28, report_mismatch: { sent: 60, reported: 100 } },
+  });
+  assert.deepEqual(heaterDetail(pw), ['10 % 계단(PWM)', '방향 끔', '원하는 0 %', '센서 셋 최고 28.2 ℃ / 상한 28 ℃', '한 자리 상한으로 끔', '보고 100 % ≠ 보낸 60 %']);
+  assert.deepEqual(heaterDetail(state()), []);
+});

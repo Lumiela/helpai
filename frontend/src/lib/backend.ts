@@ -270,6 +270,60 @@ export interface AutoDeviceView {
   cap: boolean; // 온도 상한으로 꺼진 상태(내려올 때까지 다시 켜지 않음)
   limit: string | null; // 마지막으로 끈 한도 이유(예: '장치가 끔')
   dry?: boolean; // 2026-12-07 api 0.9.25~ 히터 '제습 데움' 중(습도가 최대를 넘어 문턱을 올림). 예전 api 에는 없다
+  // 2026-12-08 api 0.9.30~ 히터만: PWM 계단 값(HEATER_PWM=0 이어도 보여 주기만)
+  pwm?: boolean;
+  duty?: number | null; // 원하는 duty %
+  sp?: number | null; // 기준 온도 ℃
+  sp_mode?: 'base' | 'dry' | 'target' | null;
+  energy_s?: number | null; // 지난 60분 Σ duty × 초
+  d10?: number | null; // 10분 온도 변화 ℃
+  dir?: 'off' | 'down' | 'hold' | 'up' | null; // 이번 판정 방향
+  report_mismatch?: { sent: number; reported: number } | null;
+  // api 0.9.33~ 센서 셋 최고 온도 · 한 자리 상한(HEATER_SPOT_CAP, 0 이면 null)
+  spot_max?: number | null;
+  spot_cap?: boolean;
+  spot_cap_c?: number | null;
+}
+
+// 2026-12-08 api 0.9.23~ /auto state.laya — 마지막 판정이 본 Laya 답과 그 답을 어디에 썼는지
+export interface AutoLayaDevice {
+  answer: string;
+  confidence: number;
+  enabled: boolean; // LAYA_HEATER · LAYA_HUMID 스위치
+  used: boolean;
+  skipped?: string; // 안 쓴 까닭(범위 안 · 제습 · 3/4 선택지)
+  pwm?: boolean;
+  v6?: boolean; // 4 선택지(r6) 답
+}
+
+export interface AutoLayaSwitches {
+  heater: boolean;
+  humid: boolean;
+  heater_pwm: boolean;
+  in_range: boolean;
+  suspect_scope: boolean;
+  spot_cap: number | null;
+}
+
+export interface AutoLayaView {
+  connected: boolean;
+  reason?: string | null; // 연결 안 됨 까닭
+  t?: number;
+  age?: number;
+  revision?: string;
+  answers?: Record<string, string | null>;
+  confidence?: Record<string, number | null>;
+  suspect?: boolean;
+  low_confidence?: Record<string, number>; // 문턱 아래 → 그 항목만 규칙
+  fan_floor?: string; // 습도 하한이 Laya 답을 덮음
+  target_skip?: Record<string, string>; // 범위 안 → 목표 추종 규칙
+  heater?: AutoLayaDevice;
+  humid?: AutoLayaDevice;
+  // api 0.9.33~
+  switches?: AutoLayaSwitches;
+  in_range?: string[]; // LAYA_IN_RANGE 로 범위 안에서 쓴 항목
+  suspect_reasons?: string[] | null;
+  suspect_scope?: string;
 }
 
 // 2026-12-07 api 0.9.26 마지막 판정이 원한 출력 · 그 판정이 읽은 값(장치 보고값 포함)
@@ -291,6 +345,7 @@ export interface AutoReadings {
   pump?: boolean | null;
   heater?: number | null;
   humid?: boolean | null;
+  temp_spot_max?: number | null; // api 0.9.33~ 센서 셋(temp_1~3) 최고
 }
 
 // 2026-12-07 api 0.9.26 GET /cubes/{sn}/auto/log — 서버 메모리 고리 버퍼(서버를 다시 시작하면 since 부터)
@@ -334,7 +389,7 @@ export interface AutoState {
   humid?: AutoDeviceView | null;
   desired?: AutoDesired | null; // api 0.9.26~
   readings?: AutoReadings | null; // api 0.9.26~
-  laya?: { connected: boolean; reason?: string | null; revision?: string; age?: number; suspect?: boolean } | null;
+  laya?: AutoLayaView | null;
 }
 
 export interface AutoView {

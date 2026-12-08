@@ -575,3 +575,20 @@ GPU 서버용 — 10000 의 gpu-relay(`/report/`, Basic 인증 `report`)를 거�
 - `/auto` 의 `state.heater` 에 `pwm` · `duty` · `sp` · `sp_mode`(base · dry · target) · `energy_s` · `d10` · `dir` · `report_mismatch`. `HEATER_PWM=0` 에서도 보여 주기만(판단 · 송신은 0.9.29 그대로).
 - 시험 `tests/test_autoctl_pwm.py` 29개(사례 28 줄 — 함수와 evaluate 둘 다 · 에너지 한도 · 칸 간격 · 고출력 연속 · 상한 이력 · 최소 유지 · 안전 끔 · 펌웨어 끔 쉼 · Laya r6/r5 · 송신 · 보고 끊김 · 0.9.29 호환). 기존 238 개는 그대로.
 - 켜기 전 확인(docs/19 §6): F1 보고 값이 duty 인지 · PWM 주기, F2 펌웨어 연속 켬 10 분 차단이 duty > 0 을 모두 켬으로 세는지. 켜기: compose 환경 변수 `HEATER_PWM=1` → api 재시작. 끄기: `HEATER_PWM=0`.
+
+## 0.9.33 (2026-12-08, 집 PC helpai-decision 세션 / Opus 5.5) — Laya r6 판단 동기화 (스위치 모두 기본 꺼짐)
+
+- 사용자: "r6 판단에 근거한 제어를 서버와 프론트에서 확인하고 작동하도록" → "1+2단계로 진행". 근거 helpai-decision `reports/2026-12-07_r6/control/2026-12-08_운영평가.md`(P2 · P3 · P5) · docs/20.
+- 스위치(모두 **기본 꺼짐 = 0.9.32 와 같음**, compose 환경 변수 → api 재시작):
+
+| 스위치 | 기본 | 켜면 |
+|---|---|---|
+| `LAYA_IN_RANGE` | 0 | 범위 안에서도 배기팬 · LED · 가습에 Laya 답(확신 문턱을 넘을 때만 — 아래면 목표 추종 규칙). 쓴 항목은 `laya.in_range`. 가습은 `LAYA_HUMID=1` 도 있어야 함. 배기팬 습도 하한(0.9.29)은 그대로 먼저 |
+| `LAYA_SUSPECT_SCOPE` | 0 | Laya '데이터 이상'의 까닭(수집기 `baseline_reasons.data_suspect`)이 토양 · 조도 쪽뿐(`soil_sensor` · `missing_lux` · `no_rise_after_watering` · `led_high_lux_low`)이면 히터 · 가습을 끄지 않음(`laya.suspect_scope`). 배기팬 · LED 출력 유지는 그대로. 까닭이 없거나 온습도 쪽이 하나라도 있으면 0.9.23 처럼 끔 |
+| `HEATER_SPOT_CAP` | 0(끔) | ℃. 센서 셋(`temp_1` · `temp_2` · `temp_3`) 최고가 이 이상이면 히터 끔(켬 · 끔과 PWM 둘 다, 출처 `limit`), 상한 − `HEATER_SPOT_RESUME_BELOW`(1 ℃) 아래로 내려와야 다시. 운영 권장 28 |
+
+- 늘 켜짐(보여 주기 · 알림만): `LAYA_HEATER=1` · `HEATER_PWM=0` 인데 히터 답이 4 선택지(r6)면 켬 · 끔 판단에 쓸 수 없음(up ≠ on) — `laya.heater.skipped` · `v6`, 스위치가 켜져 있으면 알림 "HEATER_PWM=1 을 먼저 켜야 함".
+- `app/laya.py`: 기록의 `baseline_reasons.data_suspect` 를 까닭 코드 목록(`suspect_reasons`)으로 함께 읽음.
+- `/auto`: `laya.switches`(heater · humid · heater_pwm · in_range · suspect_scope · spot_cap), 데이터 이상이면 `laya.suspect_reasons`, `readings.temp_spot_max`, `heater.spot_max` · `spot_cap` · `spot_cap_c`. `/auto/status` 에 `switches`.
+- 시험 `tests/test_autoctl_laya_sync.py` 22개. `tests/__init__.py` 가 새 스위치와 `LAYA_HEATER` · `LAYA_HUMID` 를 0 으로 시작. 전체 291개 통과.
+- 켜는 순서(helpai-decision docs/11 E11): E9-A3(히터 PWM 실기 확인) → `HEATER_PWM=1` → `LAYA_HEATER=1` → `HEATER_SPOT_CAP=28` · `LAYA_SUSPECT_SCOPE=1` → `LAYA_IN_RANGE=1`, 하루씩.

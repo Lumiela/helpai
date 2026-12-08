@@ -86,6 +86,18 @@ Laya 제어 (2026-12-01 사용자 지시·판정, app/laya.py)
   · 보고 duty 가 보낸 duty 와 둘 다 > 0 인데 다르면(펌웨어 보고 방식 — docs/19 F1) 같은 값을 칸 사이 간격마다 한 번만 다시 보냄.
   · /auto heater 에 duty · sp · sp_mode · energy_s · d10 · pwm · dir (HEATER_PWM=0 에서도 보여 주기만).
 
+Laya r6 판단 동기화 (0.9.33, helpai-decision docs/20 · reports/2026-12-07_r6/control/2026-12-08_운영평가, 스위치 모두 기본 꺼 둠)
+  · LAYA_IN_RANGE=1 → 범위 안에서도 배기팬 · LED · 가습에 Laya 답(확신 문턱을 넘을 때만, 아래면 목표 추종 규칙 그대로).
+    0 이면 0.9.27 처럼 범위 안은 목표 추종 규칙(laya.target_skip). 쓰면 laya.in_range 에 항목을 남김.
+  · LAYA_SUSPECT_SCOPE=1 → Laya '데이터 이상'의 까닭(수집기 baseline_reasons.data_suspect)이 토양 · 조도 쪽뿐
+    (soil_sensor · missing_lux · no_rise_after_watering · led_high_lux_low)이면 히터 · 가습을 끄지 않는다(배기팬 · LED 유지는
+    그대로). 까닭이 없거나 온습도 쪽이 하나라도 있으면 0.9.23 처럼 끔. 12-08 20:42 토양 까닭으로 히터가 꺼진 일(P3).
+  · HEATER_SPOT_CAP(℃, 기본 0 = 끔) → 센서 셋(temp_1 · temp_2 · temp_3) 가운데 가장 높은 값이 이 이상이면 히터 끔(출처 limit),
+    상한 − HEATER_SPOT_RESUME_BELOW(1 ℃) 아래로 내려와야 다시. 평균은 범위 안인데 히터 바람 쪽 한 자리만 28 ℃ 를 넘는 일(P2).
+    꺼 둬도 /auto readings.temp_spot_max · heater.spot_max 로 보여 줌.
+  · LAYA_HEATER=1 · HEATER_PWM=0 인데 답이 4 선택지(r6)면 켬 · 끔 판단에 쓸 수 없다(up ≠ on) — 알림 한 줄과
+    laya.heater.skipped. r6 히터 답은 HEATER_PWM=1 을 먼저 켠 뒤에만 쓰인다.
+
 자동 제어 기록 (0.9.26, 대시보드 개발자 메뉴 '자동 제어 기록')
   · 큐브마다 최근 AUTO_LOG_KEEP(기본 200)건을 메모리 고리 버퍼에: 보낸 명령(시각 · 보낸 값 sent · 출처 source ·
     규칙 문장 rules · 그때 읽은 값 readings · 결과 result)과 사건(켬 · 끔 · 사람 조작으로 꺼짐 · 일시 정지 · 재개 ·
@@ -193,6 +205,14 @@ HEATER_D10_S = 600.0               # 예측 창 10 분
 HEATER_D10_TOL_S = 120.0           # 10 분 전 기록을 찾는 허용 오차
 HEATER_DIRS = ("off", "down", "hold", "up")
 DOOR_FIELD = "door_open"           # 텔레메트리의 문 열림 칸(수집기 DEVICE_FIELDS 와 같은 이름)
+# 0.9.33 r6 판단 동기화 — 모두 기본 꺼 둠(꺼 두면 0.9.32 와 같음)
+LAYA_IN_RANGE = os.environ.get("LAYA_IN_RANGE", "0").strip() == "1"            # 범위 안에서도 배기팬 · LED · 가습에 Laya 답
+LAYA_SUSPECT_SCOPE = os.environ.get("LAYA_SUSPECT_SCOPE", "0").strip() == "1"  # 데이터 이상 까닭이 토양 · 조도뿐이면 히터 · 가습 이어서
+HEATER_SPOT_CAP = _env_f("HEATER_SPOT_CAP", 0.0)                   # ℃, 0 = 끔. 센서 셋 최고가 이 이상이면 히터 끔
+HEATER_SPOT_RESUME_BELOW = _env_f("HEATER_SPOT_RESUME_BELOW", 1.0)  # 상한 − 이 값 아래로 내려와야 다시
+SPOT_FIELDS = ("temp_1", "temp_2", "temp_3")
+# 수집기 labeler.suspect_reasons 의 까닭 가운데 온습도와 상관없는 것(이것뿐이면 히터 · 가습은 이어서, LAYA_SUSPECT_SCOPE=1)
+NON_CLIMATE_SUSPECT = frozenset(("soil_sensor", "missing_lux", "no_rise_after_watering", "led_high_lux_low"))
 
 
 def pwm_energy_cap() -> int:
@@ -311,11 +331,17 @@ def _conf(ans: Optional[dict], q: str) -> float:
     return float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else 0.0
 
 
+def laya_switches() -> dict:
+    """0.9.33 Laya 답을 어디에 쓰는지(스위치) — /auto laya.switches · /auto/status 로 보여 줌."""
+    return {"heater": laya.HEATER_ENABLED, "humid": laya.HUMID_ENABLED, "heater_pwm": HEATER_PWM,
+            "in_range": LAYA_IN_RANGE, "suspect_scope": LAYA_SUSPECT_SCOPE, "spot_cap": HEATER_SPOT_CAP or None}
+
+
 def _laya_summary(ans: Optional[dict], why: Optional[str], suspect: bool) -> dict:
     if ans is None:
-        return {"connected": False, "reason": why}
+        return {"connected": False, "reason": why, "switches": laya_switches()}
     return {"connected": True, "t": ans["t"], "age": ans["age"], "revision": ans["revision"],
-            "answers": ans["top"], "confidence": ans["confidence"], "suspect": suspect}
+            "answers": ans["top"], "confidence": ans["confidence"], "suspect": suspect, "switches": laya_switches()}
 
 
 def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], values_age: Optional[float],
@@ -373,6 +399,16 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
             out["laya"]["low_confidence"] = low       # 이 항목들은 규칙으로 판단
     if suspect:
         out["rules"].append("Laya: 데이터 이상(확신 %.2f) — 출력 유지" % _conf(lay, "data_suspect"))
+    # 0.9.33 히터 · 가습을 끄는 데이터 이상 = 까닭이 온습도 쪽이거나 모를 때(LAYA_SUSPECT_SCOPE=1). 0 이면 suspect 그대로
+    climate_suspect = suspect
+    if suspect:
+        reasons = lay.get("suspect_reasons")
+        out["laya"]["suspect_reasons"] = reasons
+        if LAYA_SUSPECT_SCOPE and not suspect_hits_climate(reasons):
+            climate_suspect = False
+            out["laya"]["suspect_scope"] = "까닭이 토양 · 조도뿐 — 히터 · 가습은 이어서"
+    spot = spot_max(values)
+    out["readings"]["temp_spot_max"] = spot
 
     # ── 배기팬 ──
     if st["fan_idx"] is None:
@@ -396,7 +432,11 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
         # 0.9.27 목표 추종: 온도 · 습도가 모두 범위 안이면 켠 항목의 목표로 규칙이 판단(Laya 는 범위 끝 규칙을 배움)
         fan_tgt = (TARGET_TEMP or TARGET_HUMID) and _in(t, trng) and _in(h, hrng)
         tt_on, ht_on = fan_tgt and TARGET_TEMP, fan_tgt and TARGET_HUMID
-        use_laya = fa in FAN_ACTIONS and _conf(lay, "fan_action") >= laya.CHOICE_MIN and not fan_tgt
+        fan_ok = fa in FAN_ACTIONS and _conf(lay, "fan_action") >= laya.CHOICE_MIN
+        if fan_tgt and fan_ok and LAYA_IN_RANGE:       # 0.9.33 범위 안에서도 Laya(문턱 아래면 목표 추종 규칙)
+            fan_tgt = tt_on = ht_on = False
+            out["laya"].setdefault("in_range", []).append("fan")
+        use_laya = fan_ok and not fan_tgt
         if fan_tgt and fa in FAN_ACTIONS:
             out["laya"].setdefault("target_skip", {})["fan"] = "범위 안 — 목표 추종 규칙"
         t_down_ok = t <= tgt["temp"] if tt_on else t <= trng["max"] - TEMP_BAND
@@ -473,6 +513,10 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
         elif rep_led is not None and int(rep_led) == st["led"]:   # 앞 단계가 적용된 뒤에만
             la = (lay["top"] or {}).get("light_action") if lay is not None else None
             led_tgt = TARGET_LUX and _in(lux, lrng)        # 0.9.27 범위 안 → 조도 목표 ± 허용폭(규칙)
+            if (led_tgt and LAYA_IN_RANGE and la in LIGHT_ACTIONS
+                    and _conf(lay, "light_action") >= laya.CHOICE_MIN):   # 0.9.33 범위 안에서도 Laya
+                led_tgt = False
+                out["laya"].setdefault("in_range", []).append("led")
             if led_tgt and la in LIGHT_ACTIONS:
                 out["laya"].setdefault("target_skip", {})["led"] = "범위 안 — 목표 추종 규칙"
             if led_tgt:
@@ -550,16 +594,17 @@ def evaluate(profile: dict, values: Optional[dict], status: Optional[dict], valu
     rep_heater, rep_humid = _reported_on(values, "heater"), _reported_on(values, "humid")
     out["readings"]["heater"] = _num(values.get("heater")) if rep_heater is not None else None
     out["readings"]["humid"] = rep_humid
+    st["heater"]["spot_max"] = spot
     if AUTO_HEATER and rep_heater is not None:
         if HEATER_PWM:                                 # 0.9.30 PWM 계단(docs/19)
             out["desired"]["heater"] = _heater_pwm(st, st["heater"], _reported_duty(values), values.get(DOOR_FIELD) is True,
-                                                   t, trng, day, suspect, lay, now, out, h, hrng)
+                                                   t, trng, day, climate_suspect, lay, now, out, h, hrng)
         else:
-            on = _heater(st, st["heater"], rep_heater, t, trng, day, suspect, lay, now, out, h, hrng)
+            on = _heater(st, st["heater"], rep_heater, t, trng, day, climate_suspect, lay, now, out, h, hrng)
             out["desired"]["heater"] = HEATER_ON_PCT if on else 0
             _heater_note(st, st["heater"], t, trng, now)   # 보여 주기만(sp · d10 · 에너지) — 판단은 0.9.29 그대로
     if AUTO_HUMID and rep_humid is not None:
-        on = _humid(st, st["humid"], rep_humid, t, h, hrng, suspect, lay, now, out)
+        on = _humid(st, st["humid"], rep_humid, t, h, hrng, climate_suspect, lay, now, out)
         out["desired"]["humid"] = on
     return out
 
@@ -724,6 +769,13 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
         lans = None
         out["laya"]["heater"]["used"] = False
         out["laya"]["heater"]["skipped"] = "범위 안 — 목표 추종 규칙"
+    if lay is not None and "heater" in out["laya"] and _laya_v6(lay):   # 0.9.33 r6 방향 답은 켬 · 끔에 못 씀
+        out["laya"]["heater"]["used"] = False
+        out["laya"]["heater"]["v6"] = True
+        out["laya"]["heater"]["skipped"] = "4 선택지(r6) 답 — HEATER_PWM=0 이라 쓰지 않음"
+        if laya.HEATER_ENABLED:
+            out["alerts"].append("LAYA_HEATER=1 이지만 HEATER_PWM=0 — r6 히터 답(올림 · 내림)은 켬 · 끔에 쓸 수 없음. "
+                                 "HEATER_PWM=1 을 먼저 켜야 함")
     if _device_off_itself(d, rep, HEATER_REST_S, now, out, "heater", "히터"):
         return False
     if t is not None and t >= HEATER_TEMP_CAP:
@@ -737,6 +789,8 @@ def _heater(st: dict, d: dict, rep: bool, t, trng: dict, day: bool, suspect: boo
     if d["cap"]:
         return _force_off(d, "온도 상한 %g ℃ (%g ℃ 아래로 내려오면 다시)" % (HEATER_TEMP_CAP, HEATER_TEMP_RESUME),
                           "limit", now, out, "heater", "히터")
+    if _spot_state(d):
+        return _force_off(d, _spot_why(d), "limit", now, out, "heater", "히터")
     if not day and not HEATER_NIGHT:
         return _force_off(d, "야간 가동 꺼 둠(HEATER_NIGHT=0)", "limit", now, out, "heater", "히터")
     if d["want"] and d["on_at"] is not None and now - d["on_at"] >= HEATER_RUN_MAX_S:
@@ -788,7 +842,9 @@ def _humid(st: dict, d: dict, rep: bool, t, h, hrng: dict, suspect: bool, lay, n
     out["source"]["humid"] = "rules"
     lans, lconf = _device_laya(lay, "humidifier_action", laya.HUMID_ENABLED, out, "humid")
     d["limit"] = None
-    if TARGET_HUMID and lans is not None and _in(h, hrng):   # 0.9.27 범위 안 → 목표 추종 규칙
+    if TARGET_HUMID and lans is not None and _in(h, hrng) and LAYA_IN_RANGE:   # 0.9.33 범위 안에서도 Laya
+        out["laya"].setdefault("in_range", []).append("humid")
+    elif TARGET_HUMID and lans is not None and _in(h, hrng):   # 0.9.27 범위 안 → 목표 추종 규칙
         lans = None
         out["laya"]["humid"]["used"] = False
         out["laya"]["humid"]["skipped"] = "범위 안 — 목표 추종 규칙"
@@ -1022,6 +1078,8 @@ def _heater_pwm(st: dict, d: dict, rep: Optional[int], door: bool, t, trng: dict
         safety = ("Laya 데이터 이상", "limit")
     elif d["cap"]:
         safety = ("온도 상한 %g ℃ (%g ℃ 아래로 내려오면 다시)" % (HEATER_TEMP_CAP, HEATER_TEMP_RESUME), "limit")
+    elif _spot_state(d):
+        safety = (_spot_why(d), "limit")
     elif not day and not HEATER_NIGHT:
         safety = ("야간 가동 꺼 둠(HEATER_NIGHT=0)", "limit")
     if safety:
@@ -1082,12 +1140,44 @@ def _heater_pwm(st: dict, d: dict, rep: Optional[int], door: bool, t, trng: dict
     return done(int(d["duty"]))
 
 
+def spot_max(values: Optional[dict]):
+    """센서 셋(temp_1 · temp_2 · temp_3) 가운데 가장 높은 값(불가능한 값 · 없음은 뺌). 하나도 없으면 None."""
+    xs = [_num((values or {}).get(k)) for k in SPOT_FIELDS]
+    xs = [x for x in xs if x is not None and TEMP_IMPOSSIBLE[0] < x < TEMP_IMPOSSIBLE[1]]
+    return max(xs) if xs else None
+
+
+def suspect_hits_climate(reasons) -> bool:
+    """데이터 이상 까닭이 온습도 쪽인가. 까닭을 모르면(없음 · 빈 목록) 그렇다고 본다(0.9.23 처럼 끔)."""
+    if not reasons:
+        return True
+    return any(r not in NON_CLIMATE_SUSPECT for r in reasons)
+
+
+def _spot_state(d: dict) -> bool:
+    """0.9.33 한 자리 상한 상태. 센서 셋 최고 ≥ HEATER_SPOT_CAP → 들어감, < 상한 − 1 ℃ → 나옴. 끔 · 값 없음 → 아님."""
+    s = d.get("spot_max")
+    if HEATER_SPOT_CAP <= 0 or s is None:
+        d["spot_cap"] = False
+    elif s >= HEATER_SPOT_CAP:
+        d["spot_cap"] = True
+    elif d.get("spot_cap") and s < HEATER_SPOT_CAP - HEATER_SPOT_RESUME_BELOW:
+        d["spot_cap"] = False
+    return bool(d.get("spot_cap"))
+
+
+def _spot_why(d: dict) -> str:
+    return "한 자리 온도 %g ℃ ≥ %g ℃ (센서 셋 최고, %g ℃ 아래로 내려오면 다시)" % (
+        d.get("spot_max"), HEATER_SPOT_CAP, HEATER_SPOT_CAP - HEATER_SPOT_RESUME_BELOW)
+
+
 def heater_view(d: dict, now: float) -> dict:
     """0.9.30 /auto heater 에 더하는 값."""
     duty = d.get("duty") if HEATER_PWM else (None if d["want"] is None else (HEATER_ON_PCT if d["want"] else 0))
     return {"pwm": HEATER_PWM, "duty": duty, "sp": d.get("sp"), "sp_mode": d.get("sp_mode"),
             "energy_s": d.get("energy_s"), "d10": d.get("d10"), "dir": d.get("dir"),
-            "report_mismatch": d.get("report_mismatch")}
+            "report_mismatch": d.get("report_mismatch"), "spot_max": d.get("spot_max"),
+            "spot_cap": bool(d.get("spot_cap")), "spot_cap_c": HEATER_SPOT_CAP or None}
 
 
 def device_view(d: dict, now: float) -> dict:
@@ -1392,4 +1482,5 @@ async def run():
 
 
 def status():
-    return {"interval_s": INTERVAL_S, "cubes": len(_states), **stats, "crops": crops.status(), "laya": laya.status()}
+    return {"interval_s": INTERVAL_S, "cubes": len(_states), **stats, "crops": crops.status(), "laya": laya.status(),
+            "switches": laya_switches()}
