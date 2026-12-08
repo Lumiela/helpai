@@ -54,3 +54,54 @@
 - p95 1.54 s 는 수집기 · api 시간 제한(3 s) 안이지만, r3 의 2 배라 여유가 줄었다. api 는 90 s 안의 답만 쓰므로 1 분 주기에는 문제 없다.
 - 적재 29 s (파일이 캐시에 없을 때 더 길 수 있음) — 그동안 api 는 규칙으로 판단한다.
 - r5 를 건너뛰고 r6 로 바로 바꾸면 교체가 한 번으로 줄어든다 (r6 는 r5 관문도 통과, [README](../README.md) §4).
+
+## 4. 운영 교체 — ✅ 12-08 19:18 ~ 19:19 (사용자 "r6 운영 교체 진행")
+
+r5 는 건너뛰고 r3-op17 · 판 4 → **r6 · 판 7** 로 한 번에 바꿨다.
+
+### 교체 전에 찾은 것 · 고친 것
+
+| 찾은 것 | 한 일 |
+|---|---|
+| 서버 수집기(`helpai-collector:1`, 12-04)는 서버 저장소 5d0a29c + **커밋 안 된 수정**으로 만든 이미지 — `baseline_reasons`(데이터 이상 · 식물 스트레스 이유)를 기록하고, api 0.9.19+ `alerts.py` 가 알림 본문에 쓴다. `decision_model` 수집기에는 없었다 | `labeler.stress_reasons` · 수집기 `baseline_reasons` 를 옮김(지금 `stress_of` 조건에 맞춤) + 시험 2 개 → 239 개 OK. **커밋은 아직** (사용자 승인 기다림) |
+| 수집기는 묶음 검사(판 · 질문)를 젯슨이 아니라 서버 `/data/tools/laya-models/current` 의 manifest 로 한다 → 젯슨을 먼저 바꾸면 판 4 수집기가 r6 답을 '불일치 없음' 으로 api 에 넘긴다 | manual/10 §4 순서를 바꿔 **수집기를 먼저 멈춤** → 그동안 api 는 Laya 답 없음 → 규칙 |
+| 젯슨 `laya-edge` 는 compose 가 아니라 `docker run` 으로 띄운 것 | 옛 컨테이너를 지우지 않고 `laya-edge-r3op17` 로 이름만 바꿔 둠(재시작 정책 no). 새 것은 같은 설정 + `--env-file ~/laya-edge-r6.env`(0600, 키는 파일에만) |
+
+### 순서 (KST)
+
+| 시각 | 일 |
+|---|---|
+| 19:17 | 서버: 작업 트리로 `helpai-collector:7` 빌드(`~/helpai-r6-deploy/src`), 시험 수집 1 번(임시 폴더 · 모델 없이) — 판 7, 히터 · 가습(`humid`) · 순환팬(`fan2` → on) · `baseline_reasons` 정상 |
+| 19:18:08 | 서버: 백업(`helpai-collector:1-bak-20261208-before-r6`, `edge/collector.naver.yaml.bak-20261208-before-r6`) → `docker stop collector` |
+| 19:18:20 ~ 19:18:40 | 젯슨: `laya-edge` 멈춤 → 이름 `laya-edge-r3op17` → r6 로 새 `laya-edge` |
+| 19:18:50 | 젯슨: r6 적재 9.3 s, `100.96.221.46:8000` 대기 |
+| 19:18 | 서버: `helpai-collector:7` → `:1` 태그, 새 `collector.naver.yaml`(판 7 설정 + `auth none` + `humidifier: humid` · `circulation: fan2`), `laya-models/current → 2026-12-07_r6` |
+| 19:19:02 | 서버: `docker compose -f docker-compose.naver.yml up -d --no-build --force-recreate collector` |
+| 19:19:03 | 첫 기록: 판 7 · rev `2026-12-07_r6` · mismatch `[]` · 2,904 ms(첫 호출) · 일곱 답 = 기준 판단 |
+
+빠진 수집기 기록은 1 분(19:18:36). api `/auto` 의 `laya`: connected, revision `2026-12-07_r6`, 히터 · 가습 답 포함, `paused` 없음.
+
+### 교체 뒤 운영 설정
+
+| 대상 | 값 |
+|---|---|
+| 젯슨 `laya-edge` | `LAYA_MODEL_DIR=/data/laya/models/2026-12-07_r6` · `LAYA_ORT_OPT=off` · `cuda,cpu` · 재시작 always |
+| 서버 수집기 | 이미지 `helpai-collector:1` (= `:7`, 판 7 · 질문 판 6), 설정 `edge/collector.naver.yaml` (`device_fields` heater · humid · door_open · fan2) |
+| 서버 묶음 정보 | `/data/tools/laya-models/current → 2026-12-07_r6` (calibration.yaml · manifest.json) |
+| api | 바꾸지 않음. `LAYA_HEATER` · `LAYA_HUMID` · `HEATER_PWM` 모두 0 — r6 의 히터 · 가습 답은 기록만, 제어는 규칙. 팬 · LED · 급수는 지금처럼 범위 밖일 때 Laya 답 |
+
+### 되돌리기 (몇 분)
+
+| 대상 | 방법 |
+|---|---|
+| 서버 수집기 | `docker stop collector` → `cd ~/helpai-decision/edge && cp collector.naver.yaml.bak-20261208-before-r6 collector.naver.yaml && docker tag helpai-collector:1-bak-20261208-before-r6 helpai-collector:1 && ln -sfn 2026-11-30_r3-op17 /data/tools/laya-models/current` |
+| 젯슨 | `docker stop laya-edge && docker rm laya-edge && docker rename laya-edge-r3op17 laya-edge && docker update --restart=always laya-edge && docker start laya-edge` |
+| 서버 수집기 다시 켬 | `docker compose -f docker-compose.naver.yml up -d --no-build --force-recreate collector` |
+
+### 확인한 것 / 못 한 것
+
+| 확인한 것 | 못 한 것 |
+|---|---|
+| 판 7 · r6 · 불일치 없음 · 일곱 답, api 가 r6 답을 읽음 | 하루 이상 운영(지연 분포 · Laya 답이 쓰인 명령 · plug-agent 자동 끄기) — `scripts/laya_ctl_report.py` 로 내일 정리 |
+| 순환팬 `fan2` 가 입력으로 들어감 (`circulation: on`) | 순환팬 켠 지 몇 분인지 — 125 분 이력 창보다 오래 켜져 있어 지금은 '모름' |
+| 알림 근거(`baseline_reasons`) 그대로 기록 | 옮긴 수집기 코드 커밋 · 서버 저장소 정리(서버 `~/helpai-decision` 은 5d0a29c + 수정 그대로) |
