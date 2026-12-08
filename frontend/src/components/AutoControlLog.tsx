@@ -180,8 +180,10 @@ export const AutoControlLog: React.FC<{ cubes: string[] }> = ({ cubes }) => {
       {!cube && <p className="text-sm text-ink-muted">큐브가 없습니다.</p>}
       {err && <p className="text-sm text-danger">상태 불러오기 실패: {err}</p>}
 
+      {/* 2026-12-09 사용자: 상태 상자를 위(상태 · 규칙 · 장치 · 가열)와 Laya 판단 두 상자로 나눠 쪽 넘김에서 1쪽 · 2쪽에 따로,
+          서버 기록 · 이전 이력은 3쪽부터(desk.css .al-box · .al-logs) */}
       {view && (
-        <div className="rounded-md border border-line p-4 space-y-3" aria-live="polite">
+        <div className="al-box rounded-md border border-line p-4 space-y-3" aria-live="polite">
           <div className="flex items-center gap-2 flex-wrap text-sm">
             <span className={MODE_BADGE[mode.mode]}>{mode.text}</span>
             {late && <span className="badge badge-danger">판정이 {agoText(st?.last_eval, now)} 이후 없음</span>}
@@ -233,50 +235,50 @@ export const AutoControlLog: React.FC<{ cubes: string[] }> = ({ cubes }) => {
               <span className="text-ink-muted">{TERMS.heat} 세부 </span>{heat.join(' · ')}
             </div>
           )}
+        </div>
+      )}
 
-          {st && (
-            <div className="text-sm space-y-2" aria-labelledby="autolog-laya">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span id="autolog-laya" className="font-semibold">Laya 판단</span>
-                <span className="text-ink-muted">{layaHeadText(laya)}</span>
-              </div>
-              {switches.length > 0 && (
-                <div className="flex items-center gap-1 flex-wrap text-xs">
-                  <span className="text-ink-muted">서버 스위치</span>
-                  {switches.map((w) => (
-                    <span key={w.name} className={w.on ? 'badge badge-info' : 'badge'} title={w.name}>
-                      {w.text} {w.on ? '켬' : '꺼짐'}
-                    </span>
+      {view && st && (
+        <div className="al-box rounded-md border border-line p-4 text-sm space-y-2" aria-labelledby="autolog-laya">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span id="autolog-laya" className="font-semibold">Laya 판단</span>
+            <span className="text-ink-muted">{layaHeadText(laya)}</span>
+          </div>
+          {switches.length > 0 && (
+            <div className="flex items-center gap-1 flex-wrap text-xs">
+              <span className="text-ink-muted">서버 스위치</span>
+              {switches.map((w) => (
+                <span key={w.name} className={w.on ? 'badge badge-info' : 'badge'} title={w.name}>
+                  {w.text} {w.on ? '켬' : '꺼짐'}
+                </span>
+              ))}
+            </div>
+          )}
+          {lrows.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-ink-muted text-left"><th className="pr-3">질문</th><th className="pr-3">답</th><th className="pr-3">확신</th><th className="pr-3">제어</th><th>까닭</th></tr>
+                </thead>
+                <tbody>
+                  {lrows.map((r) => (
+                    <tr key={r.key} className="border-t border-line">
+                      <td className="pr-3 py-1 font-semibold whitespace-nowrap">{r.name}</td>
+                      <td className="pr-3 py-1 whitespace-nowrap">{r.answer}</td>
+                      <td className="pr-3 py-1 whitespace-nowrap">{r.confidence == null ? '—' : r.confidence.toFixed(2)}</td>
+                      <td className="pr-3 py-1 whitespace-nowrap"><span className={USE_BADGE[r.use].cls}>{USE_BADGE[r.use].text}</span></td>
+                      <td className="py-1">{r.why}</td>
+                    </tr>
                   ))}
-                </div>
-              )}
-              {lrows.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-ink-muted text-left"><th className="pr-3">질문</th><th className="pr-3">답</th><th className="pr-3">확신</th><th className="pr-3">제어</th><th>까닭</th></tr>
-                    </thead>
-                    <tbody>
-                      {lrows.map((r) => (
-                        <tr key={r.key} className="border-t border-line">
-                          <td className="pr-3 py-1 font-semibold whitespace-nowrap">{r.name}</td>
-                          <td className="pr-3 py-1 whitespace-nowrap">{r.answer}</td>
-                          <td className="pr-3 py-1 whitespace-nowrap">{r.confidence == null ? '—' : r.confidence.toFixed(2)}</td>
-                          <td className="pr-3 py-1 whitespace-nowrap"><span className={USE_BADGE[r.use].cls}>{USE_BADGE[r.use].text}</span></td>
-                          <td className="py-1">{r.why}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <p className="text-xs text-ink-muted mt-1">마지막 판정이 본 답. '씀' = 그 판정에서 Laya 답으로 정함, '안 씀' = 규칙 · 한도가 정함.</p>
-                </div>
-              )}
+                </tbody>
+              </table>
+              <p className="text-xs text-ink-muted mt-1">마지막 판정이 본 답. '씀' = 그 판정에서 Laya 답으로 정함, '안 씀' = 규칙 · 한도가 정함.</p>
             </div>
           )}
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="al-logs space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="seg" role="group" aria-label="기록 종류">
             <button type="button" aria-pressed={tab === 'server'} onClick={() => setTab('server')}>서버 기록</button>

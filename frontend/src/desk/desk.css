@@ -1189,6 +1189,11 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 /* 같은 날: 표 칸의 최소 폭(min-w-[13rem] 등) 합이 쪽 폭보다 크면(1024 × 768 의 자동 돌보기 명령 표) 오른쪽 칸이 쪽 밖으로 나가 잘렸다.
    쪽 넘김에서는 표 자체처럼 칸 최소 폭도 풀어 쪽 폭 안에서 줄바꿈한다 */
 .pg-view :is(th, td)[class*="min-w-"] { min-width: 0 !important; }
+/* 2026-12-09 사용자: 자동 돌보기 기록 — 1쪽 상태 상자(상태 · 규칙 · 장치 · 가열), 2쪽 Laya 판단, 3쪽부터 서버 기록 · 이전 이력.
+   상자가 앞에 있을 때만 새 쪽에서 시작(상태를 못 받은 때는 기록이 1쪽부터). 새 쪽 첫머리의 위 여백(space-y)은 뺀다 */
+.pg-view .al-box ~ :is(.al-box, .al-logs) { break-before: column; margin-top: 0 !important; }
+/* 내용이 쪽 끝에 딱 맞으면 바깥 틀(.dk-page-inner)의 아래 여백 10 ~ 12px 만 다음 쪽으로 넘어가 빈 쪽이 하나 더 생겼다 — 쪽 넘김에서는 뺀다 */
+.pg-view > .dk-page-inner { padding-bottom: 0; }
 .pg-view :is(h1, h2, h3, thead) { break-after: avoid; }
 /* 가로 스크롤 상자는 다단에서 한 덩어리(잘림)가 되므로 풀고, 표는 쪽 폭에 맞춰 줄바꿈 */
 .pg-view .overflow-x-auto { overflow: visible; }
