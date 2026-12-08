@@ -1,0 +1,3 @@
+ONNX /data/laya/models/2026-12-07_r6 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+  200 건
+예측 200 건 (실패 0) · 지연 중앙 1393 ms · p95 1544 ms
