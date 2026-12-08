@@ -12,6 +12,9 @@ import './desk.css';
 // 기능 페이지(장치 연결 · 알림 이력 · 프리셋 · 개발자용) 틀 (2026-11-29 사용자 결정: 옛 디자인을 빼고 웹 대시보드와 같은 틀로).
 // 위쪽 줄과 왼쪽 아이콘은 대시보드(DeskDashboard)와 같은 모양 · 같은 class 를 쓴다. 안쪽 옛 화면은 .dk-page 아래 CSS 로 새 디자인에 맞춘다.
 
+// 가로 쪽 넘김을 쓰지 않고 세로로 굴리는 화면(2026-12-09 사용자: 알림 이력은 예전 세로 스크롤로)
+const UNPAGED_TABS: ReadonlySet<TabId> = new Set<TabId>(['logs']);
+
 export interface DeskPageFrameProps {
   activeTab: TabId;
   homeHref: string;
@@ -66,7 +69,8 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
             canSignOut={p.canSignOut} onSignOut={p.onSignOut} mobileTabs />
           {/* 2026-12-08 사용자: 세로 스크롤 대신 가로 쪽 넘김(768px 이상, Pager) */}
           {/* key: 다른 페이지로 옮기면 1쪽부터(같은 틀이 다시 쓰여 앞 페이지의 쪽 번호가 남던 것) */}
-          <Pager key={p.activeTab} as="main" className="dk-page" keys label="화면">{p.children}</Pager>
+          {/* 2026-12-09 사용자: 알림 이력(logs)만 예전처럼 세로 스크롤 — 쪽 넘김을 끄면 Pager 는 평범한 <main class="dk-page">(overflow-y: auto) */}
+          <Pager key={p.activeTab} as="main" className="dk-page" keys label="화면" enabled={UNPAGED_TABS.has(p.activeTab) ? false : undefined}>{p.children}</Pager>
         </div>
       </div>
     </div>
