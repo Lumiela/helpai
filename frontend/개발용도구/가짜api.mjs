@@ -1173,6 +1173,50 @@ function reportSettings(c) {
 
 const publicJob = ({ result, attempts, ...job }) => job;
 
+// ══════════════════════════════════════════════ 작물 분석(매일 21시 사진 분석) 흉내 (2026-12-08, 사용자 "가짜 api에 흉내")
+// 진짜 api GET …/lab/daily(0.9.32)와 같은 모양 — 생육 리포트의 작물 분석 카드 · 요약 문장이 쓴다.
+// 기간 안의 매일 21:00(한국 시간) 회차를 지어낸다. 값은 큐브 · 날짜 · 칸으로 정해지므로 같은 리포트는 늘 같은 표.
+// 식물이 있는 칸 = 칸 · 높이 설정의 식물 표(O). 병해 이름은 네이버 실제 결과에 나온 것.
+const LAB_STAGES = ['봉오리 없음', '1단계 (닫힌 봉오리)', '2단계 (피기 시작)', '3단계 (반쯤 핌)', '4단계 (만개)'];
+const LAB_DISEASES = ['흑점병', '노균병', '해충 피해'];
+const LAB_WORD = { ok: '정상', warning: '주의', critical: '위험', empty: '빈 칸' };
+const LAB_ORDER = ['ok', 'warning', 'critical'];
+const labHash = (s) => { let h = 2166136261; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
+
+function labRun(c, dayMs) { // dayMs = 그날 00:00(한국 시간)의 epoch ms
+  const day = new Date(dayMs + KST).toISOString().slice(0, 10);
+  const plants = c.cells?.plants ?? SEED_PLANTS;
+  const cells = [];
+  plants.forEach((row, r) => row.forEach((p, k) => {
+    const cell = `R${r + 1}C${k + 1}`;
+    if (p !== 'O') { cells.push({ cell, present: false, status: 'empty', status_label: LAB_WORD.empty, stage: null, leaves: {}, height_cm: null, diseases: {} }); return; }
+    const h = labHash(`${c.sn}/${day}/${cell}`);
+    const anomaly = h % 4 === 0 ? 1 + ((h >>> 3) % 3) : 0;
+    const unknown = (h >>> 5) % 4 === 0 ? 1 : 0;
+    const st = anomaly >= 3 ? 'critical' : anomaly || unknown ? 'warning' : 'ok';
+    cells.push({
+      cell, present: true, status: st, status_label: LAB_WORD[st], stage: LAB_STAGES[(h >>> 9) % LAB_STAGES.length],
+      leaves: { FRESH: 30 + ((h >>> 11) % 60), ANOMALY: anomaly, UNKNOWN: unknown }, height_cm: null,
+      diseases: anomaly ? { [LAB_DISEASES[(h >>> 7) % LAB_DISEASES.length]]: anomaly } : {},
+    });
+  }));
+  const overall = cells.filter((x) => x.present).reduce((w, x) => (LAB_ORDER.indexOf(x.status) > LAB_ORDER.indexOf(w) ? x.status : w), 'ok');
+  return { at: kstIso(dayMs + 21 * 3600e3 + 19e3), status: overall, status_label: LAB_WORD[overall], cells };
+}
+
+function labDaily(c, url) {
+  const s = Date.parse(url.searchParams.get('start') ?? ''), e = Date.parse(url.searchParams.get('end') ?? '');
+  if (!Number.isFinite(s) || !Number.isFinite(e)) return status({ detail: 'start · end 는 ISO 시각' }, 400);
+  if (!(e > s)) return status({ detail: '기간이 맞지 않음(끝 > 시작)' }, 400);
+  if (e - s > 31 * 86400e3) return status({ detail: '기간은 31일까지' }, 400);
+  const runs = [];
+  for (let d = Math.floor((s + KST) / 86400e3) * 86400e3 - KST; d < e; d += 86400e3) {
+    const at = d + 21 * 3600e3 + 19e3;
+    if (at >= s && at < e && at <= Date.now()) runs.push(labRun(c, d));
+  }
+  return { cube: c.sn, runs };
+}
+
 // ══════════════════════════════════════════════ 이력
 const HISTORY_FIELDS = Object.keys(sample({ w: { mode: 'ok', modeLog: [{ at: 0, mode: 'ok', from: SHIFT.ok }] }, crop_id: 'rose', outputs: {}, smooth: {}, cal: { air: 20710, water: 11057 }, pumpBoost: 0 }, Date.now()));
 
@@ -1792,6 +1836,7 @@ const INSTANCE = [
     c.intervalDays = days;
     return reportSettings(c);
   })],
+  ['GET', /^\/cubes\/([^/]+)\/lab\/daily$/, withCube((c, ctx) => labDaily(c, ctx.url))], // 2026-12-08 작물 분석 흉내
   ['GET', /^\/cubes\/([^/]+)\/reports$/, withCube((c, ctx) => {
     const limit = clamp(Number(ctx.url.searchParams.get('limit') ?? 50) || 50, 1, 200);
     const list = [...c.reports].sort((a, b) => b.created_at.localeCompare(a.created_at));
