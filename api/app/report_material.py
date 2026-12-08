@@ -242,6 +242,7 @@ def images_csv(images: List[dict]) -> str:
 # ──────────────────────────────────────────────── 작물 분석 파이프라인 결과 (2026-12-04)
 # 사용자 "리포트에도 이미지 처리 결과가 반영되도록" → 작물 분석 파이프라인 결과(매일 21시 정기 촬영, croplab.report_runs).
 # 칸(트레이 구멍)마다 한 줄. 빈 칸은 뺀다. 잎 수는 두 카메라에서 칸 안에 든 잎을 합친 것.
+# 2026-12-07 사용자 "병해 이름 넣기" → diseases 칸(이상 잎의 병해 이름별 잎 수, 형식 "이대로" 승인).
 
 CROP_DESC = "\n".join([
     "time: 분석한 사진 시각(정기 촬영)",
@@ -249,12 +250,23 @@ CROP_DESC = "\n".join([
     "cell: 트레이 칸(R행C열)",
     "stage: 생장 단계(봉오리 없음 · 1단계 닫힌 봉오리 ~ 4단계 만개)",
     "fresh / anomaly / unknown: 그 칸의 정상 잎 · 병해 · 이상 의심 잎 · 판단 보류 잎 수",
+    "diseases: 이상 잎의 병해 이름별 잎 수(이름=수, 없으면 -)",
     "status: 그 칸 판정(정상 · 주의 · 위험)",
 ])
 
 
+def _disease_text(d) -> str:
+    """{"노균병": 4, "흑점병": 1} → "노균병=4 흑점병=1"(많은 것 먼저). 2026-12-07 사용자 "병해 이름 넣기"."""
+    if not isinstance(d, dict):
+        return EMPTY
+    items = [(str(k), v) for k, v in d.items() if isinstance(v, int) and not isinstance(v, bool) and v > 0]
+    if not items:
+        return EMPTY
+    return " ".join("%s=%d" % kv_ for kv_ in sorted(items, key=lambda kv_: (-kv_[1], kv_[0])))
+
+
 def crop_runs_csv(runs: List[dict]) -> str:
-    out = [["time", "overall", "cell", "stage", "fresh", "anomaly", "unknown", "status"]]
+    out = [["time", "overall", "cell", "stage", "fresh", "anomaly", "unknown", "diseases", "status"]]
     word = {"ok": "정상", "warning": "주의", "critical": "위험"}
     for r in runs:
         overall = word.get(r.get("status"), r.get("status") or EMPTY)
@@ -264,7 +276,7 @@ def crop_runs_csv(runs: List[dict]) -> str:
             lv = c.get("leaves") or {}
             out.append([tlabel(r["at"]), overall, str(c.get("cell") or EMPTY), str(c.get("stage") or EMPTY),
                         str(lv.get("FRESH", 0)), str(lv.get("ANOMALY", 0)), str(lv.get("UNKNOWN", 0)),
-                        str(c.get("status_label") or c.get("status") or EMPTY)])
+                        _disease_text(c.get("diseases")), str(c.get("status_label") or c.get("status") or EMPTY)])
     return _rows(out)
 
 
