@@ -1,7 +1,7 @@
 # 학습 6회차 `2026-12-07_r6` — 목표 추종 · 히터 PWM 방향 (질문 판 6 · FEATURE_VERSION 7)
 
 작성 2026-12-08 (집 PC). 계획은 [docs/18](../../docs/18_r6_목표추종_학습계획.md), 히터 PWM 사양은 [docs/19](../../docs/19_히터_PWM_공통사양.md), 할 일 목록은 [docs/11](../../docs/11_작업_체크리스트.md) E9-B1 ~ B4, 기반 회차는 [r5](../2026-12-04_r5/README.md).
-**지금 상태: 학습 ✅ · ONNX fp32 → FP16 ✅ · opset 17 · IR 9 + onnxruntime 1.16.1 적재(집 PC) ✅ · 예측 · 보정 · 평가 ✅ · 실데이터 B · C ✅ · 고장 주입 ✅ · r4 · r5 · r6 관문 점검 ✅ · 묶음 ✅ `bundles/2026-12-07_r6.tar` · 젯슨 실측 ✅ (12-08, [jetson/](jetson/README.md) — p95 1.54 s · 일치 1.000 · 여유 2.8 GB) · 운영 교체 ❌ (담당자).**
+**지금 상태: 학습 ✅ · ONNX fp32 → FP16 ✅ · opset 17 · IR 9 + onnxruntime 1.16.1 적재(집 PC) ✅ · 예측 · 보정 · 평가 ✅ · 실데이터 B · C ✅ · 고장 주입 ✅ · r4 · r5 · r6 관문 점검 ✅ · 묶음 ✅ `bundles/2026-12-07_r6.tar` · 젯슨 실측 ✅ (12-08, [jetson/](jetson/README.md) — p95 1.54 s · 일치 1.000 · 여유 2.8 GB) · 운영 교체 ✅ (12-08 19:18 ~ 19:19, 이 저장소 세션 — [jetson/](jetson/README.md) §4).**
 **판정: 집 PC 관문 모두 통과.** 교사는 api 0.9.29 autoctl(목표 추종 · 제습 데움 · 습도 하한) + docs/19 §2 히터 방향(off · down · hold · up).
 
 ## 1. r5 와 달라진 것

@@ -27,8 +27,8 @@ git log --oneline -10
 - `scripts/pipeline.sh` 집 PC 학습 전 과정 · `scripts/jetson_check_kit.py` 젯슨 실측 꾸러미 · `scripts/jetson_quicktest.sh` 젯슨 실측 한 번에(manual/07)
 - `scripts/export_r4.py` 서버 InfluxDB 를 SSH 로 읽기만 해서 r4 실데이터 CSV(조도계 오류값 분리) · `scripts/r4_probe.py` r4 관문 점검(범위 6 가지·센서 고장·극단값·실제 조도 튐·12-03 고장 실례·제어 뒤 결과 지표 `helpai_decide/outcome.py`)
 - `scripts/laya_ctl_report.py` 수집기 기록으로 서버 Laya 자율제어(api 0.9.13+) 정리 — 명령 출처·Laya 답 없음·팬 왕복·plug-agent 차단 직전(data_suspect 연속) · 결과 `reports/<rev>/control/` · `scripts/laya_ops_report.py` 여러 날 시간대별 운영 정리(범위 밖 시간·plug 전력량·그림 `--fig`)
-- `server_patches/` 서버 담당에게 넘기는 패치(사용자 결정이 있을 때만, `main` 은 고치지 않음) — `api-0.9.23_heater` 히터·가습 자동 제어, `api-0.9.25_dry` 제습 데움, `api-0.9.27_target` 범위 안 목표 추종(초안, 기본 꺼짐), `api-0.9.33_laya_sync` r6 판단 동기화 + 프론트 Laya 판단 칸(스위치 기본 꺼짐, 푸시 전)
-- `docs/00~20`(08 = 젯슨 onnxruntime 판 호환, 09 = 서버·젯슨·데이터 보완 방향, 10 = 히터·가습 계획과 이상 감지, **11 = 지금 작업 체크리스트 — 작업할 때 따라가고 끝나면 기록**, 12 = r5 히터·가습 사전 학습 계획·흐름, 13 = 히터·가습 자율제어 화요일 계획·서버 설계서, 15 = 습한 날 제습 데움, 17 = 범위 안 목표 추종, 18 = r6 목표 추종 학습 계획, 19 = 히터 PWM 서버·학습 공통 사양 — 사례 `configs/golden/heater_pwm_v1.json`, 20 = 내부 순환팬(fan2) 자동 제어 계획), `manual/01~10`(09 = 담당자 젯슨 최적화, 10 = 담당자 r5 배포), 회차 기록 `reports/<rev>/README.md`
+- `server_patches/` 서버 담당에게 넘기는 패치(사용자 결정이 있을 때만, `main` 은 고치지 않음) — `api-0.9.23_heater` 히터·가습 자동 제어, `api-0.9.25_dry` 제습 데움, `api-0.9.27_target` 범위 안 목표 추종(0.9.27 · 0.9.28 운영), `api-0.9.30_pwm` 히터 PWM 계단(운영, `HEATER_PWM` 기본 0), `api-0.9.33_laya_sync` r6 판단 동기화 + 프론트 Laya 판단 칸(운영 12-08, 스위치 꺼짐), `api-0.9.34_night` 밤 보정 · 불일치 오판 무시 + 12-08 전원 꺼짐 사고 기록(운영 12-09). 운영 반영은 이 저장소 세션이 사용자 승인으로 `main` 에 push 한 것
+- `docs/00~20`(08 = 젯슨 onnxruntime 판 호환, 09 = 서버·젯슨·데이터 보완 방향, 10 = 히터·가습 계획과 이상 감지, **11 = 지금 작업 체크리스트 — 작업할 때 따라가고 끝나면 기록**, 12 = r5 히터·가습 사전 학습 계획·흐름, 13 = 히터·가습 자율제어 화요일 계획·서버 설계서, 14 = 프론트 UI/UX 점검·보완안, 15 = 습한 날 제습 데움, 16 = 메뉴 통일·조작 화면, 17 = 범위 안 목표 추종, 18 = r6 목표 추종 학습 계획, 19 = 히터 PWM 서버·학습 공통 사양 — 사례 `configs/golden/heater_pwm_v1.json`, 20 = 내부 순환팬(fan2) 자동 제어 계획), `manual/01~10`(09 = 담당자 젯슨 최적화, 10 = 담당자 r5 배포), 회차 기록 `reports/<rev>/README.md`
 
 ## 환경
 - 서버: 네이버 클라우드 `smartcubens.duckdns.org` (api·InfluxDB, 조회 창구 `/influx`)
