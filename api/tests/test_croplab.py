@@ -89,7 +89,9 @@ class Base(unittest.TestCase):
                 f.write(b"\xff\xd8")
         cells = [{"cell": "R1C1", "present": False, "status": "empty"},
                  {"cell": "R1C2", "present": True, "status": "warning", "growth_stage_label": "3단계 (반쯤 핌)",
-                  "leaves": {"counts": {"FRESH": 10, "ANOMALY": 1, "UNKNOWN": 2}}, "height": None},
+                  "leaves": {"counts": {"FRESH": 10, "ANOMALY": 1, "UNKNOWN": 2},
+                             "anomalies": [{"camera": "CL", "id": 3, "state": "ANOMALY", "type": "black_spot",
+                                            "label": "흑점병"}]}, "height": None},
                  {"cell": "R1C3", "present": True, "status": "ok", "growth_stage_label": "1단계 (닫힌 봉오리)"}]
         with open(os.path.join(rd, "crop_data.json"), "w", encoding="utf-8") as f:
             json.dump({"status": "warning", "elapsed_s": 120.5, "modules": {"growth": True, "disease": True, "height": False},
@@ -269,8 +271,20 @@ class DailyTests(Base):
         rows = [l for l in mat["text"].splitlines() if "R1C" in l and "," in l]
         self.assertEqual(len(rows), 2)                                             # 빈 칸(R1C1)은 뺌
         self.assertIn("주의", rows[0])
+        self.assertIn("time,overall,cell,stage,fresh,anomaly,unknown,diseases,status", mat["text"])
+        self.assertTrue(rows[0].endswith(",10,1,2,흑점병=1,주의"), rows[0])             # 병해 이름별 잎 수(사용자 "병해 이름 넣기")
+        self.assertTrue(rows[1].endswith(",0,0,0,-,정상"), rows[1])                    # 이상 잎 없으면 -
         self.assertNotIn("[작물 분석]", rm.build(period_start=start, period_end=end, every="10m", fields=[], series={},
                                                  crop=None, records=[], records_error=None)["text"])
+
+    def test_disease_counts_by_name(self):
+        c = {"leaves": {"anomalies": [{"label": "노균병"}, {"label": "흑점병"}, {"label": "노균병"},
+                                      {"type": "pest"}, {"label": ""}, "x"]}}
+        self.assertEqual(croplab._disease_counts(c), {"노균병": 2, "흑점병": 1, "pest": 1})
+        self.assertEqual(croplab._disease_counts({}), {})
+        self.assertEqual(rm._disease_text({"흑점병": 1, "노균병": 4, "해충 피해": 1}), "노균병=4 해충 피해=1 흑점병=1")
+        self.assertEqual(rm._disease_text({}), "-")
+        self.assertEqual(rm._disease_text(None), "-")
 
 
 class RouteTests(Base):

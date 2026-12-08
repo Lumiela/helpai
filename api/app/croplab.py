@@ -193,11 +193,24 @@ def _result_dir(d: str, st: dict) -> Optional[str]:
     return p if os.path.isdir(p) else None
 
 
-def _cells(data: dict) -> List[dict]:
+def _disease_counts(c: dict) -> Dict[str, int]:
+    """칸의 이상 잎을 병해 이름별로 센다(crop_monitor merge 의 leaves.anomalies[*].label). 2026-12-07 사용자 "병해 이름 넣기"."""
+    out: Dict[str, int] = {}
+    for a in ((c.get("leaves") or {}).get("anomalies")) or []:
+        if not isinstance(a, dict):
+            continue
+        name = str(a.get("label") or a.get("type") or "").strip()
+        if name:
+            out[name] = out.get(name, 0) + 1
+    return out
+
+
+def _cells(data: dict, diseases: bool = False) -> List[dict]:
+    """칸별 요약. diseases=True(리포트 재료)면 병해 이름별 잎 수도 넣는다(화면 응답은 그대로)."""
     rows = []
     for c in data.get("cells") or []:
         leaves = ((c.get("leaves") or {}).get("counts")) or {}
-        rows.append({
+        row = {
             "cell": c.get("cell"),
             "present": bool(c.get("present")),
             "status": c.get("status"),
@@ -205,7 +218,10 @@ def _cells(data: dict) -> List[dict]:
             "stage": c.get("growth_stage_label"),
             "leaves": {k: int(v) for k, v in leaves.items() if isinstance(v, (int, float))},
             "height_cm": c.get("height"),
-        })
+        }
+        if diseases:
+            row["diseases"] = _disease_counts(c)
+        rows.append(row)
     return rows
 
 
@@ -369,5 +385,5 @@ def report_runs(iid: str, cube: str, start_ts: float, end_ts: float) -> List[dic
                 data = json.load(f)
         except (OSError, ValueError):
             continue
-        out.append({"at": at, "status": data.get("status"), "cells": _cells(data)})
+        out.append({"at": at, "status": data.get("status"), "cells": _cells(data, diseases=True)})
     return sorted(out, key=lambda r: r["at"])
