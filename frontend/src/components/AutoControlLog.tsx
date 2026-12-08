@@ -159,7 +159,7 @@ export const AutoControlLog: React.FC<{ cubes: string[] }> = ({ cubes }) => {
 
   return (
     <section className="panel p-6 space-y-5" aria-labelledby="autolog-title">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
+      <div className="pg-head flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h2 id="autolog-title" className="text-lg font-semibold">{TERMS.auto} 기록</h2>
           <p className="text-sm text-ink-muted">서버가 {view?.interval_s ?? 15}초마다 판단해 큐브에 보낸 명령과 지금 상태. {REFRESH_MS / 1000}초마다 새로 고침.</p>

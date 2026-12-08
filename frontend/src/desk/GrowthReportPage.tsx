@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, Printer, Sprout } from 'lucide-react';
 import type { ValueRange, ZoneConfig } from '../types/smartfarm';
 import { getCropDaily, getHistory, getReport, getReports, getSnapshotBlob, getSnapshots, type ReportJob } from '../lib/backend';
 import { cropRows, cropSentence, latestRun, runTimeLabel, type CropDailyRun } from '../lib/cropDaily';
-import { narrativeOf, reportStats, type Narrative, type ReportStats } from '../lib/reportNarrative';
+import { narrativeOf, reportStats, toSpeech, type Narrative, type ReportStats } from '../lib/reportNarrative';
+import { speakKo } from '../lib/reportSpeech';
 import { averageMetric, buildJournal, type JournalMetric, type MetricKey as JKey } from '../lib/reportJournal';
 import { pointsFromRows } from '../lib/history';
 import { kstToday, metricsOf } from './DeskDashboard';
@@ -177,6 +178,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: strin
   const [printing, setPrinting] = useState(false);
   const [note, setNote] = useState('');
   const [playing, setPlaying] = useState(false);
+  const speakTurn = useRef(0);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const crop = zone?.cropId ? zone.crop : null;
   const cropLine = cropRun ? cropSentence(cropRun) : ''; // 요약 끝에 붙는 한 문장(칸 이름 없이)
@@ -204,14 +206,9 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: strin
 
   const speak = () => {
     if (!canSpeak || !n) return;
-    if (playing) { window.speechSynthesis.cancel(); setPlaying(false); return; }
-    const u = new SpeechSynthesisUtterance(n.speech || n.summary);
-    u.lang = 'ko-KR';
-    u.onend = () => setPlaying(false);
-    u.onerror = () => setPlaying(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-    setPlaying(true);
+    if (playing) { speakTurn.current += 1; window.speechSynthesis.cancel(); setPlaying(false); return; }
+    const my = ++speakTurn.current; // 앞에 읽던 것이 멈추며 늦게 오는 끝 알림은 무시
+    if (speakKo(n.speech || toSpeech(n.summary), { onEnd: () => { if (speakTurn.current === my) setPlaying(false); } })) setPlaying(true);
   };
   const print = async () => {
     if (!n || !raw) return;
@@ -245,7 +242,7 @@ export const GrowthReportPage: React.FC<{ zones: ZoneConfig[]; initialSn?: strin
   return (
     <section className="gr gr-has-list" aria-labelledby="gr-title">
       <div className="gr-main">
-      <div className="gr-top">
+      <div className="gr-top pg-head">
         <div>
           <h2 id="gr-title">생육 리포트{crop ? ` · ${crop}` : ''}</h2>
           <small>{state === 'ok' ? `${day ? `${day.label} 기록 · ` : ''}${period}${n?.source === 'llm' ? ' · AI 요약' : ' · 기록 요약'}${isLatest ? '' : ' · 지난 리포트'}` : '하루 기록을 모아 다음 날 새벽에 만들어져요'}</small>

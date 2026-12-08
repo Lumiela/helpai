@@ -4,7 +4,7 @@ import { getHistory, getReport, getReports, type ReportJob } from '../lib/backen
 import { pointsFromRows, type HistoryPoint } from '../lib/history';
 import { chartPaths, everyMs } from '../lib/chartPath';
 import type { ChartMetric } from '../lib/extraMetrics';
-import { reportSummary } from './data';
+import { kstTodayIso, reportCardText, speakKo, speechProgress, speechSeconds, todayDoneReport } from '../lib/reportSpeech';
 
 // 얇은 선 아이콘을 둥근 원 안에
 export const IconCircle: React.FC<{ icon: React.ElementType; tone?: 'white' | 'lime' | 'soft' | 'warn'; size?: 'sm' | 'md' }> = ({ icon: Icon, tone = 'white', size = 'md' }) => (
@@ -79,51 +79,56 @@ export const LineChart: React.FC<{ sn: string; metric: ChartMetric; start: strin
 };
 
 // ---------- 오늘의 생육 리포트 (LLM 요약 + 읽어 주기) ----------
-const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-
+// 2026-12-08: 웹 생육 리포트 페이지와 같은 해석 · 같은 듣기용 문장(lib/reportSpeech). 예전에는 결과에서 20자 넘는 아무 글이나 읽었다.
 export function useTodayReport(sn: string) {
   const [state, setState] = useState<'loading' | 'none' | 'ok'>('loading');
   const [text, setText] = useState('');
+  const [speech, setSpeech] = useState('');
   useEffect(() => {
     let alive = true;
+    setState('loading');
     (async () => {
       try {
         const list = await getReports(sn, 20);
-        const job = list.reports.find((r: ReportJob) => r.status === 'done' && r.date === kstToday());
+        const job = todayDoneReport<ReportJob>(list.reports, kstTodayIso());
         if (!job) { if (alive) setState('none'); return; }
-        const s = reportSummary((await getReport(sn, job.job_id)).result);
+        const t = reportCardText((await getReport(sn, job.job_id)).result);
         if (!alive) return;
-        if (s) { setText(s); setState('ok'); } else setState('none');
+        if (t) { setText(t.text); setSpeech(t.speech); setState('ok'); } else setState('none');
       } catch {
         if (alive) setState('none');
       }
     })();
     return () => { alive = false; };
   }, [sn]);
-  return { state, text };
+  return { state, text, speech };
 }
 
 export const ReportCard: React.FC<{ sn: string; compact?: boolean }> = ({ sn, compact = false }) => {
-  const { state, text } = useTodayReport(sn);
+  const { state, text, speech } = useTodayReport(sn);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const startedAt = useRef(0);
+  const charAt = useRef<number | null>(null);
+  const turn = useRef(0); // 앞에 읽던 것이 멈추며 늦게 오는 끝 알림은 무시
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
-  const seconds = Math.max(5, Math.round(text.length / 6)); // 한국어 읽기 속도(초당 약 6자)로 어림
+  const seconds = speechSeconds(speech);
   useEffect(() => () => { if (canSpeak) window.speechSynthesis.cancel(); }, [canSpeak]);
   useEffect(() => {
     if (!playing) return;
-    const t = setInterval(() => setProgress(Math.min(1, (Date.now() - startedAt.current) / (seconds * 1000))), 200);
+    const t = setInterval(() => setProgress(speechProgress(charAt.current, speech.length, Date.now() - startedAt.current, seconds)), 200);
     return () => clearInterval(t);
-  }, [playing, seconds]);
+  }, [playing, seconds, speech]);
   const toggle = () => {
     if (!canSpeak || state !== 'ok') return;
-    if (playing) { window.speechSynthesis.cancel(); setPlaying(false); return; }
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ko-KR';
-    u.onend = () => { setPlaying(false); setProgress(1); };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    if (playing) { turn.current += 1; window.speechSynthesis.cancel(); setPlaying(false); return; }
+    const my = ++turn.current;
+    charAt.current = null;
+    const ok = speakKo(speech, {
+      onBoundary: (i) => { if (turn.current === my) charAt.current = i; },
+      onEnd: () => { if (turn.current === my) { setPlaying(false); setProgress(1); } },
+    });
+    if (!ok) return;
     startedAt.current = Date.now();
     setProgress(0);
     setPlaying(true);

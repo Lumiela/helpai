@@ -435,7 +435,7 @@ export const EdgeDevicesList: React.FC<EdgeDevicesListProps> = ({ devices, canMa
 
   return (
     <div className="bounded-page flex flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="pg-head flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-ink-strong">장치 연결</h2>
         {canManage && (
           <div className="flex items-center gap-2">

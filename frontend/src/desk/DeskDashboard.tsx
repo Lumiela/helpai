@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell, ChevronDown, ChevronRight, Droplets, Fan, Leaf, Lightbulb, Menu, Pause, Play, Search, SlidersHorizontal,
@@ -20,6 +20,7 @@ import type { AppMenuItem } from '../lib/appMenu';
 import type { CubeView } from '../lib/routes';
 import { DeskRail } from './DeskRail';
 import { DeskPowerButton } from './DeskPower';
+import { PAGED_QUERY, Pager, useMediaQuery } from './Pager';
 import { chartPaths, everyMs } from '../lib/chartPath';
 import { extraMetricsOf, extraText, hasChart, type ChartMetric } from '../lib/extraMetrics';
 import { LiveCameraView } from '../components/LiveCameraView';
@@ -152,6 +153,8 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
       return changed ? next : prev;
     });
   }, [a]);
+  // 2026-12-08 가로 쪽 넘김: 1024px 이상은 큐브 그림 옆 카드 열만 넘기고, 768 ~ 1023px 은 그림이 첫 쪽 · 카드가 다음 쪽
+  const big = useMediaQuery('(min-width: 1024px)');
 
   if (!zone) {
     return <div className="dk-root"><div className="dk-panel"><div className="dk-empty"><EmptyCubes state={p.empty} devicesHref={p.devicesHref} buttonClass="dk-empty-btn" /></div></div></div>;
@@ -182,6 +185,24 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
     return Date.now() - x.at < RESPONSE_TIMEOUT_MS ? 'waiting' : 'late';
   };
 
+  // 카드 열(생육 추이 · 큐브 상태) — 상태 · 기록 화면 공용
+  const cards = (
+    <>
+      {/* 2026-12-02 사용자 결정: 식물을 아직 안 정한 큐브만, 생육 추이 위에서 바로 고른다 */}
+      {!zone.cropId && (
+        <label className="dk-crop-ask" title="식물을 고르면 그 식물이 좋아하는 온도 · 습도 · 흙 범위로 알려 주고 자동 돌보기를 쓸 수 있어요. 지금은 일반 식물 기준이에요.">
+          <span><Sprout aria-hidden="true" /><b>어떤 식물을 키우나요?</b><small>고르면 그 식물에 맞춰 알려 줘요</small></span>
+          <select defaultValue="" disabled={!p.canControl} onChange={(e) => e.target.value && p.onSetCrop(zone.id, e.target.value)} aria-label="키우는 식물 고르기">
+            <option value="">골라 주세요</option>
+            {p.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+      )}
+      <TrendCard zone={zone} m={m} />
+      <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => goControl()} onHeat={() => goControl('heat')} auto={auto} now={p.now} devMode={p.devMode} canControl={p.canControl}
+        send={send} onWater={() => setWaterAsk(true)} />
+    </>
+  );
   return (
     <div className="dk-root">
       <div className="dk-panel">
@@ -191,7 +212,7 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
           {/* 2026-12-07(E1): 기능 페이지와 같은 메뉴 한 벌 */}
           <DeskRail active={view} cubeLinks={p.cubeLinks} homeHref={p.homeHref} items={p.menu} devMode={p.devMode} onToggleDev={p.onToggleDev} canSignOut={p.canSignOut} onSignOut={p.onSignOut} />
           {view === 'control' ? (
-          <main className="dk-main is-control">
+          <Pager as="main" className="dk-main is-control" keys label="화면">
             <ControlPage zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} auto={auto} now={p.now} devMode={p.devMode} canControl={p.canControl} crops={p.crops}
               cropAssigned={Boolean(zone.cropId)} send={send} pendState={pendState} sent={sent}
               onToggleAuto={() => { logSent('auto', `${TERMS.auto} ${a.autoMode ? '끔' : '켬'}`); p.onUpdate(zone.id, { autoMode: !a.autoMode }); }}
@@ -199,30 +220,16 @@ export const DeskDashboard: React.FC<DeskDashboardProps> = (p) => {
               onSetCrop={(id) => p.onSetCrop(zone.id, id)}
               onApply={(name, u) => { logSent('preset', `프리셋 · ${name}`); p.onUpdate(zone.id, u); }}
               presetsHref={p.menu.find((x) => x.key === 'actuators')?.to ?? null} />
-          </main>
+          </Pager>
+          ) : view === 'records' ? (
+          // 기록 화면: 제목은 고정, 작은 그래프만 한 쪽에 넷씩 넘긴다(2026-12-08 사용자: 생육 추이 · 큐브 상태 카드는 뺌)
+          <main className="dk-main is-records"><Analysis zone={zone} m={m} /></main>
           ) : (
-          <main className="dk-main">
-            {view === 'status'
-              ? <Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => goControl()} crops={p.crops} canControl={p.canControl} onSetCrop={(id) => p.onSetCrop(zone.id, id)}
+          <DashMain big={big}
+            lead={<Hero zone={zone} a={a} m={m} ago={ago} plant={plant} subtitle={subtitle} anyGeneral={anyGeneral} hit={hit} off={off} devMode={p.devMode} camera={camera} onCamera={() => setCamera(true)} onCloseCamera={() => setCamera(false)} onPickCrop={() => goControl()} crops={p.crops} canControl={p.canControl} onSetCrop={(id) => p.onSetCrop(zone.id, id)}
                 reportHref={p.menu.find((x) => x.key === 'growth')?.to ?? null}
-                quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => goControl()} camera={camera} onCamera={() => setCamera((v) => !v)} />} />
-              : <Analysis zone={zone} m={m} />}
-            <aside className="dk-cards">
-              {/* 2026-12-02 사용자 결정: 식물을 아직 안 정한 큐브만, 생육 추이 위에서 바로 고른다 */}
-              {!zone.cropId && (
-                <label className="dk-crop-ask" title="식물을 고르면 그 식물이 좋아하는 온도 · 습도 · 흙 범위로 알려 주고 자동 돌보기를 쓸 수 있어요. 지금은 일반 식물 기준이에요.">
-                  <span><Sprout aria-hidden="true" /><b>어떤 식물을 키우나요?</b><small>고르면 그 식물에 맞춰 알려 줘요</small></span>
-                  <select defaultValue="" disabled={!p.canControl} onChange={(e) => e.target.value && p.onSetCrop(zone.id, e.target.value)} aria-label="키우는 식물 고르기">
-                    <option value="">골라 주세요</option>
-                    {p.crops.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </label>
-              )}
-              <TrendCard zone={zone} m={m} />
-              <StatusCard zone={zone} a={a} m={m} ago={ago} onOpen={() => goControl()} onHeat={() => goControl('heat')} auto={auto} now={p.now} devMode={p.devMode} canControl={p.canControl}
-                send={send} onWater={() => setWaterAsk(true)} />
-            </aside>
-          </main>
+                quick={<QuickRow zone={zone} a={a} canControl={p.canControl} send={send} pendState={pendState} onWater={() => setWaterAsk(true)} onMore={() => goControl()} camera={camera} onCamera={() => setCamera((v) => !v)} />} />}
+            cards={cards} />
           )}
         </div>
       </div>
@@ -388,8 +395,7 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
         ))}
       </div>
       )}
-      {quick}
-      {/* 1024px 미만: 콜아웃 대신 2열 카드 */}
+      {/* 1024px 미만: 콜아웃 대신 2열 카드 — 바로 하기 줄 위(2026-12-08 사용자: 두 상자 위아래 바꿈) */}
       <div className="dk-co-cards">
         {callouts.map((c) => (
           <div key={c.key} className={`dk-co-card ${hit(...c.words) ? 'is-hit' : ''} ${c.warn ? 'is-warn' : ''}`}>
@@ -397,6 +403,7 @@ const Hero: React.FC<{ zone: ZoneConfig; a: ActuatorState; m: Record<MetricKey, 
           </div>
         ))}
       </div>
+      {quick}
     </section>
   );
 };
@@ -433,7 +440,8 @@ const QuickRow: React.FC<{ zone: ZoneConfig; a: ActuatorState; canControl: boole
           onClick={() => (venting ? send('outer', 0, { outerFan: false, outerFanSpeed: 0 }) : send('outer', 2, { outerFan: true, outerFanSpeed: 2 }))} />
         {/* 2026-11-26 미리보기: 바로하기 줄의 카메라 버튼. 누르면 큐브 그림 자리가 실시간 카메라로 바뀐다(잠금과 상관없이 볼 수 있음) */}
         <QBtn st={null} lock={false} icon={camera ? Box : Camera} on={camera} label={camera ? '그림 보기' : '카메라 보기'} small={camera ? '큐브 그림으로' : '실시간 영상'} onClick={onCamera} />
-        <button type="button" className="dk-qmore" onClick={onMore}><SlidersHorizontal aria-hidden="true" />자세히 조절</button>
+        {/* 다른 단추와 같은 모양(동그란 아이콘 + 글자) — 줄이 접혀도 아이콘 줄이 맞게 */}
+        <QBtn st={null} lock={false} icon={SlidersHorizontal} on={false} label="자세히 조절" small="조작 화면으로" onClick={onMore} />
       </div>
       {lock && <p className="dk-qlock">{lock}</p>}
     </div>
@@ -462,8 +470,57 @@ function useSnapshot(sn: string): string | null {
 
 // ---------- 분석: 항목별 추이 (EC·CO₂·pH 는 2026-11-25 추가, pH 는 지금 값만) ----------
 // 2026-11-29: 생육 추이 카드처럼 24시간 · 7일 · 30일을 고를 수 있다
+// 2026-12-08 가로 쪽 넘김 — 상태 · 기록 화면의 본문. 1024px 이상: 왼쪽 그림/그래프 + 오른쪽 카드 열(넘김),
+//   768 ~ 1023px 상태 화면도 같은 배치(카드 열이 조금 좁다). 기록 화면은 Analysis 가 제목 아래만 넘김. 767px 이하는 휴대폰 화면.
+// 상태 화면: 왼쪽 큐브 그림 + 오른쪽 카드 열(생육 추이 · 큐브 상태). 카드 열은 넘기지 않고 한 화면에 다 들어가게(2026-12-08 사용자) —
+//   높이가 모자라면 desk.css 가 카드를 단계적으로 촘촘하게 한다. 768 ~ 1023px 은 카드 열만 조금 좁게(is-side).
+const FIT_LEVELS = 5;
+// 카드 열이 넘치면 촘촘함 단계(fit-1 ~ fit-5, desk.css)를 하나씩 올리고, 그래도 넘치면 생육 추이 그래프 폭을 줄여 높이를 맞춘다
+function useFitColumn(ref: React.RefObject<HTMLElement>) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const over = () => el.scrollHeight - el.clientHeight;
+    const run = () => {
+      for (let i = 1; i <= FIT_LEVELS; i++) el.classList.remove(`fit-${i}`);
+      el.classList.remove('fit-scroll');
+      el.style.removeProperty('--fit-chart');
+      for (let lv = 1; lv <= FIT_LEVELS && over() > 1; lv++) el.classList.add(`fit-${lv}`);
+      const extra = over();
+      const chart = el.querySelector<HTMLElement>('.dk-trend .dk-chart');
+      if (extra > 1 && chart) {
+        const r = chart.getBoundingClientRect();
+        if (r.height > 0) el.style.setProperty('--fit-chart', `${Math.floor((r.width * Math.max(64, r.height - extra - 2)) / r.height)}px`);
+      }
+      if (over() > 1) el.classList.add('fit-scroll'); // 창이 아주 낮으면(600px 안팎) 잘리지 않게 이 열만 굴린다
+
+    };
+    const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(run); };
+    run();
+    const ro = new ResizeObserver(later);
+    ro.observe(el);
+    const mo = new MutationObserver(later);
+    mo.observe(el, { childList: true, subtree: true, characterData: true }); // class · style 은 안 봄(스스로 바꾸므로 고리 방지)
+    if (document.fonts) void document.fonts.ready.then(later);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); };
+  }, [ref]);
+}
+
+const DashMain: React.FC<{ big: boolean; lead: React.ReactNode; cards: React.ReactNode }> = ({ big, lead, cards }) => {
+  const col = useRef<HTMLElement>(null);
+  useFitColumn(col);
+  return (
+    <main className={big ? 'dk-main' : 'dk-main is-side'}>
+      {lead}
+      <aside ref={col} className="dk-cards is-fit">{cards}</aside>
+    </main>
+  );
+};
+
 const Analysis: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = ({ zone, m }) => {
   const [period, setPeriod] = useState(PERIODS[1]);
+  const paged = useMediaQuery(PAGED_QUERY);
   const span = period.key === '-24h' ? '24시간' : period.key === '-7d' ? '7일' : '30일';
   return (
     <section className="dk-hero dk-analysis" aria-labelledby="dk-an-title">
@@ -478,21 +535,24 @@ const Analysis: React.FC<{ zone: ZoneConfig; m: Record<MetricKey, Metric> }> = (
           ))}
         </div>
       </div>
+      {/* 제목 아래만 넘긴다 — 한 쪽에 그래프 넷(두 칸 × 두 줄, 높이는 desk.css) */}
+      <Pager className="dk-an-pager" keys label="그래프">
       <div className="dk-an-grid">
         {(['temp', 'air', 'soil', 'light'] as MetricKey[]).map((k) => (
           <div key={k} className="dk-an-card">
             <div className="dk-an-head"><b>{m[k].label}</b><span>지금 {val(m[k])}{m[k].value === null ? '' : m[k].unit}</span></div>
-            <AreaChart sn={zone.id} metric={m[k]} start={period.key} every={period.every} variant="light" />
+            <AreaChart sn={zone.id} metric={m[k]} start={period.key} every={period.every} variant="light" fill={paged} />
           </div>
         ))}
         {extraMetricsOf(zone).map((x) => (
           <div key={x.key} className="dk-an-card">
             <div className="dk-an-head"><b>{x.label}</b><span>지금 {extraText(x)}</span></div>
             {x.key === 'ph' ? <PhBar value={x.value} range={x.range} />
-              : hasChart(x) && <AreaChart sn={zone.id} metric={x} start={period.key} every={period.every} variant="light" />}
+              : hasChart(x) && <AreaChart sn={zone.id} metric={x} start={period.key} every={period.every} variant="light" fill={paged} />}
           </div>
         ))}
       </div>
+      </Pager>
     </section>
   );
 };
@@ -536,10 +596,27 @@ const PhBar: React.FC<{ value: number | null; range: { min: number; max: number 
 // - 가로축은 고른 기간 전체(24시간 · 7일 · 30일). 기록이 없는 앞부분은 비워 둔다
 //   눈금은 24시간이면 6시간마다(0·6·12·18시), 7일이면 하루마다, 30일이면 5일마다
 // - 말풍선: 그 시각의 값은 크게, 처음보다 변한 만큼(%p · °C)은 옆에 회색으로
-const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; every: string; variant: 'lime' | 'light' }> = ({ sn, metric, start, every, variant }) => {
+// fill: 감싼 상자 높이를 다 채운다(기록 화면 — 그래프 넷이 한 쪽에). 가로 300 기준 글자 크기는 그대로, 세로 칸 수만 상자 비율에 맞춘다
+function useBoxRatio(on: boolean) {
+  const [el, ref] = useState<HTMLDivElement | null>(null); // 글 → 그래프로 바뀌면 상자도 바뀐다(콜백 ref)
+  const [ratio, setRatio] = useState(0);
+  useLayoutEffect(() => {
+    if (!on || !el) return;
+    const fn = () => { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) setRatio(Math.round((r.height / r.width) * 100) / 100); };
+    fn();
+    const ro = new ResizeObserver(fn);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [on, el]);
+  return { ref, ratio };
+}
+
+const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; every: string; variant: 'lime' | 'light'; fill?: boolean }> = ({ sn, metric, start, every, variant, fill = false }) => {
   const { points, error } = useHistory(sn, metric, start, every);
   const [pick, setPick] = useState<number | null>(null);
-  const W = 300, H = 120, PAD = 6, PADL = 30, TOP = 18, BOT = 18;
+  const box = useBoxRatio(fill);
+  const W = 300, PAD = 6, PADL = 30, TOP = 18, BOT = 18;
+  const H = fill && box.ratio > 0 ? Math.min(420, Math.max(70, Math.round(W * box.ratio))) : 120;
   const shape = useMemo(() => {
     if (!points || points.length < 2) return null;
     const DAY = 86400000;
@@ -581,13 +658,14 @@ const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; ever
     const yDec = step < 0.1 ? 2 : step < 1 ? 1 : 0;
     const grid = { y: yTicks.map((v) => ({ v, y: Y(v) })), x: xTicks.map((t) => ({ t, x: X(t) })), yDec };
     return { d, area, xy, band, t0, t1, grid };
-  }, [points, metric.range?.min, metric.range?.max, every, start]);
+  }, [points, metric.range?.min, metric.range?.max, every, start, H]);
 
-  if (error) return <p className="dk-chart-msg">기록을 불러오지 못했어요.</p>;
-  if (!points) return <p className="dk-chart-msg">기록을 불러오는 중…</p>;
-  if (!shape) return <p className="dk-chart-msg">아직 그래프로 보여 줄 기록이 없어요.</p>;
+  const msg = (node: React.ReactNode) => (fill ? <div ref={box.ref} className="dk-chart-box">{node}</div> : node);
+  if (error) return msg(<p className="dk-chart-msg">기록을 불러오지 못했어요.</p>);
+  if (!points) return msg(<p className="dk-chart-msg">기록을 불러오는 중…</p>);
+  if (!shape) return msg(<p className="dk-chart-msg">아직 그래프로 보여 줄 기록이 없어요.</p>);
   // 기록이 전부 0이면 센서가 값을 못 읽는 경우가 대부분이다(예: EC 센서 미연결)
-  if (points.every((p) => p.v === 0)) return <p className="dk-chart-msg dk-chart-zero">{metric.label} 값이 계속 0이에요<small>센서가 연결돼 있는지 확인해 주세요</small></p>;
+  if (points.every((p) => p.v === 0)) return msg(<p className="dk-chart-msg dk-chart-zero">{metric.label} 값이 계속 0이에요<small>센서가 연결돼 있는지 확인해 주세요</small></p>);
   const i = pick ?? shape.xy.length - 1;
   const [px, py] = shape.xy[i];
   const diff = points[i].v - points[0].v;
@@ -600,7 +678,7 @@ const AreaChart: React.FC<{ sn: string; metric: ChartMetric; start: string; ever
   const tick = (t: number) => (start === '-24h' ? hm(t) : md(t));
   const pillTime = (t: number) => (start === '-24h' ? hm(t) : `${md(t)} ${hm(t)}`);
   return (
-    <div className={`dk-chart dk-chart-${variant}`}>
+    <div ref={fill ? box.ref : undefined} className={`dk-chart dk-chart-${variant} ${fill ? 'is-fill' : ''}`}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img"
         aria-label={`${metric.label} ${start === '-24h' ? '24시간' : start === '-7d' ? '7일' : '30일'} 추이, 지금 ${valueText}, 처음보다 ${diffText}`}
         onPointerMove={(e) => {
@@ -892,7 +970,7 @@ const ControlPage: React.FC<{
 
   return (
     <section className="dk-ctlpage" aria-labelledby="dk-ctlpage-title">
-      <header className="dk-ctlpage-head">
+      <header className="dk-ctlpage-head pg-head">
         <div>
           <h1 id="dk-ctlpage-title">조작 <span>· {zone.cropId ? plant : '식물 미설정'} · 큐브 전체에 적용</span></h1>
           <p>{subtitle}</p>

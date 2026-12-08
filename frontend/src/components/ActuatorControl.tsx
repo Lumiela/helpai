@@ -88,7 +88,7 @@ export const ActuatorControl: React.FC<ActuatorControlProps> = ({ zones, actuato
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <header className="pg-head flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
           <h2 className="text-lg font-semibold text-ink-strong">프리셋</h2>
           <PresetActions zone={activeZone} actuator={d} onLoad={(_zoneId, settings) => edit(settings)} />

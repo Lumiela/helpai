@@ -83,7 +83,7 @@ export const NotificationConsole: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <header className="pg-head flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-ink-strong">알림 API 테스트</h2>
           <p className="text-sm text-ink-muted">
@@ -123,7 +123,7 @@ export const NotificationConsole: React.FC = () => {
             <pre className="code flex-1">{toastCode}</pre>
             <CopyButton copied={copiedSection === 'toast' + toastCode} onCopy={() => { void handleCopy(toastCode, 'toast'); }} />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => AG.Notification.Toast(toastText, toastDuration)} className="btn btn-primary flex-1">
               Toast 실행
             </button>
@@ -164,7 +164,7 @@ export const NotificationConsole: React.FC = () => {
             <pre className="code flex-1">{infoCode}</pre>
             <CopyButton copied={copiedSection === 'info' + infoCode} onCopy={() => { void handleCopy(infoCode, 'info'); }} />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => AG.Notification.InfoMessage(infoTitle, infoMessage, infoDuration)} className="btn btn-primary flex-1">
               InfoMessage 실행
             </button>

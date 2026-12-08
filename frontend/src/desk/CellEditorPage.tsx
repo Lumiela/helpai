@@ -183,7 +183,7 @@ export const CellEditorPage: React.FC<{ zones: ZoneConfig[]; photoOverride?: Par
 
   return (
     <section className="ce" aria-labelledby="ce-title">
-      <div className="ce-head">
+      <div className="ce-head pg-head">
         <div>
           <h2 id="ce-title">칸 · 높이 설정</h2>
           <small>{zone.code} · {tab === 'cells' ? `${rowsCols} · 사진 위 원을 끌어 구멍 위치를 맞추고, 칸을 눌러 식물 있음/없음을 바꿔요` : '체커보드 사진으로 두 카메라의 높이 계산을 다시 맞춰요'}</small>

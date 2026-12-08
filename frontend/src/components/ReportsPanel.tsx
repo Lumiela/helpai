@@ -204,7 +204,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="pg-head flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-semibold text-ink-strong">AI 리포트</h2>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-ink-muted">큐브</span>
@@ -311,7 +311,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
           <p className="text-sm text-ink-muted">아직 작성된 회차가 없습니다.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-[15px] [&_th]:pr-4 [&_th]:pb-1 [&_th]:whitespace-nowrap [&_td]:pr-4 [&_td]:py-1 [&_tr>*:last-child]:pr-0">
+            <table className="rp-jobs w-full text-[15px] [&_th]:pr-4 [&_th]:pb-1 [&_th]:whitespace-nowrap [&_td]:pr-4 [&_td]:py-1 [&_tr>*:last-child]:pr-0">
               <thead>
                 <tr className="text-ink-muted text-left">
                   <th>작성 시각</th>
@@ -329,7 +329,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
                       {fmt(job.anchor)}
                       {job.kind === 'now' && <span className="badge badge-info ml-1">즉시</span>}
                     </td>
-                    <td className="whitespace-nowrap">
+                    <td>
                       {fmt(job.period_start)} ~ {fmt(job.period_end)}
                       {job.part && job.part[1] > 1 && (
                         <span className="badge ml-1" title={`${job.part[1]}일 간격을 하루치씩 나눈 회차`}>
@@ -341,7 +341,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ cubes, canControl })
                       <span className={STATUS_BADGE[job.status] ?? 'badge'}>{statusText(job)}</span>
                     </td>
                     <td>{job.attempt_count}</td>
-                    <td className="text-sm min-w-[14rem]">{note(job)}</td>
+                    <td className="text-sm min-w-[11rem]">{note(job)}</td>
                     <td className="text-right whitespace-nowrap">
                       {job.status === 'done' && (
                         <button

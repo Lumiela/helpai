@@ -166,7 +166,7 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes, admin = true }) => 
   if (!admin) {
     return (
       <section className="cam-lab cam-user space-y-4" aria-labelledby="user-camera">
-        <div>
+        <div className="pg-head">
           <h2 id="user-camera" className="text-lg font-semibold text-ink-strong">카메라</h2>
           <p className="text-sm text-ink-muted mt-1">큐브 안 카메라가 찍은 사진을 볼 수 있어요. 지금 모습이 궁금하면 '지금 찍기'를 눌러 보세요.</p>
         </div>
@@ -225,7 +225,7 @@ export const CameraLab: React.FC<CameraLabProps> = ({ cubes, admin = true }) => 
   return (
     <section className="cam-lab space-y-4" aria-labelledby="api-camera">
       {/* 2026-11-30: 관리자용 '카메라 점검' 페이지. 고객 화면에는 없다 */}
-      <div>
+      <div className="pg-head">
         <h2 id="api-camera" className="text-lg font-semibold text-ink-strong">카메라 점검</h2>
         <p className="text-sm text-ink-muted mt-1">카메라가 잘 찍히는지 확인하고, 높이 측정용 두 카메라(스테레오)를 맞출 사진을 찍어요. 관리자만 보는 화면이에요.</p>
       </div>

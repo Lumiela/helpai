@@ -6,6 +6,7 @@ import type { CubeView, TabId } from '../lib/routes';
 import type { ZoneConfig } from '../types/smartfarm';
 import { DeskRail } from './DeskRail';
 import { DeskPowerButton } from './DeskPower';
+import { Pager } from './Pager';
 import './desk.css';
 
 // 기능 페이지(장치 연결 · 알림 이력 · 프리셋 · 개발자용) 틀 (2026-11-29 사용자 결정: 옛 디자인을 빼고 웹 대시보드와 같은 틀로).
@@ -63,7 +64,9 @@ export const DeskPageFrame: React.FC<DeskPageFrameProps> = (p) => {
           {/* 2026-12-07(E1): 메인과 같은 메뉴 한 벌(DeskRail). 좁은 화면은 모바일 앱과 같은 아래 탭(E4) */}
           <DeskRail active={p.activeTab} cubeLinks={p.cubeLinks} homeHref={p.homeHref} items={p.menu} devMode={p.devMode} onToggleDev={p.onToggleDev}
             canSignOut={p.canSignOut} onSignOut={p.onSignOut} mobileTabs />
-          <main className="dk-page">{p.children}</main>
+          {/* 2026-12-08 사용자: 세로 스크롤 대신 가로 쪽 넘김(768px 이상, Pager) */}
+          {/* key: 다른 페이지로 옮기면 1쪽부터(같은 틀이 다시 쓰여 앞 페이지의 쪽 번호가 남던 것) */}
+          <Pager key={p.activeTab} as="main" className="dk-page" keys label="화면">{p.children}</Pager>
         </div>
       </div>
     </div>

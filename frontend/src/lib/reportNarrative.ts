@@ -42,6 +42,8 @@ export function toSpeech(text: string): string {
     .replace(/(\d+(?:\.\d+)?)\s*klx/g, '$1킬로럭스')
     .replace(/(\d+(?:\.\d+)?)\s*cm/g, '$1센티미터')
     .replace(/(\d+)\s*~\s*(\d+)/g, '$1에서 $2')
+    .replace(/\s*~\s*/g, '에서 ') // '21.02도 ~ 최고 24.61도' (2026-12-08 운영 리포트 문장)
+    .replace(/\s+\/\s+/g, ', ') // '주간 … / 야간 …' — 띄어 쓴 빗금만(12/7 같은 날짜는 그대로)
     .replace(/\s*·\s*/g, ', ')
     .replace(/[()]/g, ' ')
     .replace(/\s{2,}/g, ' ')

@@ -196,7 +196,6 @@
 
 /* 1024px 미만: 카드 열이 히어로 아래로, 콜아웃은 2열 유리 카드로 */
 @media (max-width: 1023px) {
-  .dk-panel { height: auto; min-height: calc(100dvh - 40px); overflow: visible; }
   .dk-main { grid-template-columns: minmax(0, 1fr); }
   .dk-cards { overflow: visible; }
   .dk-canvas { max-width: 100%; }
@@ -1152,3 +1151,150 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
   .dk-mtabs .dk-rail-btn span { position: static; width: auto; height: auto; clip: auto; overflow: visible; font-size: 11px; }
   .dk-mtabs .dk-rail-btn.is-on { background: var(--dk-interior-green); color: #fff; }
 }
+
+/* ── 가로 쪽 넘김 (2026-12-08, Pager.tsx) ─────────────────────────────────────────
+   사용자: "각 화면에서 세로 스크롤이 되지 않고 가로로 페이지 넘겨서 보듯이 100vh 에서 화면을 유지".
+   768px 이상(웹 대시보드)은 패널 높이를 화면에 고정하고, 세로로 굴러가던 자리(기능 페이지 · 오른쪽 카드 열 ·
+   기록 그래프 · 조작 화면)는 내용을 다단으로 흘려 넘치는 부분을 오른쪽 다음 쪽으로 보낸다. 767px 이하는 예전처럼 세로. */
+@media (max-width: 639px) {
+  .dk-panel { height: auto; min-height: calc(100dvh - 40px); overflow: visible; }
+}
+/* 상단 메인 메뉴는 끌거나 굴려도 제자리(2026-12-08 사용자: "상단에 메인 메뉴는 드래그 하더라도 유지").
+   640px 이상: 패널 = 화면 높이로 묶고(본문만 안에서 넘김·굴림) 문서 자체는 움직이지 않게. 예전 min-height 640px 은
+   창 높이가 680px 아래면 문서가 굴러 메뉴까지 같이 밀려 올라가던 원인이라 480px 로 낮춘다.
+   639px 이하(휴대폰 폭): 문서가 세로로 굴러가므로 메뉴를 위에 붙인다(sticky). */
+@media (min-width: 640px) {
+  .dk-panel { min-height: 480px; }
+}
+@media (min-width: 640px) and (min-height: 520px) {
+  html:has(.dk-root > .dk-panel), body:has(.dk-root > .dk-panel) { height: 100%; overflow: hidden; overscroll-behavior: none; }
+}
+@media (max-width: 639px) {
+  .dk-top { position: sticky; top: 0; z-index: 25; background: var(--dk-card); border-radius: 22px 22px 0 0; box-shadow: 0 6px 14px -10px rgba(28, 33, 31, 0.25); }
+}
+/* 상단 바: 자리가 모자라면 오른쪽 묶음(연결 · 새로고침 · 알림 · 전원)을 다음 줄로 — 밖으로 밀려 잘리지 않게 */
+.dk-top { flex-wrap: wrap; row-gap: 8px; }
+.dk-top-right { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+.pg { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.pg > .pg-view { flex: 1; min-height: 0; overflow: hidden; column-count: 1; column-gap: 40px; column-fill: auto; overscroll-behavior: contain; }
+/* 한 쪽을 가득 채우는 덩어리(768 ~ 1023px 의 큐브 그림) — 다음 내용은 다음 쪽부터 */
+.pg-view > .pg-full { height: var(--pg-h, 100%); overflow: hidden; break-after: column; }
+/* 쪽 경계에서 카드 · 표 줄이 반으로 잘리지 않게(한 쪽보다 크면 나뉜다) */
+.pg-view :is(.panel, .dk-card, .dk-an-card, .dk-crop-ask, tr, li, figure) { break-inside: avoid; }
+.pg-view :is(h1, h2, h3, thead) { break-after: avoid; }
+/* 가로 스크롤 상자는 다단에서 한 덩어리(잘림)가 되므로 풀고, 표는 쪽 폭에 맞춰 줄바꿈 */
+.pg-view .overflow-x-auto { overflow: visible; }
+.pg-view table[class*="min-w-"] { min-width: 0 !important; }
+
+.pg-nav { display: flex; align-items: center; justify-content: center; gap: 10px; padding-top: 8px; flex-shrink: 0; }
+.pg-nav button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.88); color: var(--dk-ink); box-shadow: 0 1px 3px rgba(28, 33, 31, 0.12); }
+.pg-nav button:disabled { opacity: 0.35; cursor: default; }
+.pg-nav button svg { width: 18px; height: 18px; }
+.pg-num { min-width: 44px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--dk-muted); font-variant-numeric: tabular-nums; }
+.pg-dots { display: inline-flex; align-items: center; gap: 6px; }
+.pg-dots i { width: 7px; height: 7px; border-radius: 999px; background: rgba(28, 33, 31, 0.18); cursor: pointer; transition: width 0.2s, background 0.2s; }
+.pg-dots i.is-on { width: 18px; background: var(--dk-interior-green); }
+.pg.is-compact .pg-nav { gap: 6px; padding-top: 6px; }
+.pg.is-compact .pg-nav button { width: 28px; height: 28px; }
+.pg.is-compact .pg-nav button svg { width: 15px; height: 15px; }
+
+/* 자리별 — 예전 세로 스크롤(overflow-y: auto) 대신 */
+.dk-page.pg { overflow: hidden; }
+.dk-main.pg { display: flex; }
+.dk-main.is-control.pg { overflow: hidden; }
+.dk-cards.pg { overflow: hidden; gap: 0; padding-right: 0; }
+.dk-cards.pg > .pg-view, .pg-view > .dk-cards { display: block; }
+:is(.dk-cards.pg > .pg-view, .pg-view > .dk-cards) > * + * { margin-top: 14px; }
+.dk-an-pager { flex: 1; min-height: 0; margin-top: 18px; }
+.dk-an-pager .dk-an-grid { margin-top: 0; overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .pg-dots i { transition: none; } }
+/* 768 ~ 1023px 상태 화면: 1024px 이상과 같은 배치 — 큐브 그림 고정, 오른쪽 카드 열만 넘긴다(카드 열 폭만 줄임) */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .dk-main.is-side { grid-template-columns: minmax(0, 1fr) clamp(248px, 36%, 300px); }
+  /* 그림 칸이 좁아져 바로 하기 줄(5개)이 양옆으로 삐져나가던 것 — 줄을 접는다 */
+  .dk-main.is-side .dk-quick-wrap { max-width: 100%; }
+  .dk-main.is-side .dk-quick { flex-wrap: wrap; justify-content: center; gap: 4px 8px; border-radius: 22px; max-width: 100%; }
+  .dk-main.is-side .dk-qbtn { height: 48px; }
+}
+/* 기록 화면: 제목(지난 7일 기록 · 기간 단추)은 위에 그대로 두고 그 아래만 넘긴다(2026-12-08 사용자) — 아래 '한 쪽에 넷' 참고 */
+/* 큐브 고르기 화면 */
+.cs.dk-panel:has(> .pg) { overflow: hidden; }
+.cs-pager { flex: 1; min-height: 0; }
+/* 2026-12-08 잘리는 단추 — 단추 묶음(끔·약·중·강)이 옆 글자에 밀려 줄어들며 끝 단추가 잘리던 것(프리셋 순환팬), 장치 목록 표의 메뉴 단추가 넓은 표 오른쪽 끝(화면 밖)에 있던 것 */
+.seg { flex-shrink: 0; max-width: 100%; }
+:is(.dk-page, .inst-card) .device-table-list :is(th, td):last-child { position: sticky; right: 0; z-index: 1; background: var(--dk-card); box-shadow: -8px 0 10px -8px rgba(28, 33, 31, 0.18); }
+:is(.dk-page, .inst-card) .device-table-list thead th:last-child { z-index: 2; }
+/* AI 리포트 회차 표: 휴대폰 폭에서 가로로 밀어야 보이던 열기 · 재요청 단추를 오른쪽 끝에 붙인다 */
+@media (max-width: 767px) {
+  .rp-jobs :is(th, td):last-child { position: sticky; right: 0; z-index: 1; padding-left: 8px; background: var(--dk-card, #fff); box-shadow: -8px 0 10px -8px rgba(28, 33, 31, 0.18); }
+}
+/* 왼쪽 메뉴 줄: 창이 낮으면 단추 14 ~ 15개(개발자 도구 켬 · 로그아웃)가 아래로 넘쳐 보이지 않던 것 — 높이에 따라 단추 간격을 줄이고,
+   그래도 넘치면(600px 아래) 얇은 스크롤 막대를 보여 아래에 더 있다는 걸 알린다 */
+@media (min-width: 640px) and (max-height: 900px) {
+  .dk-rail-x .dk-rail-in { gap: 3px; padding-top: 12px; padding-bottom: 12px; }
+  .dk-rail-x .dk-rail-btn { height: 40px; }
+  .dk-rail-x .dk-rail-sep { margin: 3px 10px; }
+}
+@media (min-width: 640px) and (max-height: 760px) {
+  .dk-rail-x .dk-rail-in { gap: 1px; padding-top: 8px; padding-bottom: 8px; }
+  .dk-rail-x .dk-rail-btn { height: 33px; }
+  .dk-rail-x .dk-rail-btn svg { width: 19px; height: 19px; }
+  .dk-rail-x .dk-rail-sep { margin: 2px 10px; }
+}
+@media (min-width: 640px) and (max-height: 640px) {
+  .dk-rail-x .dk-rail-in { scrollbar-width: thin; scrollbar-color: rgba(28, 33, 31, 0.25) transparent; }
+  .dk-rail-x .dk-rail-in::-webkit-scrollbar { display: block; width: 4px; }
+  .dk-rail-x .dk-rail-in::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(28, 33, 31, 0.25); }
+}
+/* 큐브 고르기 카드: 카드가 좁으면(900px 창 등) 온도 숫자가 오른쪽 끝 밖으로 나가던 것 — 숫자 줄을 접는다 */
+.cs-nums { flex-wrap: wrap; row-gap: 6px; }
+/* 페이지 제목 줄 고정(Pager.tsx pinHead) — 쪽을 넘겨도 제목 · 제목 옆 단추는 제자리, 그 아래만 바뀐다 */
+.pg { position: relative; }
+.pg[data-head] > .pg-view { padding-top: var(--pg-head-pad, 0px); }
+.pg[data-head] > .pg-view .pg-head { position: absolute; z-index: 3; top: var(--pg-head-top); left: var(--pg-head-left); width: var(--pg-head-w); margin: 0; }
+/* 쪽 넘김에서 생육 리포트가 깨지던 것 — 첫 칸(요약 + 큐브 사진)의 사진이 한 쪽보다 커서 다음 쪽으로 밀리고 빈 큰 상자가 남았고,
+   지난 리포트 달력이 두 쪽에 걸쳐 잘렸다. 사진 높이를 쪽 높이에 맞추고 두 덩어리는 쪽 경계에서 나누지 않는다 */
+.pg-view .gr-photo { max-height: min(42vh, calc(var(--pg-h, 100vh) - 260px)); object-fit: cover; }
+.pg-view img { max-height: calc(var(--pg-h, 100vh) - 120px); }
+.pg-view :is(.gr-hero, .gr-list) { break-inside: avoid; }
+/* 2026-12-08 기록 화면: 카드 열 없이 작은 그래프만 — 한 쪽에 넷(두 칸 × 두 줄), 넘김 막대로 다음 넷 */
+.dk-main.is-records { grid-template-columns: minmax(0, 1fr); }
+.dk-analysis .pg-view > .dk-an-grid { grid-template-columns: 1fr 1fr; gap: 14px; }
+.dk-analysis .pg-view .dk-an-card { --an-h: calc((var(--pg-h, 600px) - 15px) / 2); height: var(--an-h); display: flex; flex-direction: column; overflow: hidden; }
+.dk-analysis .pg-view .dk-an-card > :is(.dk-chart.is-fill, .dk-chart-box) { flex: 1; min-height: 0; }
+.dk-chart.is-fill svg { height: 100%; }
+.dk-chart-box { display: grid; place-items: center; }
+/* 2026-12-08 상태 화면 바로 하기 상자: 줄이 접히는 폭(1023px 이하)에서는 같은 폭 칸에 놓아 아이콘이 위아래로 줄을 맞춘다 */
+@media (max-width: 1023px) {
+  .dk-quick-wrap { align-self: stretch; align-items: stretch; margin-top: 10px; }
+  .dk-quick, .dk-main.is-side .dk-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 4px 6px; border-radius: 22px; max-width: 100%; }
+  .dk-quick .dk-qbtn { min-width: 0; }
+}
+/* 2026-12-08 상태 화면 카드 열(생육 추이 · 큐브 상태)은 넘기지 않고 한 화면에 — 넘치면 DeskDashboard useFitColumn 이 단계를 올린다 */
+@media (min-width: 768px) {
+  .dk-cards.is-fit { overflow: hidden; }
+}
+.dk-cards.is-fit.fit-1 { gap: 10px; }
+.dk-cards.is-fit.fit-1 .dk-card { padding: 14px 16px; }
+.dk-cards.is-fit.fit-1 .dk-card-head { margin-bottom: 8px; }
+.dk-cards.is-fit.fit-1 .dk-trend-keys { margin-bottom: 4px; }
+.dk-cards.is-fit.fit-1 .dk-trend-read { margin-top: 4px; }
+.dk-cards.is-fit.fit-1 .dk-sum { margin-bottom: 8px; padding: 8px 11px; }
+.dk-cards.is-fit.fit-1 .dk-status .dk-tiles { gap: 6px; }
+.dk-cards.is-fit.fit-1 .dk-status .dk-tile { padding: 7px 11px; }
+.dk-cards.is-fit.fit-1 .dk-status .dk-tile b { font-size: 16px; }
+.dk-cards.is-fit.fit-2 .dk-status .dk-tile-ph { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.dk-cards.is-fit.fit-2 .dk-tile-ph .dk-ph-row { display: contents; }
+.dk-cards.is-fit.fit-2 .dk-tile-ph .dk-ph-row b { order: 3; }
+.dk-cards.is-fit.fit-2 .dk-tile-ph .dk-ph-mini { order: 2; margin-top: 0; }
+.dk-cards.is-fit.fit-2 .dk-tile-ph .dk-ph-mini-scale { display: none; }
+.dk-cards.is-fit.fit-2 .dk-trend-read small { display: none; }
+.dk-cards.is-fit.fit-3 .dk-sum small { display: none; }
+.dk-cards.is-fit.fit-3 .dk-sum { padding: 7px 11px; }
+.dk-cards.is-fit.fit-3 .dk-trend-read b { font-size: 17px; }
+.dk-cards.is-fit.fit-3 .dk-card { padding: 12px 14px; }
+.dk-cards.is-fit .dk-trend .dk-chart { max-width: var(--fit-chart, none); margin-inline: auto; }
+/* 아주 낮은 창(예: 1366 × 680): 생육 추이의 지금 값 줄(큐브 상태 칸에 같은 값이 있음) → 상태 한 줄 요약 순으로 뺀다 */
+.dk-cards.is-fit.fit-4 .dk-trend-read { display: none; }
+.dk-cards.is-fit.fit-5 .dk-sum { display: none; }
+.dk-cards.is-fit.fit-scroll { overflow-y: auto; }

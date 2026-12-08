@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronRight, LogOut, Sprout, WifiOff } from 'lucide-react';
 import type { ZoneConfig } from '../types/smartfarm';
+import { Pager } from './Pager';
 import { fmt } from '../lib/deviceMap';
 import './desk.css';
 
@@ -27,6 +28,8 @@ export const CubeSelectScreen: React.FC<{
           </div>
           {canSignOut && <button type="button" className="cs-out" onClick={onSignOut}><LogOut aria-hidden="true" />로그아웃</button>}
         </header>
+        {/* 2026-12-08 큐브가 많으면 세로 스크롤 대신 가로 쪽 넘김(768px 이상) */}
+        <Pager className="cs-pager" keys label="큐브 목록">
         <ul className="cs-grid" aria-label="내 큐브">
           {zones.map((z) => {
             const plant = z.cropId ? z.crop : '내 식물';
@@ -49,6 +52,7 @@ export const CubeSelectScreen: React.FC<{
             );
           })}
         </ul>
+        </Pager>
       </div>
     </div>
   );

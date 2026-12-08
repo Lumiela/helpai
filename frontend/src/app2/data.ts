@@ -110,16 +110,3 @@ export function writeLocal(sn: string, patch: Partial<LocalData>): LocalData {
 }
 export const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD (브라우저 시간대)
 
-// 리포트 결과(JSON)에서 사람이 읽을 요약을 찾는다
-export function reportSummary(result: unknown): string | null {
-  if (typeof result === 'string') return result.trim() || null;
-  if (!result || typeof result !== 'object') return null;
-  const o = result as Record<string, unknown>;
-  for (const k of ['summary', 'headline', 'overview', '요약', 'text', 'content']) {
-    const x = o[k];
-    if (typeof x === 'string' && x.trim()) return x.trim();
-    if (x && typeof x === 'object') { const inner = reportSummary(x); if (inner) return inner; }
-  }
-  for (const x of Object.values(o)) if (typeof x === 'string' && x.trim().length > 20) return x.trim();
-  return null;
-}

@@ -142,7 +142,7 @@ export const AlarmRulesAndLogs: React.FC<AlarmRulesAndLogsProps> = ({ logs, onCl
 
   return (
     <div className="bounded-page flex flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="pg-head flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-ink-strong">알림 이력</h2>
           <p className="text-sm text-ink-muted">

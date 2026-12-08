@@ -68,7 +68,7 @@ export const EdgeServerPanel: React.FC = () => {
 
   return (
     <section className="panel p-6 space-y-4" aria-labelledby="edge-title">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="pg-head flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h2 id="edge-title" className="text-lg font-semibold">엣지 서버</h2>
           <p className="text-sm text-ink-muted">현장 와이파이가 끊기면 젯슨이 같은 이름으로 AP 를 열고, 인터넷까지 끊기면 젯슨이 이어받습니다.</p>
