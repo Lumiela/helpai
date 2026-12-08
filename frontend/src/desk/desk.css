@@ -1181,6 +1181,14 @@ body:has(.dk-root) #ag-notification-toast-container { left: auto !important; rig
 .pg-view > .pg-full { height: var(--pg-h, 100%); overflow: hidden; break-after: column; }
 /* 쪽 경계에서 카드 · 표 줄이 반으로 잘리지 않게(한 쪽보다 크면 나뉜다) */
 .pg-view :is(.panel, .dk-card, .dk-an-card, .dk-crop-ask, tr, li, figure) { break-inside: avoid; }
+/* 2026-12-09 사용자: 자동 돌보기 기록 1쪽이 비어 보임 — 화면 전체를 감싼 카드(제목 줄 .pg-head 를 품은 .panel: 자동 돌보기 기록 · 엣지 서버)는
+   한 쪽보다 길어 어차피 나뉘는데, avoid 이면 브라우저가 통째로 다음 쪽으로 미룬 뒤 나눠 1쪽이 빈다. 이런 카드는 1쪽부터 흐르게 둔다.
+   또 카드 안쪽 여백만큼 고정 제목이 아래에 걸려 2쪽부터 첫 줄과 겹치고 카드 테두리가 쪽마다 반쯤 잘려 보이므로,
+   쪽 넘김에서는 다른 기능 화면처럼 바깥 카드 꾸밈을 뺀다(안쪽 상자 · 표는 그대로) */
+.pg-view .panel:has(.pg-head) { break-inside: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+/* 같은 날: 표 칸의 최소 폭(min-w-[13rem] 등) 합이 쪽 폭보다 크면(1024 × 768 의 자동 돌보기 명령 표) 오른쪽 칸이 쪽 밖으로 나가 잘렸다.
+   쪽 넘김에서는 표 자체처럼 칸 최소 폭도 풀어 쪽 폭 안에서 줄바꿈한다 */
+.pg-view :is(th, td)[class*="min-w-"] { min-width: 0 !important; }
 .pg-view :is(h1, h2, h3, thead) { break-after: avoid; }
 /* 가로 스크롤 상자는 다단에서 한 덩어리(잘림)가 되므로 풀고, 표는 쪽 폭에 맞춰 줄바꿈 */
 .pg-view .overflow-x-auto { overflow: visible; }
