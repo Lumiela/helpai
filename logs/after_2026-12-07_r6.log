@@ -1,0 +1,89 @@
+2026-12-07 10:55:00 post 시작(학습 끝 기다림)
+2026-12-08 04:56:14 post exit=0
+모델 runs/2026-12-07_r6/onnx_fp16 · ['CUDAExecutionProvider', 'CPUExecutionProvider']
+[범위] 266 s
+[sensors] 1206 s
+[extremes] 1252 s
+[실데이터] 조도계 오류값 2 분 · 12-03 고장 120 분 · 1278 s
+[결과 지표] 채점 4030 건 · 1688 s
+ranges     건조 선호                  n= 400 최저 0.998  fan_a 0.998 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+ranges     더운 작물                  n= 400 최저 0.995  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.995 heate 1.000 humid 1.000
+ranges     서늘한 작물                 n= 400 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+ranges     서버 새 범위(12-03)         n= 400 최저 0.995  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.995 heate 1.000 humid 1.000
+ranges     옛 범위(~12-03)           n= 400 최저 0.995  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.995 heate 1.000 humid 1.000
+ranges     좁은 범위                  n= 400 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    led_lux_boundary       n=2000 최저 0.993  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.993 heate 1.000 humid 1.000
+sensors    lux_all_failed         n= 105 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    lux_one_error          n= 125 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    lux_one_none           n= 118 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    lux_one_stuck          n= 112 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    range_mix              n=2500 최저 0.996  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.996 heate 1.000 humid 1.000
+sensors    sensors_ok             n= 104 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    sht_none               n= 122 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    sht_partial            n= 114 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    temp_humidity_mismatch n=1008 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    temp_no_response       n= 996 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    temp_spike             n= 996 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   humidity_full          n=  85 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   led_high_lux_dark      n= 106 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   led_lux_boundary       n=2000 최저 0.993  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.993 heate 1.000 humid 1.000
+extremes   range_mix              n=2500 최저 0.996  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.996 heate 1.000 humid 1.000
+extremes   soil_extreme           n= 108 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_humidity_mismatch n=1008 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_impossible        n= 101 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_no_response       n= 996 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_spike             n= 996 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+lux_errors lux_one_error_real     n=   2 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+fault_1203_all 12-03 08:30~11:00      n= 120 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+조도계 오류값 분에서 'LED 줄임' 답: 0
+결과 지표 관문: 통과
+  fan_action    need     n= 600 모델 1.000 교사 1.000 ✓
+  fan_action    no_need  n= 600 모델 1.000 교사 1.000 ✓
+  fan_action    event_ok n=   7 모델 0.857 교사 0.857 표본 부족
+  light_action  need     n= 600 모델 1.000 교사 1.000 ✓
+  light_action  no_need  n= 600 모델 1.000 교사 1.000 ✓
+  light_action  event_ok n=  65 모델 1.000 교사 1.000 ✓
+  irrigate_now  need     n= 600 모델 1.000 교사 1.000 ✓
+  irrigate_now  no_need  n= 600 모델 1.000 교사 1.000 ✓
+2026-12-08 05:24:24 r4_probe exit=0
+모델 runs/2026-12-07_r6/onnx_fp16 · ['CUDAExecutionProvider', 'CPUExecutionProvider']
+[climate · safety] 2000 행 · 259 s
+[grid] 2160 / 2160 행 · 531 s
+[invariance] 500 행 · 648 s
+climate    n=2000 최저 1.000  fan_ac 1.000 light_ 1.000 irriga 1.000 plant_ 1.000 data_s 1.000 heater 1.000 humidi 1.000
+safety     heater door            n=  74 off 1.000
+safety     heater temp unusable   n= 107 off 1.000
+safety     humid door             n=  77 off 1.000
+safety     humid temp rise        n=  62 off 1.000
+safety     humid too wet          n=  59 off 1.000
+safety     humid unusable         n=  49 off 1.000
+grid       n=2160  heater_action 1.000 humidifier_action 1.000
+invariance n=500  fan_ac 1.000 light_ 1.000 irriga 1.000 plant_ 1.000 data_s 1.000
+r5 관문: 통과
+2026-12-08 05:35:14 r5_probe exit=0
+모델 runs/2026-12-07_r6/onnx_fp16 · ['CUDAExecutionProvider', 'CPUExecutionProvider']
+[target_n] 2000 행 최저 0.999 · 245 s
+[heater_pwm_n] 2000 행 최저 1.000 · 502 s
+[grid] 450 행 {'fan_action': 1.0, 'light_action': 1.0, 'heater_action': 1.0, 'humidifier_action': 1.0} · 554 s
+[floor] 36 행 {'fan_action': 1.0} · 558 s
+[dry] 120 행 {'heater_action': 1.0, 'fan_action': 1.0} · 567 s
+[closed_loop] · 624 s
+target_min>=0.99         ✅
+heater_min>=0.99         ✅
+heater_edge>=0.99        ✅
+grid>=0.99               ✅
+floor=1.000              ✅
+dry>=0.99                ✅
+safety=1.000             ✅
+closed_loop_not_worse    ✅
+h1_target  rule  mean 21.68 · std 0.079 · <22 360 분 · 바꿈  45 · {'rule': 360}
+h1_target  model mean 21.68 · std 0.079 · <22 360 분 · 바꿈  45 · {'model': 360}
+h1_base    rule  mean 21.68 · std 0.079 · <22 360 분 · 바꿈  45 · {'rule': 360}
+h1_base    model mean 21.68 · std 0.079 · <22 360 분 · 바꿈  45 · {'model': 360}
+h2_target  rule  mean 23.46 · std 0.159 · <22  16 분 · 바꿈  45 · {'rule': 360}
+h2_target  model mean 23.46 · std 0.159 · <22  16 분 · 바꿈  45 · {'model': 360}
+h2_base    rule  mean 23.06 · std 0.088 · <22  16 분 · 바꿈  22 · {'rule': 360}
+h2_base    model mean 23.06 · std 0.088 · <22  16 분 · 바꿈  22 · {'model': 360}
+r6 관문: 통과
+2026-12-08 05:45:40 r6_probe exit=0
+2026-12-08 05:45:40 끝

@@ -1,0 +1,25 @@
+﻿python.exe : F:\helpai-train\.venv\Lib\site-packages\onnxconverter_common\float16.py:52: UserWarning: the float32 numbe
+r 5.960464477539063e-08 will be truncated to 1e-07
+At line:1 char:409
++ ... i-decision; & F:\helpai-train\.venv\Scripts\python.exe -m helpai_deci ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (F:\helpai-train...ncated to 1e-07:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  warnings.warn(
+F:\helpai-train\.venv\Lib\site-packages\onnxconverter_common\float16.py:70: UserWarning: the float32 number -5.96046447
+7539063e-08 will be truncated to -1e-07
+  warnings.warn(
+F:\helpai-train\.venv\Lib\site-packages\onnxconverter_common\float16.py:63: UserWarning: the float32 number -inf will b
+e truncated to -10000.0
+  warnings.warn(
+F:\helpai-train\.venv\Lib\site-packages\onnxconverter_common\float16.py:63: UserWarning: the float32 number -10000.0 wi
+ll be truncated to -10000.0
+  warnings.warn(
+F:\helpai-train\.venv\Lib\site-packages\onnxconverter_common\float16.py:52: UserWarning: the float32 number 9.999999717
+180685e-10 will be truncated to 1e-07
+  warnings.warn(
+F:\helpai-train\.venv\Lib\site-packages\onnxconverter_common\float16.py:63: UserWarning: the float32 number -3.40282346
+63852886e+38 will be truncated to -10000.0
+  warnings.warn(
+FP16 → runs\2026-11-28_r1\onnx_fp16\laya.onnx (807 MB)

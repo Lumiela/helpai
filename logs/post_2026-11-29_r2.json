@@ -1,0 +1,19 @@
+{
+ "rev": "2026-11-29_r2",
+ "done": [
+  "export (1.3 분)",
+  "convert (0.3 분)",
+  "predict (10.6 분)",
+  "compare (0.0 분)",
+  "calibrate (0.0 분)",
+  "evaluate (0.0 분)",
+  "bundle (0.1 분)",
+  "real (5.1 분)",
+  "fault (3.6 분)",
+  "reports (0.0 분)"
+ ],
+ "current": null,
+ "failed": null,
+ "message": "끝 — bundles/2026-11-29_r2.tar (810 MB) · 216 분",
+ "started": 1795943410.9008038
+}

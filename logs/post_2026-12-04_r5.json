@@ -1,0 +1,21 @@
+{
+ "rev": "2026-12-04_r5",
+ "base": "2026-12-03_r4b",
+ "done": [
+  "export (1.2 분)",
+  "convert (0.3 분)",
+  "jetson_ort (0.1 분)",
+  "predict (31.1 분)",
+  "compare (0.0 분)",
+  "calibrate (0.1 분)",
+  "evaluate (0.0 분)",
+  "bundle (0.0 분)",
+  "real (7.8 분)",
+  "fault (80.3 분)",
+  "reports (0.0 분)"
+ ],
+ "current": null,
+ "failed": null,
+ "message": "끝 — bundles/2026-12-04_r5.tar (807 MB) · 121 분",
+ "started": 1796387996.874016
+}

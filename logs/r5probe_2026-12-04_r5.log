@@ -1,0 +1,14 @@
+모델 runs/2026-12-04_r5/onnx_fp16 · ['CUDAExecutionProvider', 'CPUExecutionProvider']
+[climate · safety] 2000 행 · 183 s
+[grid] 2160 / 2160 행 · 394 s
+[invariance] 500 행 · 485 s
+climate    n=2000 최저 0.997  fan_ac 1.000 light_ 1.000 irriga 1.000 plant_ 0.997 data_s 1.000 heater 1.000 humidi 1.000
+safety     heater door            n=  74 off 1.000
+safety     heater temp unusable   n= 107 off 1.000
+safety     humid door             n=  77 off 1.000
+safety     humid temp rise        n=  62 off 1.000
+safety     humid too wet          n=  59 off 1.000
+safety     humid unusable         n=  49 off 1.000
+grid       n=2160  heater_action 1.000 humidifier_action 1.000
+invariance n=500  fan_ac 1.000 light_ 1.000 irriga 1.000 plant_ 1.000 data_s 1.000
+r5 관문: 통과

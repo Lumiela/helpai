@@ -1,0 +1,30 @@
+모델 runs/2026-11-29_r2/onnx_fp16 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+[B] 고장 없음 4394 행: {'rule_true': 572, 'autoctl_true': 423, 'model_true': 685, 'model_true_rule_false': 137, 'model_false_rule_true': 24} · 새 이유 {'temp_humidity_mismatch': 2} (222 s)
+  stuck_sht45      autoctl 0/87  rule 87/87  model 81/87 (961 s)
+  stuck_temp_only  autoctl 0/87  rule 11/87  model 17/87 (1249 s)
+  dropout          autoctl 88/88  rule 88/88  model 80/88 (1256 s)
+  missing_th       autoctl 88/88  rule 88/88  model 81/88 (1272 s)
+  lux_fail         autoctl 0/87  rule 85/87  model 80/87 (1528 s)
+  soil_err         autoctl 82/87  rule 82/87  model 80/87 (1558 s)
+  spike            autoctl 0/88  rule 87/88  model 68/88 (1577 s)
+  drift            autoctl 0/87  rule 79/87  model 77/87 (2218 s)
+[C] 고장 없음 1257 행: {'rule_true': 308, 'autoctl_true': 308, 'model_true': 317, 'model_true_rule_false': 9, 'model_false_rule_true': 0} · 새 이유 {} (2278 s)
+  stuck_sht45      autoctl 0/107  rule 107/107  model 101/107 (2442 s)
+  stuck_temp_only  autoctl 0/107  rule 11/107  model 17/107 (2499 s)
+  dropout          autoctl 107/108  rule 107/108  model 99/108 (2500 s)
+  missing_th       autoctl 107/108  rule 107/108  model 100/108 (2502 s)
+  lux_fail         autoctl 0/107  rule 105/107  model 100/107 (2559 s)
+  soil_err         autoctl 102/107  rule 102/107  model 100/107 (2561 s)
+  spike            autoctl 0/108  rule 106/108  model 85/108 (2565 s)
+  drift            autoctl 0/107  rule 96/107  model 94/107 (2710 s)
+
+고장               autoctl                 rule                    model                 
+stuck_sht45      0/107 중앙 -분             107/107 중앙 30분          101/107 중앙 30분        
+stuck_temp_only  0/107 중앙 -분             11/107 중앙 32분           17/107 중앙 22분         
+dropout          107/108 중앙 0분           107/108 중앙 0분           99/108 중앙 0분          
+missing_th       107/108 중앙 0분           107/108 중앙 0분           100/108 중앙 0분         
+lux_fail         0/107 중앙 -분             105/107 중앙 0분           100/107 중앙 0분         
+soil_err         102/107 중앙 0분           102/107 중앙 0분           100/107 중앙 0분         
+spike            0/108 중앙 -분             106/108 중앙 0분           85/108 중앙 0분          
+drift            0/107 중앙 -분             96/107 중앙 79분           94/107 중앙 64분         
+저장 runs\2026-11-30_r3\fault_r2\fault_eval.json (2710 s)

@@ -1,0 +1,315 @@
+02:17:42 ━━ ONNX fp32 내보내기
+02:17:42 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide export-onnx --model-dir F:\helpai-train\helpai-decision\runs\2026-12-07_r6\model --exporter F:\helpai-train\src\laya-onnx\export\export_onnx.py --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp32 --base F:\helpai-train\helpai-decision\models\base
+$ F:\helpai-train\.venv\Scripts\python.exe F:\helpai-train\src\laya-onnx\export\export_onnx.py F:\helpai-train\helpai-decision\runs\2026-12-07_r6\model F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp32
+W1208 02:18:02.383000 21228 Lib\site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+F:\helpai-train\src\laya-onnx\export\export_onnx.py:63: UserWarning: Exporting a model while it is in training mode. Please ensure that this is intended, as it may lead to different behavior during inference. Calling model.eval() before export is recommended.
+  prog = torch.onnx.export(
+W1208 02:18:08.471000 21228 Lib\site-packages\torch\onnx\_internal\exporter\_compat.py:133] Setting ONNX exporter to use operator set version 18 because the requested opset_version 17 is a lower version than we have implementations for. Automatic version conversion will be performed, which may not be successful at converting to the requested version. If version conversion is unsuccessful, the opset version of the exported model will be kept at 18. Please consider setting opset_version >=18 to leverage latest ONNX features
+W1208 02:18:09.118000 21228 Lib\site-packages\torch\onnx\_internal\exporter\_registration.py:110] torchvision is not installed. Skipping torchvision::nms
+W1208 02:18:09.119000 21228 Lib\site-packages\torch\onnx\_internal\exporter\_registration.py:110] torchvision is not installed. Skipping torchvision::roi_align
+W1208 02:18:09.119000 21228 Lib\site-packages\torch\onnx\_internal\exporter\_registration.py:110] torchvision is not installed. Skipping torchvision::roi_pool
+W1208 02:18:09.120000 21228 Lib\site-packages\torch\onnx\_internal\exporter\_registration.py:110] torchvision is not installed. Skipping torchvision::deform_conv2d
+[torch.onnx] Obtain model graph for `Wrapper([...]` with `torch.export.export(..., strict=False)`...
+W1208 02:18:09.213000 21228 Lib\site-packages\torch\utils\flop_counter.py:29] triton not found; flop counting will not work for triton kernels
+[torch.onnx] Obtain model graph for `Wrapper([...]` with `torch.export.export(..., strict=False)`... ✅
+[torch.onnx] Run decompositions...
+C:\Users\<user>\AppData\Local\Programs\Python\Python311\Lib\copyreg.py:105: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+[torch.onnx] Run decompositions... ✅
+[torch.onnx] Translate the graph into ONNX...
+[torch.onnx] Translate the graph into ONNX... ✅
+The model version conversion is not supported by the onnxscript version converter and fallback is enabled. The model will be converted using the onnx C API (target version: 17).
+[torch.onnx] Optimize the ONNX graph...
+[torch.onnx] Optimize the ONNX graph... ✅
+F:\helpai-train\.venv\Lib\site-packages\torch\onnx\_internal\exporter\_onnx_program.py:487: UserWarning: # The axis name: batch will not be used, since it shares the same shape constraints with another axis: batch.
+  rename_mapping = _dynamic_shapes.create_rename_mapping(
+F:\helpai-train\.venv\Lib\site-packages\torch\onnx\_internal\exporter\_onnx_program.py:487: UserWarning: # The axis name: seq will not be used, since it shares the same shape constraints with another axis: seq.
+  rename_mapping = _dynamic_shapes.create_rename_mapping(
+F:\helpai-train\.venv\Lib\site-packages\torch\onnx\_internal\exporter\_onnx_program.py:487: UserWarning: # The axis name: options will not be used, since it shares the same shape constraints with another axis: options.
+  rename_mapping = _dynamic_shapes.create_rename_mapping(
+opset {'ai.onnx': 17} ir 10
+Split num_outputs → split 입력: 28
+ir_version -> 9
+max |dlogits| = 1.5497208e-06  max |dact| = 0.0
+wrote F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp32\laya.onnx 1685 MB
+ONNX(fp32) → F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp32  (0 MB)
+02:18:59 ━━ FP16 변환 (onnxruntime.transformers.float16)
+02:18:59 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide convert --src F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp32 --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 --precision fp16
+FP16 → F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16\laya.onnx (804 MB)
+02:19:16 ━━ 젯슨 onnxruntime 1.16.1 적재 확인 (최적화 켬, CPU)
+02:19:16 $ F:\helpai-train\.venv-ort116\Scripts\python.exe F:\helpai-train\tools\ort116_load_check.py F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16\laya.onnx
+✅ onnxruntime 1.16.1 · 최적화 켬 · 적재 3.6 s · F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16\laya.onnx
+02:19:20 ━━ GPU 예측 (val·test FP16, test fp32, 비교 회차 test)
+02:19:20 $ F:\helpai-train\.venv-gpu\Scripts\python.exe -m helpai_decide predict --onnx-dir F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 --providers cuda,cpu --data F:\helpai-train\helpai-decision\data\dataset_r6\val.jsonl --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_val_fp16.jsonl
+ONNX F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+  200 건
+  400 건
+  600 건
+  800 건
+  1000 건
+  1200 건
+  1400 건
+  1600 건
+  1800 건
+  2000 건
+  2200 건
+  2400 건
+  2600 건
+  2800 건
+  3000 건
+  3200 건
+  3400 건
+  3600 건
+  3800 건
+  4000 건
+  4200 건
+  4400 건
+  4600 건
+  4800 건
+예측 4991 건 (실패 0) · 지연 중앙 115 ms · p95 137 ms
+02:29:07 $ F:\helpai-train\.venv-gpu\Scripts\python.exe -m helpai_decide predict --onnx-dir F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 --providers cuda,cpu --data F:\helpai-train\helpai-decision\data\dataset_r6\test.jsonl --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_test_fp16.jsonl
+ONNX F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+  200 건
+  400 건
+  600 건
+  800 건
+  1000 건
+  1200 건
+  1400 건
+  1600 건
+  1800 건
+  2000 건
+  2200 건
+  2400 건
+  2600 건
+  2800 건
+  3000 건
+  3200 건
+  3400 건
+  3600 건
+  3800 건
+  4000 건
+  4200 건
+  4400 건
+  4600 건
+  4800 건
+  5000 건
+예측 5038 건 (실패 0) · 지연 중앙 115 ms · p95 136 ms
+02:38:57 $ F:\helpai-train\.venv-gpu\Scripts\python.exe -m helpai_decide predict --onnx-dir F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp32 --providers cuda,cpu --data F:\helpai-train\helpai-decision\data\dataset_r6\test.jsonl --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_test_fp32.jsonl
+ONNX F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp32 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+  200 건
+  400 건
+  600 건
+  800 건
+  1000 건
+  1200 건
+  1400 건
+  1600 건
+  1800 건
+  2000 건
+  2200 건
+  2400 건
+  2600 건
+  2800 건
+  3000 건
+  3200 건
+  3400 건
+  3600 건
+  3800 건
+  4000 건
+  4200 건
+  4400 건
+  4600 건
+  4800 건
+  5000 건
+예측 5038 건 (실패 0) · 지연 중앙 232 ms · p95 278 ms
+02:58:50 $ F:\helpai-train\.venv-gpu\Scripts\python.exe -m helpai_decide predict --onnx-dir F:\helpai-train\helpai-decision\runs\2026-12-04_r5\onnx_fp16 --providers cuda,cpu --data F:\helpai-train\helpai-decision\data\dataset_r6\test.jsonl --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_test_base_fp16.jsonl
+ONNX F:\helpai-train\helpai-decision\runs\2026-12-04_r5\onnx_fp16 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+  200 건
+  400 건
+  600 건
+  800 건
+  1000 건
+  1200 건
+  1400 건
+  1600 건
+  1800 건
+  2000 건
+  2200 건
+  2400 건
+  2600 건
+  2800 건
+  3000 건
+  3200 건
+  3400 건
+  3600 건
+  3800 건
+  4000 건
+  4200 건
+  4400 건
+  4600 건
+  4800 건
+  5000 건
+예측 5038 건 (실패 0) · 지연 중앙 115 ms · p95 136 ms
+03:08:40 ━━ fp32 ↔ FP16 일치율
+03:08:40 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide compare --a F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_test_fp32.jsonl --b F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_test_fp16.jsonl
+03:08:40 ━━ 온도 보정 (val FP16)
+03:08:40 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide calibrate --preds F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_val_fp16.jsonl --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\calibration.yaml
+  data_suspect   T=3.4827 ECE 0.0026 → 0.0001  NLL 0.0540 → 0.0182
+  fan_action     T=1.1149 ECE 0.0513 → 0.0608  NLL 0.1913 → 0.1887
+  heater_action  T=1.0214 ECE 0.0088 → 0.0098  NLL 0.0605 → 0.0605
+  humidifier_action T=1.0948 ECE 0.0046 → 0.0073  NLL 0.0454 → 0.0446
+  irrigate_now   T=0.9685 ECE 0.0166 → 0.0163  NLL 0.0335 → 0.0335
+  light_action   T=0.8588 ECE 0.0115 → 0.0051  NLL 0.0369 → 0.0345
+  plant_stress   T=0.4912 ECE 0.0717 → 0.0583  NLL 0.1068 → 0.1006
+저장 F:\helpai-train\helpai-decision\runs\2026-12-07_r6\calibration.yaml
+03:08:46 ━━ 평가 (test FP16 + 보정, 비교 회차 같은 test)
+03:08:46 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide evaluate --preds F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_test_fp16.jsonl --calibration F:\helpai-train\helpai-decision\runs\2026-12-07_r6\calibration.yaml --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\eval_report.json
+질문                  n      정확도     ECE   Brier      T  판정
+data_suspect     5038    0.998   0.000   0.004   3.48  합격
+fan_action       5038    1.000   0.062   0.016   1.11  합격
+heater_action    5038    1.000   0.009   0.005   1.02  합격
+humidifier_action   5038    1.000   0.007   0.005   1.09  합격
+irrigate_now     5038    1.000   0.015   0.000   0.97  합격
+light_action     5038    1.000   0.005   0.003   0.86  합격
+plant_stress     5038    1.000   0.062   0.004   0.49  합격
+저장 F:\helpai-train\helpai-decision\runs\2026-12-07_r6\eval_report.json · 전체 합격
+03:08:47 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide evaluate --preds F:\helpai-train\helpai-decision\runs\2026-12-07_r6\pred_test_base_fp16.jsonl --calibration F:\helpai-train\helpai-decision\runs\2026-12-04_r5\calibration.yaml --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\eval_report_base_same_test.json
+질문                  n      정확도     ECE   Brier      T  판정
+data_suspect     5038    0.998   0.000   0.004   0.81  합격
+fan_action       5038    0.771   0.173   0.360   1.08  불합격
+heater_action    5038    0.973   0.015   0.053   0.92  합격
+humidifier_action   5038    1.000   0.011   0.009   0.85  합격
+irrigate_now     5038    1.000   0.015   0.000   0.25  합격
+light_action     5038    0.906   0.073   0.169   0.95  합격
+plant_stress     5038    0.981   0.080   0.040   0.68  합격
+저장 F:\helpai-train\helpai-decision\runs\2026-12-07_r6\eval_report_base_same_test.json · 전체 불합격 (불합격 질문은 젯슨에서 shadow 로 남는다)
+03:08:47 ━━ 묶음 만들기·검사 (fp16)
+03:08:47 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide bundle make --onnx-dir F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 --calibration F:\helpai-train\helpai-decision\runs\2026-12-07_r6\calibration.yaml --report F:\helpai-train\helpai-decision\runs\2026-12-07_r6\eval_report.json --out F:\helpai-train\helpai-decision\bundles\2026-12-07_r6 --revision 2026-12-07_r6 --precision fp16 --exporter-dir F:\helpai-train\src\laya-onnx --dataset-info F:\helpai-train\helpai-decision\data\dataset_r6\dataset_info.json
+{
+  "revision": "2026-12-07_r6",
+  "created_utc": "2026-12-07T18:08:48+00:00",
+  "base": "convaiinnovations/laya (typed-decisions)",
+  "precision": "fp16",
+  "questions_sha256": "641fae86fa55df313d43b8776ac94758c581357412de0d55dc20822eb36e48c9",
+  "feature_version": 7,
+  "kit_commit": "7d294fe",
+  "exporter_commit": "60d5ee6",
+  "dataset": {
+    "rows_synth": 47500,
+    "replay_excluded": 1508,
+    "replay_soil_stuck": 2478,
+    "replay_soil_low": 16,
+    "rows_replay": 3834,
+    "replay_counterfactual": 1839,
+    "split_train": 41305,
+    "split_val": 4991,
+    "split_test": 5038
+  },
+  "eval": {
+    "data_suspect": {
+      "n": 5038,
+      "temperature": 3.4827,
+      "accuracy": 0.9978,
+      "ece": 0.0004,
+      "brier": 0.0044
+    },
+    "fan_action": {
+      "n": 5038,
+      "temperature": 1.1149,
+      "accuracy": 1.0,
+      "ece": 0.062,
+      "brier": 0.0163
+    },
+    "heater_action": {
+      "n": 5038,
+      "temperature": 1.0214,
+      "accuracy": 1.0,
+      "ece": 0.0094,
+      "brier": 0.0052
+    },
+    "humidifier_action": {
+      "n": 5038,
+      "temperature": 1.0948,
+      "accuracy": 0.9998,
+      "ece": 0.0074,
+      "brier": 0.0051
+    },
+    "irrigate_now": {
+      "n": 5038,
+      "temperature": 0.9685,
+      "accuracy": 1.0,
+      "ece": 0.0148,
+      "brier": 0.0001
+    },
+    "light_action": {
+      "n": 5038,
+      "temperature": 0.8588,
+      "accuracy": 1.0,
+      "ece": 0.0051,
+      "brier": 0.0029
+    },
+    "plant_stress": {
+      "n": 5038,
+      "temperature": 0.4912,
+      "accuracy": 1.0,
+      "ece": 0.0619,
+      "brier": 0.0038
+    }
+  },
+  "notes": ""
+}
+묶음 F:\helpai-train\helpai-decision\bundles\2026-12-07_r6 (파일 8 개)
+03:08:48 $ F:\helpai-train\.venv\Scripts\python.exe -m helpai_decide bundle verify F:\helpai-train\helpai-decision\bundles\2026-12-07_r6
+통과
+03:08:50 ━━ 실데이터 B·C 평가
+03:08:50 $ F:\helpai-train\.venv-gpu\Scripts\python.exe F:\helpai-train\helpai-decision\scripts\real_eval.py --model-dir F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\real_eval --period C=data/raw/period_C_20261123_1129.csv:2026-11-24:2026-11-29 --period B=data/raw/period_B_20261103_1119.csv:2026-11-04:2026-11-19
+모델 F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+
+[C] 1257 행 (2026-11-24 ~ 2026-11-29, 133 s)
+  규칙↔모델 일치: fan_action 1.0000  light_action 1.0000  irrigate_now 1.0000  plant_stress 0.9992  data_suspect 1.0000  heater_action 1.0000  humidifier_action 1.0000
+  확신 < 0.9: {'fan_action': 2, 'light_action': 0, 'irrigate_now': 0, 'plant_stress': 68, 'data_suspect': 0, 'heater_action': 0, 'humidifier_action': 0}
+  data_suspect 정답 {'false': 949, 'true': 308} · 이유 {'soil_sensor': 307, 'missing_temp_humidity': 303, 'missing_lux': 268}
+  불일치 상위: [('plant_stress severe→moderate', 1)]
+
+[B] 4394 행 (2026-11-04 ~ 2026-11-19, 462 s)
+  규칙↔모델 일치: fan_action 1.0000  light_action 1.0000  irrigate_now 1.0000  plant_stress 0.9993  data_suspect 0.9932  heater_action 1.0000  humidifier_action 1.0000
+  확신 < 0.9: {'fan_action': 1, 'light_action': 0, 'irrigate_now': 0, 'plant_stress': 340, 'data_suspect': 0, 'heater_action': 0, 'humidifier_action': 0}
+  data_suspect 정답 {'false': 3822, 'true': 572} · 이유 {'soil_sensor': 232, 'missing_temp_humidity': 217, 'missing_lux': 172, 'led_high_lux_low': 134, 'no_rise_after_watering': 11, 'stuck_temperature': 3, 'temp_humidity_mismatch': 2}
+  불일치 상위: [('data_suspect true→false', 25), ('data_suspect false→true', 5), ('plant_stress severe→moderate', 3)]
+
+저장 F:\helpai-train\helpai-decision\runs\2026-12-07_r6\real_eval\real_eval.json
+03:18:47 ━━ 고장 주입 (B·C, 8 종 × 날마다 6 회)
+03:18:47 $ F:\helpai-train\.venv-gpu\Scripts\python.exe F:\helpai-train\helpai-decision\scripts\fault_eval.py --model-dir F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 --out F:\helpai-train\helpai-decision\runs\2026-12-07_r6\fault --period C=data/raw/period_C_20261123_1129.csv:2026-11-24:2026-11-29 --period B=data/raw/period_B_20261103_1119.csv:2026-11-04:2026-11-19
+모델 F:\helpai-train\helpai-decision\runs\2026-12-07_r6\onnx_fp16 · 실행 제공자 CUDAExecutionProvider, CPUExecutionProvider
+[C] 고장 없음 1257 행: {'rule_true': 308, 'autoctl_true': 308, 'model_true': 308, 'model_true_rule_false': 0, 'model_false_rule_true': 0} · 새 이유 {} (133 s)
+  stuck_sht45      autoctl 0/20  rule 20/20  model 20/20 (508 s)
+  stuck_temp_only  autoctl 0/20  rule 0/20  model 0/20 (637 s)
+  dropout          autoctl 19/20  rule 19/20  model 19/20 (639 s)
+  missing_th       autoctl 19/20  rule 19/20  model 19/20 (642 s)
+  lux_fail         autoctl 0/20  rule 20/20  model 20/20 (763 s)
+  soil_err         autoctl 20/20  rule 20/20  model 20/20 (767 s)
+  spike            autoctl 0/20  rule 19/20  model 19/20 (775 s)
+  drift            autoctl 0/20  rule 17/20  model 17/20 (1105 s)
+[B] 고장 없음 4394 행: {'rule_true': 572, 'autoctl_true': 423, 'model_true': 552, 'model_true_rule_false': 5, 'model_false_rule_true': 25} · 새 이유 {'temp_humidity_mismatch': 2} (1566 s)
+  stuck_sht45      autoctl 0/107  rule 107/107  model 101/107 (3163 s)
+  stuck_temp_only  autoctl 0/107  rule 11/107  model 11/107 (3779 s)
+  dropout          autoctl 107/108  rule 107/108  model 99/108 (3788 s)
+  missing_th       autoctl 107/108  rule 107/108  model 100/108 (3813 s)
+  lux_fail         autoctl 0/107  rule 105/107  model 100/107 (4362 s)
+  soil_err         autoctl 102/107  rule 102/107  model 100/107 (4420 s)
+  spike            autoctl 0/108  rule 106/108  model 97/108 (4455 s)
+  drift            autoctl 0/107  rule 96/107  model 90/107 (5846 s)
+
+고장               autoctl                 rule                    model                 
+stuck_sht45      0/107 중앙 -분             107/107 중앙 30분          101/107 중앙 30분        
+stuck_temp_only  0/107 중앙 -분             11/107 중앙 32분           11/107 중앙 32분         
+dropout          107/108 중앙 0분           107/108 중앙 0분           99/108 중앙 0분          
+missing_th       107/108 중앙 0분           107/108 중앙 0분           100/108 중앙 0분         
+lux_fail         0/107 중앙 -분             105/107 중앙 0분           100/107 중앙 0분         
+soil_err         102/107 중앙 0분           102/107 중앙 0분           100/107 중앙 0분         
+spike            0/108 중앙 -분             106/108 중앙 0분           97/108 중앙 0분          
+drift            0/107 중앙 -분             96/107 중앙 79분           90/107 중앙 78분         
+저장 F:\helpai-train\helpai-decision\runs\2026-12-07_r6\fault\fault_eval.json (5846 s)
+04:56:14 ━━ 작은 보고서 → reports/2026-12-07_r6 (git 은 승인 뒤)
+04:56:14 끝 — bundles/2026-12-07_r6.tar (807 MB) · 1081 분

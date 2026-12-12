@@ -1,0 +1,15 @@
+합성 20000 건 생성 (seed 20261127)
+재생 data/raw/r4_cube001_1103_1203.csv
+{
+  "rows_synth": 47500,
+  "replay_excluded": 1508,
+  "replay_soil_stuck": 2478,
+  "replay_soil_low": 16,
+  "rows_replay": 3834,
+  "replay_counterfactual": 1839,
+  "split_train": 41305,
+  "split_val": 4991,
+  "split_test": 5038
+}
+정답 분포(train): {"fan_action": {"up": 11080, "down": 6095, "off": 7086, "hold": 17044}, "light_action": {"off": 7727, "decrease": 5405, "increase": 18087, "hold": 10086}, "irrigate_now": {"false": 32641, "true": 8664}, "plant_stress": {"mild": 12084, "moderate": 11079, "severe": 7282, "none": 10860}, "data_suspect": {"false": 31978, "true": 9327}, "heater_action": {"hold": 35058, "up": 3317, "off": 2356, "down": 574}, "humidifier_action": {"hold": 37845, "on": 1389, "off": 2071}}
+exit=0

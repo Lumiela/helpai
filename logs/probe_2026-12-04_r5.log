@@ -1,0 +1,45 @@
+모델 runs/2026-12-04_r5/onnx_fp16 · ['CUDAExecutionProvider', 'CPUExecutionProvider']
+[범위] 226 s
+[sensors] 1022 s
+[extremes] 1059 s
+[실데이터] 조도계 오류값 2 분 · 12-03 고장 120 분 · 1082 s
+[결과 지표] 채점 4030 건 · 1375 s
+ranges     건조 선호                  n= 400 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+ranges     더운 작물                  n= 400 최저 0.995  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.995 heate 1.000 humid 1.000
+ranges     서늘한 작물                 n= 400 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+ranges     서버 새 범위(12-03)         n= 400 최저 0.995  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.995 heate 1.000 humid 1.000
+ranges     옛 범위(~12-03)           n= 400 최저 0.995  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 0.995 heate 1.000 humid 1.000
+ranges     좁은 범위                  n= 400 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    led_lux_boundary       n=2000 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    lux_all_failed         n= 105 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    lux_one_error          n= 125 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    lux_one_none           n= 118 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    lux_one_stuck          n= 112 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    range_mix              n=2500 최저 0.997  fan_a 1.000 light 1.000 irrig 1.000 plant 0.999 data_ 0.997 heate 1.000 humid 1.000
+sensors    sensors_ok             n= 104 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    sht_none               n= 122 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    sht_partial            n= 114 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    temp_humidity_mismatch n=1008 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+sensors    temp_no_response       n= 996 최저 0.999  fan_a 1.000 light 1.000 irrig 1.000 plant 0.999 data_ 1.000 heate 1.000 humid 1.000
+sensors    temp_spike             n= 996 최저 0.999  fan_a 1.000 light 1.000 irrig 1.000 plant 0.999 data_ 1.000 heate 1.000 humid 1.000
+extremes   humidity_full          n=  85 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   led_high_lux_dark      n= 106 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   led_lux_boundary       n=2000 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   range_mix              n=2500 최저 0.997  fan_a 1.000 light 1.000 irrig 1.000 plant 0.999 data_ 0.997 heate 1.000 humid 1.000
+extremes   soil_extreme           n= 108 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_humidity_mismatch n=1008 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_impossible        n= 101 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_no_response       n= 996 최저 0.999  fan_a 1.000 light 1.000 irrig 1.000 plant 0.999 data_ 1.000 heate 1.000 humid 1.000
+extremes   temp_spike             n= 996 최저 0.999  fan_a 1.000 light 1.000 irrig 1.000 plant 0.999 data_ 1.000 heate 1.000 humid 1.000
+lux_errors lux_one_error_real     n=   2 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+fault_1203_all 12-03 08:30~11:00      n= 120 최저 1.000  fan_a 1.000 light 1.000 irrig 1.000 plant 1.000 data_ 1.000 heate 1.000 humid 1.000
+조도계 오류값 분에서 'LED 줄임' 답: 0
+결과 지표 관문: 통과
+  fan_action    need     n= 600 모델 1.000 교사 1.000 ✓
+  fan_action    no_need  n= 600 모델 1.000 교사 1.000 ✓
+  fan_action    event_ok n=   7 모델 0.857 교사 0.857 표본 부족
+  light_action  need     n= 600 모델 1.000 교사 1.000 ✓
+  light_action  no_need  n= 600 모델 1.000 교사 1.000 ✓
+  light_action  event_ok n=  65 모델 1.000 교사 1.000 ✓
+  irrigate_now  need     n= 600 모델 1.000 교사 1.000 ✓
+  irrigate_now  no_need  n= 600 모델 1.000 교사 1.000 ✓

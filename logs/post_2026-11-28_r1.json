@@ -1,0 +1,13 @@
+{
+ "rev": "2026-11-28_r1",
+ "done": [
+  "export",
+  "convert",
+  "serve"
+ ],
+ "current": null,
+ "failed": null,
+ "message": "일시 중지 22:28 (val fp32 494/1992 행에서 멈춤) — reports/2026-11-28_r1/README.md §6 으로 이어 간다",
+ "started": 1795870912.9409473,
+ "paused": "predict"
+}

@@ -1,0 +1,37 @@
+TrainConfig: TrainConfig(epochs=1, micro_batch=8, grad_accum=8, encoder_lr=2.5e-05, head_lr=0.0001, min_lr=1e-06, weight_decay=0.01, grad_clip=1.0, loss='rlcd', rl_samples=4, sigma_start=0.4, sigma_end=0.1, w_sph=0.75, w_rps=1.0, shuffle_options=(), option_layout=None, freeze_encoder=False, calib_max=400, calib_frac=0.1, calib_seed=20260922, seed=0, max_len=None, head_max_len=None, amp=None, gradient_checkpointing=False, log_every=100, label_smoothing=0.0, text_column='text', label_column='label', question_id='label', instructions=None, eval_data='data\\trial\\val.jsonl', target_error=0.1, min_abstain_n=10)
+dry-run: eval 200 rows read, 1000 valid items, skipped: {}
+dry-run: 1280 rows read, 6400 valid items, skipped: {}
+dry-run: optimizer budget: 6000 train item(s), effective batch up to 64 (micro_batch 8 x grad_accum 8), 94 optimizer updates over 1 epoch(s)
+python.exe : W1128 18:56:57.445000 23988 Lib\site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] N
+OTE: Redirects are currently not supported in Windows or MacOs.
+At F:\helpai-train\run_trial.ps1:9 char:1
++ & $py -m helpai_decide train --config F:\helpai-train\training_trial. ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (W1128 18:56:57....ndows or MacOs.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+dry_run → {'data': 'data\\trial\\train.jsonl', 'rows_read': 1280, 'valid_items': 6400, 'train_items': 6000, 'calibration_items': 400, 'effective_batch': 64, 'optimizer_updates': 94, 'skipped': {}, 'max_len': 1024, 'head_max_len': 256, 'eval_data': 'data\\trial\\val.jsonl', 'eval_rows_read': 200, 'eval_valid_items': 1000, 'eval_skipped': {}}
+eval items 1000 from data\trial\val.jsonl (skipped {}, 0 overlapping training/calibration items)
+train items 6000, calibration items 400, eval items 1000 (data\trial\val.jsonl), skipped {}, device cuda:0
+optimizer budget: 6000 train item(s), effective batch up to 64 (micro_batch 8 x grad_accum 8), 94 optimizer updates over 1 epoch(s)
+epoch 1/1 step 100 loss 0.9833
+epoch 1/1 step 200 loss 0.3975
+epoch 1/1 step 300 loss 0.1432
+epoch 1/1 step 400 loss 0.3952
+epoch 1/1 step 500 loss 0.4214
+epoch 1/1 step 600 loss 0.1934
+epoch 1/1 step 700 loss -0.2576
+epoch 1/1 mean loss 0.3482
+
+=== Evaluation (before vs after fine-tuning on 1000 held-out items from data\trial\val.jsonl) ===
+Metric                 Before         After          Delta         
+-----------------------------------------------------------------
+Accuracy               0.4820         0.9800         +0.4980       
+Loss                   1.0437         0.2115         -0.8322       
+ECE                    0.0702         0.0525         -0.0177       
+Brier (multi-class)    0.5595         0.0481         -0.5114       
+Brier (top-1)          0.2176         0.0243         -0.1933       
+Mean Confidence        0.4358         0.9294         +0.4936       
+-----------------------------------------------------------------
+
+학습 끝 4.6 분 → runs\trial\model
