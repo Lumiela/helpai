@@ -1,0 +1,95 @@
+diff --git a/export/export_onnx.py b/export/export_onnx.py
+index 02f3a02..4fa97fd 100644
+--- a/export/export_onnx.py
++++ b/export/export_onnx.py
+@@ -52,18 +52,81 @@ ex[1][1, 30:] = 0  # second row padded
+ out = os.path.join(out_dir, "laya.onnx")
+ # grad must stay enabled: nn.TransformerEncoderLayer's fused "fast path" (not exportable) is only taken under no_grad.
+ batch, seq, opts = torch.export.Dim("batch"), torch.export.Dim("seq", min=8), torch.export.Dim("options", min=2)
+-prog = torch.onnx.export(
+-    w, ex, opset_version=18, dynamo=True, optimize=True,
+-    input_names=["input_ids", "attention_mask", "marker_pos", "marker_mask", "qtype"],
+-    output_names=["logits", "act_probs"],
+-    dynamic_shapes={"input_ids": {0: batch, 1: seq}, "attention_mask": {0: batch, 1: seq},
+-                    "marker_pos": {0: batch, 1: opts}, "marker_mask": {0: batch, 1: opts}, "qtype": {0: batch}},
+-)
+-prog.save(out, external_data=False)
++# helpai (2026-12-01): Jetson JetPack 5 의 onnxruntime 1.16 은 IR 9 까지만 읽고, opset 18 그래프는 최적화하다 깨진다
++# (ReduceMean axes). dynamo 내보내기는 opset 18 아래로 내리면 Split(num_outputs) 가 남아 깨지므로, opset < 18 이면
++# TorchScript 내보내기(dynamo=False)를 쓴다. 저장 뒤 IR 판은 LAYA_ONNX_MAX_IR(기본 9) 이하로.
++# 예전 형식(집 PC 전용): LAYA_ONNX_OPSET=18 LAYA_ONNX_MAX_IR=10
++OPSET = int(os.environ.get("LAYA_ONNX_OPSET", "17"))
++MAX_IR = int(os.environ.get("LAYA_ONNX_MAX_IR", "9"))
++NAMES_IN = ["input_ids", "attention_mask", "marker_pos", "marker_mask", "qtype"]
++if OPSET >= 18 or os.environ.get("LAYA_ONNX_DYNAMO", "1") == "1":
++    prog = torch.onnx.export(
++        w, ex, opset_version=OPSET, dynamo=True, optimize=True,
++        input_names=NAMES_IN,
++        output_names=["logits", "act_probs"],
++        dynamic_shapes={"input_ids": {0: batch, 1: seq}, "attention_mask": {0: batch, 1: seq},
++                        "marker_pos": {0: batch, 1: opts}, "marker_mask": {0: batch, 1: opts}, "qtype": {0: batch}},
++    )
++    prog.save(out, external_data=False)
++else:
++    torch.onnx.export(
++        w, ex, out, opset_version=OPSET, dynamo=False, do_constant_folding=True,
++        input_names=NAMES_IN, output_names=["logits", "act_probs"],
++        dynamic_axes={"input_ids": {0: "batch", 1: "seq"}, "attention_mask": {0: "batch", 1: "seq"},
++                      "marker_pos": {0: "batch", 1: "options"}, "marker_mask": {0: "batch", 1: "options"},
++                      "qtype": {0: "batch"}, "logits": {0: "batch", 1: "options"}, "act_probs": {0: "batch"}},
++    )
++
++import onnx  # noqa: E402
++
++_m = onnx.load(out)
++_ops = {o.domain or "ai.onnx": o.version for o in _m.opset_import}
++print("opset", _ops, "ir", _m.ir_version)
++_changed = False
++if _ops.get("ai.onnx", 18) < 18:
++    # torch 의 opset 18 → 17 자동 변환이 Split 의 num_outputs(opset 18 속성)를 남긴다 → 같은 크기로 나누는 split 입력으로 바꾼다
++    _inf = onnx.shape_inference.infer_shapes(_m)
++    _dims = {v.name: [d.dim_value if d.HasField("dim_value") else None for d in v.type.tensor_type.shape.dim]
++             for v in list(_inf.graph.value_info) + list(_inf.graph.input) + list(_inf.graph.output)}
++    _fixed = 0
++    for _n in _m.graph.node:
++        _na = [a for a in _n.attribute if a.name == "num_outputs"]
++        if _n.op_type != "Split" or not _na:
++            continue
++        _k = _na[0].i
++        _ax = next((a.i for a in _n.attribute if a.name == "axis"), 0)
++        _shape = _dims.get(_n.input[0])
++        _size = _shape[_ax] if _shape and -len(_shape) <= _ax < len(_shape) else None
++        if not _size or _size % _k:
++            raise SystemExit("Split %s: axis %d 크기를 모른다(%s) — opset 18 로 내보내라" % (_n.name, _ax, _shape))
++        _sname = _n.name + "_sizes"
++        _m.graph.initializer.append(onnx.numpy_helper.from_array(np.full(_k, _size // _k, dtype=np.int64), _sname))
++        if len(_n.input) == 1:
++            _n.input.append(_sname)
++        else:
++            _n.input[1] = _sname
++        _n.attribute.remove(_na[0])
++        _fixed += 1
++    del _inf
++    print("Split num_outputs → split 입력:", _fixed)
++    _changed = _changed or bool(_fixed)
++if _m.ir_version > MAX_IR:
++    _m.ir_version = MAX_IR
++    print("ir_version ->", MAX_IR)
++    _changed = True
++if _changed:
++    onnx.checker.check_model(_m)
++    _ext = os.path.exists(out + ".data")   # torch 가 가중치를 laya.onnx.data 로 뺐다면 같은 모양으로 다시 쓴다
++    if _ext:
++        os.remove(out + ".data")
++    onnx.save(_m, out, save_as_external_data=_ext, all_tensors_to_one_file=True, location="laya.onnx.data")
++del _m
+ 
+ # ship the tokenizer + calibration config next to the graph
+ shutil.copytree(os.path.join(model_dir, "tokenizer"), os.path.join(out_dir, "tokenizer"), dirs_exist_ok=True)
+-out_cfg = {k: cfg[k] for k in ("max_len", "head_max_len", "temperature", "temperature_by_options")}
++out_cfg = {k: cfg[k] for k in ("max_len", "head_max_len", "temperature")}
++# laya.train fine-tunes write no per-option temperatures (only per-type); the runtime treats the key as optional.
++out_cfg["temperature_by_options"] = dict(cfg.get("temperature_by_options") or {})
+ # convaiinnovations/laya ships choice:11+ = 0.1006, below the runtime's [0.5, 5] clamp (receptron/laya#10).
+ # 0.945 is the held-out NLL fit for the English checkpoint (NandhaKishorM/laya#1245). Only the known-bad value
+ # is replaced, so a fixed upstream config passes through untouched.

@@ -62,6 +62,7 @@ edge/              gpu_server.py — GPU 판 laya-edge (Python 3.8 · onnxruntim
                    gpu_bench.py — ONNX GPU 실측 (Python 3.8, manual/05)
 collector/         shadow 수집기 이미지 (helpai_decide collect — 서버 읽기만, 명령 없음)
 scripts/           pipeline.sh (집 PC 전 과정) · jetson_check_kit.py (젯슨 실측 꾸러미) · jetson_quicktest.sh (젯슨 실측 한 번에)
+                   pack_datasets.py (datasets/ 묶기) · windows/ (집 PC 학습 스크립트 · 내보내기 도구 패치)
 tests/             시험 — python -m unittest discover -s tests -t .
 docs/ manual/      문서
 reports/<rev>/     회차별 작은 결과(JSON·YAML) — git 으로 공유

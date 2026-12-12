@@ -12,3 +12,6 @@ Dockerfile text eol=lf
 
 # 회차별 데이터셋 묶음 (datasets/) — 줄바꿈 변환 · diff 없이
 *.gz binary
+
+# git apply 가 CRLF 로 깨지지 않게
+scripts/windows/*.patch text eol=lf

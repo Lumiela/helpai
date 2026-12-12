@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laya 학습 진행</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--mute:#5d6b7a;--line:#d8dee5;--acc:#2f6fd6;--ok:#178a5b;--warn:#b26a00;--grid:#e7ecf1}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#171e26;--ink:#e3e9ef;--mute:#93a1b0;--line:#2a333e;--acc:#7aa7ff;--ok:#4cc38a;--warn:#f0b45a;--grid:#222b35}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Malgun Gothic",sans-serif;padding:18px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:1080px;margin:0 auto;display:grid;gap:14px}
+h1{font-size:20px;margin:0}.mute{color:var(--mute)}
+.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:baseline}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.bar{height:12px;background:var(--grid);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar>div{height:100%;background:var(--acc);transition:width .6s}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto;display:block}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:600;background:var(--grid)}
+.steps{display:flex;flex-wrap:wrap;gap:6px}.steps span{padding:3px 9px;border-radius:6px;border:1px solid var(--line);font-size:12.5px}
+.steps .done{border-color:var(--ok);color:var(--ok)}.steps .run{border-color:var(--acc);color:var(--acc);font-weight:600}.steps .fail{border-color:#d33;color:#d33}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:4px 8px;border-top:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:600;border-top:0}
+</style></head><body><div class="wrap">
+<div class="top"><h1>Laya 학습 진행</h1><span class="mute" id="rev"></span><span class="pill" id="phase">-</span><span class="mute" id="upd"></span></div>
+<div class="card"><div class="top"><span class="big" id="pct">-</span><span id="stepinfo" class="mute"></span></div>
+<div class="bar"><div id="barfill" style="width:0"></div></div>
+<div class="kv"><span class="mute">에폭</span><span id="epoch">-</span><span class="mute">속도</span><span id="rate">-</span><span class="mute">남은 시간</span><span id="eta">-</span><span class="mute">경과</span><span id="elapsed">-</span></div></div>
+<div class="grid">
+<div class="card"><b>손실</b> <span class="mute">(100 스텝마다, 굵은 선 = 이동 평균)</span><svg id="loss" viewBox="0 0 520 220"></svg><div class="mute" id="means"></div></div>
+<div class="card"><b>GPU</b> <span class="mute">(30 초마다 · 사용률 % · 메모리 GB · 온도 °C)</span><svg id="gpu" viewBox="0 0 520 220"></svg><div class="mute" id="gpunow"></div></div>
+</div>
+<div class="card" id="evalcard" hidden><b>학습 직후 평가</b> <span class="mute">(val 일부, PyTorch 원본)</span><table id="eval"></table></div>
+<div class="card"><b>학습 뒤 단계</b> <div class="steps" id="post"></div><div class="mute" id="postmsg"></div></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const fmtT=s=>{if(s==null||!isFinite(s))return"-";s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h?h+"시간 ":"")+m+"분"};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function chart(svg,series,opt){const W=520,H=220,L=40,R=10,T=10,B=24;let xs=[],ys=[];series.forEach(s=>s.pts.forEach(p=>{xs.push(p[0]);ys.push(p[1])}));
+ if(!xs.length){svg.innerHTML=`<text x="260" y="110" text-anchor="middle" fill="${css('--mute')}" font-size="13">아직 데이터 없음</text>`;return}
+ let x0=Math.min(...xs),x1=Math.max(...xs),y0=opt.y0!=null?opt.y0:Math.min(...ys),y1=opt.y1!=null?opt.y1:Math.max(...ys);if(x1==x0)x1=x0+1;if(y1==y0)y1=y0+1;
+ const X=x=>L+(x-x0)/(x1-x0)*(W-L-R),Y=y=>T+(1-(y-y0)/(y1-y0))*(H-T-B);let g="";
+ for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,yy=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="${css('--grid')}"/><text x="${L-6}" y="${yy+4}" text-anchor="end" font-size="10" fill="${css('--mute')}">${opt.fmt?opt.fmt(v):v.toFixed(2)}</text>`}
+ g+=`<text x="${L}" y="${H-6}" font-size="10" fill="${css('--mute')}">${opt.xl?opt.xl(x0):x0}</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="10" fill="${css('--mute')}">${opt.xl?opt.xl(x1):x1}</text>`;
+ series.forEach(s=>{const d=s.pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join("");g+=`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.w||1.5}" opacity="${s.o||1}"/>`});
+ svg.innerHTML=g}
+const POST=[["export","ONNX fp32"],["convert","FP16"],["predict","GPU 예측"],["compare","fp32↔FP16"],["calibrate","보정"],["evaluate","평가"],["bundle","묶음"],["real","실데이터 B·C"],["fault","고장 주입"],["reports","보고서"]];
+async function tick(){let j;try{j=await (await fetch("/status",{cache:"no-store"})).json()}catch(e){$("#upd").textContent="연결 끊김";return}
+ const t=j.train;$("#rev").textContent=t.rev;$("#phase").textContent=t.phase;$("#upd").textContent="갱신 "+new Date().toLocaleTimeString();
+ const g=t.global_step||0,tot=t.total_steps;const pct=tot?Math.min(100,g/tot*100):0;$("#pct").textContent=tot?pct.toFixed(1)+" %":"-";$("#barfill").style.width=(t.phase==="학습 끝"?100:pct)+"%";
+ $("#stepinfo").textContent=tot?`스텝 ${g.toLocaleString()} / ${tot.toLocaleString()} (micro-batch ${t.micro_batch}, 갱신 ${t.updates?.toLocaleString()}번)`:"";
+ const last=t.points.at(-1);$("#epoch").textContent=last?`${last[2]} / ${t.epochs}`:"-";$("#rate").textContent=t.rate?(t.rate*60).toFixed(0)+" 스텝/분":(t.phase==="학습"?"계산 중 (스텝 줄 두 번째부터)":"-");
+ $("#eta").textContent=t.phase==="학습 끝"?`끝 (${t.done_min} 분)`:(t.eta_s!=null?fmtT(t.eta_s):(t.phase==="학습"?"계산 중":"-"));$("#elapsed").textContent=t.started?fmtT(j.now-t.started):"-";
+ const pts=t.points.map(p=>[p[0],p[1]]);const ma=pts.map((p,i)=>{const w=pts.slice(Math.max(0,i-19),i+1);return[p[0],w.reduce((a,b)=>a+b[1],0)/w.length]});
+ chart($("#loss"),[{pts,c:css('--acc'),w:1,o:.35},{pts:ma,c:css('--acc'),w:2.5}],{xl:x=>x.toLocaleString()});
+ $("#means").textContent=t.epoch_means.length?"에폭 평균 손실: "+t.epoch_means.map(m=>`${m[0]}: ${m[1].toFixed(4)}`).join(" · "):"";
+ const G=j.gpu;chart($("#gpu"),[{pts:G.map((r,i)=>[i,r[2]]),c:css('--acc'),w:2},{pts:G.map((r,i)=>[i,r[1]/1024*6.25]),c:css('--ok'),w:2},{pts:G.map((r,i)=>[i,r[3]]),c:css('--warn'),w:1.5}],{y0:0,y1:100,fmt:v=>v.toFixed(0),xl:i=>G[i]?G[i][0]:""});
+ const r=G.at(-1);$("#gpunow").innerHTML=r?`지금: <b style="color:${css('--acc')}">사용률 ${r[2]} %</b> · <b style="color:${css('--ok')}">메모리 ${(r[1]/1024).toFixed(1)} GB</b> (×6.25 로 그림, 16 GB = 100) · <b style="color:${css('--warn')}">${r[3]} °C</b>`:"";
+ const E=t.eval;if(Object.keys(E).length){$("#evalcard").hidden=false;$("#eval").innerHTML="<tr><th>지표</th><th>학습 전</th><th>학습 후</th></tr>"+Object.entries(E).map(([k,v])=>`<tr><td>${k}</td><td>${v[0].toFixed(4)}</td><td>${v[1].toFixed(4)}</td></tr>`).join("")}
+ const P=j.post||{};$("#post").innerHTML=POST.map(([k,n])=>`<span class="${P.done&&P.done.includes(k)?"done":P.current===k?"run":P.failed===k?"fail":""}">${n}</span>`).join("");$("#postmsg").textContent=P.message||(t.phase==="학습 끝"?"":"학습이 끝나면 이어서 시작");}
+tick();setInterval(tick,10000);
+</script></body></html>

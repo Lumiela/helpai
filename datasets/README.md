@@ -4,6 +4,7 @@
 여기가 git 안의 유일한 사본이다. 폴더 이름은 `runs/` · `reports/` · `logs/train_<회차>.log` 의 회차 이름과 같다.
 
 - 압축: gzip -9, 파일 이름·시각 없이 → 같은 원본이면 같은 바이트
+- 묶기: `python scripts/pack_datasets.py` — `data/` 에 원본이 모두 있을 때 아래 폴더와 목록을 통째로 다시 만든다(빠진 원본이 있으면 멈춤)
 - `MANIFEST.json`: 파일마다 원본 경로 · 줄 수 · 원본 바이트 · 원본 sha256 · 압축 바이트 · 압축 sha256 · `stored`(`gzip` = 여기서 압축 → 풀어서 원본, `copy` = 원본이 이미 `.gz` 라 그대로 둠)
 - `SHA256SUMS`: 원본 sha256 (`data/` 기준 경로). 풀어 둔 뒤 `helpai-decision` 에서 `sha256sum -c datasets/SHA256SUMS`
 - `<회차>/dataset_info.json`: 데이터셋을 만들 때 나온 통계·라벨 분포 그대로 (`reports/<회차>/` 의 것과 같다)
@@ -50,13 +51,14 @@ r5 히터 · 가습 실측 재생(`reports/2026-12-06_hw/`)과 히터 · 가습 
 | `db_1130_1206.csv.gz` | copy | 194,257 | InfluxDB CUBE001 1 분 집계(긴 형식 time · agg · field · value), 11-29 22:00 ~ 12-07 00:00 KST — `hw_replay.py run --db` |
 | `db_1206_1207.csv.gz` | copy | 29,121 | 같은 형식, 12-06 18:00 KST 부터 (12-07 12:54 에 받음) |
 | `power_1206_1207.csv.gz` | copy | 20,209 | 장치별 전력 1 분 max, 같은 기간 |
+| `wx_1207_1208.csv.gz` | copy | 35,841 | 긴 형식 time · field · value — 온습도(센서별 포함) · 팬 · LED · 히터 · 가습 · 플러그 전력, 12-07 00:01 ~ 12-08 20:37 KST |
 | `replay_1130_1206_rows.jsonl.gz` | gzip | 8,963 | 위 DB 전체 재생의 분마다 규칙 · r5 답 (`--rows`) |
 | `replay_full.log.gz` | gzip | – | 그 재생 진행 기록 |
 | `seg_gpu.json.gz` · `seg_gpu_rows.jsonl.gz` | gzip | 28 | 12-06 28 분 구간, r5 묶음 CUDA |
 | `seg_ort116.log.gz` · `seg_ort116_rows.jsonl.gz` | gzip | 28 | 같은 구간, onnxruntime 1.16 CPU |
 
-- 원본 10.2 MB → 1.1 MB (`.csv.gz` 세 개는 이미 압축이라 그대로). 시각 · 센서 · 전력 값과 모델 답뿐, 토큰 · 주소 없음.
-- `data/hw/` 는 운영 확인이 이어지며 파일이 늘 수 있다. 여기는 12-07 13:56 의 사본.
+- 원본 10.4 MB → 1.2 MB (`.csv.gz` 네 개는 이미 압축이라 그대로). 시각 · 센서 · 전력 값과 모델 답뿐, 토큰 · 주소 없음.
+- `data/hw/` 는 운영 확인이 이어지며 파일이 늘 수 있다. 여기는 12-07 13:56 의 사본에 12-12 `wx_1207_1208` 을 더한 것.
 
 ## shadow 수집기 기록 — `shadow/naver/` (원래 자리 `data/shadow/naver/`, 학습 데이터셋에는 안 들어감)
 
@@ -65,12 +67,23 @@ r5 히터 · 가습 실측 재생(`reports/2026-12-06_hw/`)과 히터 · 가습 
 
 | 파일 | 줄 · 기간 | 내용 |
 |---|---|---|
-| `shadow-YYYY-MM-DD.jsonl.gz` 8 개 | 11-30 09:40 ~ 12-07 09:44 KST, 하루 약 1,430 줄(1 분) | 수집기 판 4(`feature_version` 4) — 스냅숏 · 상태 문장 · 기준 판단 · autoctl 이 한 것 · 모델 답 |
-| `plug-YYYY-MM-DD.jsonl.gz` 8 개 | 12-01 00:00 ~ 12-07 12:54 KST, 하루 약 1,430 줄 | 큐브 전원 플러그 상태 · 전력 · 경보(plug-agent) |
+| `shadow-YYYY-MM-DD.jsonl.gz` 12 개 | 11-30 09:40 ~ 12-11 23:59 KST, 하루 약 1,430 줄(1 분) | 수집기 판 4, **12-08 19:19 KST 부터 판 7(r6)** (`feature_version`) — 스냅숏 · 상태 문장 · 기준 판단 · autoctl 이 한 것 · 모델 답 |
+| `plug-YYYY-MM-DD.jsonl.gz` 13 개 | 11-30 ~ 12-11 KST, 12-08 까지 하루 약 1,430 줄(11-30 은 335 줄) | 큐브 전원 플러그 상태 · 전력 · 경보(plug-agent) |
 
-- 원본 33.9 MB → 1.8 MB. 센서 · 판단 · 전력 값뿐, 토큰 · URL · 주소 없음.
-- `shadow-2026-12-07` · `plug-2026-12-07` 은 받은 때까지의 일부 하루. `plug-2026-12-01_pm` 은 같은 날 오후를 따로 받은 것.
-- 수집기는 계속 돌므로 여기는 12-07 14:00 의 사본이다. 더 받으면 같은 방식으로 더한다.
+- 원본 62.5 MB → 3.0 MB. 센서 · 판단 · 전력 값뿐, 토큰 · URL · 주소 없음.
+- `plug-2026-12-01_pm` 은 같은 날 오후를 따로 받은 것.
+- 2026-12-12 에 서버에서 다시 받아 `shadow-2026-12-07` · `plug-2026-12-03` · `plug-2026-12-07` 을 일부 하루 → 하루 전체로 바꾸고 12-08 ~ 12-11 을 더했다(서버 원본과 sha256 같음).
+- `plug` 는 12-09 17:47 뒤로 거의 없다(12-10 11 줄 · 12-11 6 줄, 서버 원본이 그렇다). 큐브의 마지막 보고는 12-11 13:41 KST 라, 그 뒤 `shadow` 줄은 큐브가 끊긴 상태의 기록이다.
+- 12-12 기록은 큐브가 끊긴 뒤라 넣지 않았다.
+
+## 젯슨 자원 기록 — `jetson/` (원래 자리 `data/jetson/`)
+
+| 파일 | 줄 | 내용 |
+|---|---|---|
+| `tegra_1s_1201.log.gz` | 298 | 12-01 `tegrastats` 1 s 간격 5 분 |
+| `tegra_100ms_1201.log.gz` | 1,790 | 같은 날 0.1 s 간격 3 분 |
+
+정리한 것은 `reports/2026-11-30_r3/jetson/RESOURCE_1201.md`, 다시 정리하려면 `scripts/tegrastats_summary.py`.
 
 ## 풀기
 
@@ -89,6 +102,9 @@ for f in datasets/hw/*.gz; do case "$f" in *.csv.gz) ;; *) gzip -dc "$f" > "data
 # shadow 수집기 기록
 mkdir -p data/shadow/naver
 for f in datasets/shadow/naver/*.gz; do gzip -dc "$f" > "data/shadow/naver/$(basename "$f" .gz)"; done
+# 젯슨 자원 기록
+mkdir -p data/jetson
+for f in datasets/jetson/*.gz; do gzip -dc "$f" > "data/jetson/$(basename "$f" .gz)"; done
 sha256sum -c datasets/SHA256SUMS --ignore-missing
 ```
 
